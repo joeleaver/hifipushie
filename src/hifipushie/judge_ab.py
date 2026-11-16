@@ -107,17 +107,13 @@ def _trios(rdir: Path, args: list, context: str = "") -> str:
     return prompt
 
 
-_FILLER = {"side", "from", "the", "its", "of", "a"}  # words a reviewer drops when shortening a region name
-_REGION = re.compile(r"REGION\s+([^\n]+?)\s*:\s*\**\s*(X|Y|SAME)(?![|\w])")
-
-
 def _toks(name: str) -> frozenset:
-    return frozenset(w for w in re.split(r"[^a-z0-9]+", name.lower()) if w and w not in _FILLER)
+    return frozenset(w for w in re.split(r"[^a-z0-9]+", name.lower()) if w and w not in judge.AB_FILLER)
 
 
 def _region_lines(txt: str) -> list:
     """The review's REGION lines as (name as written, X|Y|SAME); the prompt's own template line is not one."""
-    return [(m.group(1).strip(" *`\""), m.group(2)) for m in _REGION.finditer(txt)]
+    return [(m.group(1).strip(" *`\""), m.group(2)) for m in re.finditer(judge.AB_REGION, txt)]
 
 
 def read_regions(txt: str, names) -> dict:
