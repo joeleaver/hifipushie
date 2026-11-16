@@ -112,6 +112,52 @@ def test_review_controls():
         assert judge_ab.score_review(Path(td))["verdict"].startswith("REFUSED")
 
 
+
+# the 2026-11-14 ear review (ab2_d1_d4): every region named short; read through the key by hand, old 4, new 1
+_EAR_KEY = {"ear, near side, three-quarter": {"X": "old", "Y": "new"}, "ear, far side, three-quarter": {"X": "new", "Y": "old"},
+            "ear, near side, from the front": {"X": "old", "Y": "new"}, "ear, far side, from the front": {"X": "old", "Y": "new"},
+            "ear, far side, from its side": {"X": "new", "Y": "old"},
+            "ear, far side, from the front_b": {"X": "old", "Y": "new"}, "ear, far side, from the front_c": {"X": "new", "Y": "old"}}
+_EAR_SHORT = ("REGION ear near three-quarter: X\nREGION ear far three-quarter: X\nREGION ear near front: X\n"
+              "REGION ear far front: X\nREGION ear far side: Y\nREGION ear far front b: X\nREGION ear far front c: X\nOVERALL: X\n")
+
+
+def _apply(review: str, key: dict) -> dict:
+    td = Path(tempfile.mkdtemp())
+    (td / "review.md").write_text("faults ...\n" + review)
+    (td / "key.json").write_text(json.dumps(key))
+    return judge_ab.apply_key(td)
+
+
+def test_review_short_names_read():
+    r = _apply(_EAR_SHORT, _EAR_KEY)
+    assert r["controls_ok"] and r["votes"] == {"old": 4, "new": 1, "same": 0} and r["verdict"] == "OLD", r
+
+
+def test_review_missing_region_refused():
+    r = _apply(_EAR_SHORT.replace("REGION ear far side: Y\n", ""), _EAR_KEY)
+    assert r["verdict"].startswith("REFUSED") and r["unread"] == ["ear, far side, from its side"], r
+    assert "ear, far side, from its side" in r["verdict"] and "REGION ear far front: X" in r["verdict"]
+
+
+def test_review_ambiguous_name_refused():
+    key = {"ear, near side, from the front": {"X": "old", "Y": "new"}, "ear, near side, from the back": {"X": "new", "Y": "old"},
+           "nose_b": {"X": "old", "Y": "new"}, "nose_c": {"X": "new", "Y": "old"}}
+    r = _apply("REGION ear near: X\nREGION nose_b: X\nREGION nose_c: X\n", key)
+    assert r["verdict"].startswith("REFUSED") and "ambiguous" in r["verdict"], r
+    assert set(r["unread"]) == {"ear, near side, from the front", "ear, near side, from the back"}
+
+
+def test_review_exact_names_as_before():
+    exact = "".join(f"REGION {n}: {v}\n" for n, v in zip(_EAR_KEY, "XXXXYXX"))
+    r = _apply(exact, _EAR_KEY)
+    assert r["verdict"] == "OLD" and r["votes"] == {"old": 4, "new": 1, "same": 0}
+    r = _apply(exact.replace("three-quarter: X", "three-quarter: SAME"), _EAR_KEY)
+    assert r["votes"] == {"old": 3, "new": 0, "same": 2} and r["verdict"] == "OLD"
+    r = _apply(exact.replace("from the front: X", "from the front: Y").replace("from its side: Y", "from its side: X"), _EAR_KEY)
+    assert r["votes"] == {"old": 1, "new": 4, "same": 0} and r["verdict"] == "NEW"
+
+
 if __name__ == "__main__":
     for k, f in list(globals().items()):
         if k.startswith("test_"):

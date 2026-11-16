@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -98,23 +99,67 @@ def _trios(rdir: Path, args: list, context: str = "") -> str:
               "REFERENCE on the left, then candidates X and Y, same framing. Read every image with the Read tool.\n"
               + "\n".join(listing) + "\n\nFor each region: list each candidate's faults against the REFERENCE, worst "
               "first, concretely, marking each MAJOR or MINOR; describe in one line what X and what Y look like; then say "
-              "which is closer to the reference. Don't praise, don't guess at causes. End with exactly one line per region "
-              "\"REGION <name>: X|Y|SAME\", then \"OVERALL: X|Y|SAME\". Write your whole answer to " + str(rdir / "review.md"))
+              "which is closer to the reference. Don't praise, don't guess at causes. End with exactly one line per region, "
+              "the region name copied EXACTLY as listed (commas and every word kept, not shortened), one of X, Y or SAME "
+              "after the colon:\n" + "\n".join(f"REGION {a.partition('=')[0]}: X|Y|SAME" for a in args)
+              + "\nthen \"OVERALL: X|Y|SAME\". Write your whole answer to " + str(rdir / "review.md"))
     (rdir / "prompt.md").write_text(prompt)
     return prompt
 
 
+_FILLER = {"side", "from", "the", "its", "of", "a"}  # words a reviewer drops when shortening a region name
+_REGION = re.compile(r"REGION\s+([^\n]+?)\s*:\s*\**\s*(X|Y|SAME)(?![|\w])")
+
+
+def _toks(name: str) -> frozenset:
+    return frozenset(w for w in re.split(r"[^a-z0-9]+", name.lower()) if w and w not in _FILLER)
+
+
+def _region_lines(txt: str) -> list:
+    """The review's REGION lines as (name as written, X|Y|SAME); the prompt's own template line is not one."""
+    return [(m.group(1).strip(" *`\""), m.group(2)) for m in _REGION.finditer(txt)]
+
+
+def read_regions(txt: str, names) -> dict:
+    """{key name: X|Y|SAME, or "? (<why>)"} from the REGION lines. A line matches a key name exactly (case aside); else
+    when its words (case, punctuation and filler words like "side", "from the" ignored) equal one key name's words, or are
+    contained in only one key name's words ("ear far front" -> "ear, far side, from the front"). A line two names
+    could take, or a name two lines give different answers, is unread: never a guess."""
+    names = list(names)
+    got = {n: [] for n in names}
+    exact = {n.lower(): n for n in names}
+    loose = []
+    for written, v in _region_lines(txt):
+        if written.lower() in exact:
+            got[exact[written.lower()]].append((written, v))
+        else:
+            loose.append((written, v))
+    pool = [n for n in names if not got[n]]
+    why = {}
+    for written, v in loose:
+        t = _toks(written)
+        hit = [n for n in pool if _toks(n) == t] or [n for n in pool if t and t <= _toks(n)]
+        if len(hit) == 1:
+            got[hit[0]].append((written, v))
+        for n in hit if len(hit) > 1 else ():
+            why.setdefault(n, f"? (ambiguous: the line \"{written}\" could be any of {hit})")
+    out = {}
+    for n in names:
+        vs = {v for _, v in got[n]}
+        out[n] = (vs.pop() if len(vs) == 1 else
+                  f"? (two lines disagree: {got[n]})" if vs else why.get(n, "? (no line names it)"))
+    return out
+
+
 def apply_key(rdir: Path) -> dict:
-    """A subagent's review.md (REGION lines) with key.json applied -> KEY APPLIED lines appended; then scored."""
-    import re
+    """A subagent's review.md (REGION lines) with key.json applied -> KEY APPLIED lines appended; then scored. A key
+    region no line can be matched to is written "?" and the score refuses (score_review)."""
     rdir = Path(rdir)
     txt = (rdir / "review.md").read_text().split("\nKEY APPLIED:")[0]
     key = json.loads((rdir / "key.json").read_text())
     lines = []
-    for name, k in key.items():
-        m = re.search(r"REGION\s+" + re.escape(name) + r"\s*:\s*(X|Y|SAME)", txt)
-        v = m.group(1) if m else "?"
-        lines.append(f"{name}: {k.get(v, 'same' if v == 'SAME' else '?').upper()}")
+    for name, v in read_regions(txt, key).items():
+        lines.append(f"{name}: {v}" if v.startswith("?") else f"{name}: {key[name].get(v, 'same').upper()}")
     (rdir / "review.md").write_text(txt + "\nKEY APPLIED:\n" + "\n".join(lines) + "\n")
     return score_review(rdir)
 
@@ -138,6 +183,13 @@ def score_review(rdir: Path) -> dict:
         if k not in ctl_keys and v in votes:
             votes[v] += 1
     verdict = ("NEW" if votes["new"] > votes["old"] else "OLD" if votes["old"] > votes["new"] else "TIE")
+    unread = {k: v for k, v in res.items() if v not in votes}
+    if unread:  # an unread region is never counted as nothing: no verdict until every region is read
+        found = "\n".join(f"  REGION {w}: {v}" for w, v in _region_lines(txt.split("KEY APPLIED:")[0])) or "  (none)"
+        return {"controls_ok": ctl_ok, "regions": res, "votes": votes, "unread": sorted(unread),
+                "verdict": "REFUSED (unread regions, no verdict: " + "; ".join(f"{k}: {v}" for k, v in unread.items())
+                           + ". REGION lines found in the review:\n" + found + "\nHave the review restate those lines "
+                           "with each region name copied exactly from key.json, then score again)"}
     return {"controls_ok": ctl_ok, "regions": res, "votes": votes,
             "verdict": verdict if ctl_ok else f"REFUSED (controls: {co} / {cn}; the reference copy must win both: "
                                               "labels swapped, or the reviewer didn't look)"}
