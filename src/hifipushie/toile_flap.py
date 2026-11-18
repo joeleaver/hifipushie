@@ -32,7 +32,7 @@ from __future__ import annotations
 import numpy as np
 
 from .toile_collar import (GAP, H_MIN, KF, KS, NC, SIDE_STAND, SMOOTH, SPAN_FROM, CollarRefused, _at, _landing, _out,
-                           _unit, _walk, corner_row, fair_rows, front_neck_edge, land_traced, neck_half, stand_seen,
+                           _unit, _walk, corner_row, fair_rows, land_traced, neck_half, stand_seen,
                            traced_outer)
 from .toile_style import LAPEL_LIFT_M, MIR, to_corner
 
@@ -123,6 +123,24 @@ def lapel_block(t, G3):
     return P.reshape(KF + 1, NL, 3), Lp
 
 
+def neck_runs(t, toile):
+    """(the neck edge behind the side neck point: CB -> the HPS, in front of it: the HPS -> the gorge point): the
+    toile's neck seam up to where the front neckline leaves it, then that curve (t.neck_curve, toile_neck.py, R3i: the
+    cut follows it, so the collar's neck edge is the fronts'), split at the curve's point beside the HPS (the uncut
+    toile's neck seam's outermost point)."""
+    Q, _ = neck_half(t, toile)
+    C = np.asarray(t.neck_curve, float)
+    j0 = int(np.argmin(np.linalg.norm(Q - C[0], axis=1)))
+    seam = np.r_[Q[:j0], C[:1]]
+    Qc, ic = neck_half(t, t.closed_mesh)
+    hps = Qc[ic]
+    if np.linalg.norm(seam - hps, axis=1).min() <= np.linalg.norm(C - hps, axis=1).min():
+        k = int(np.argmin(np.linalg.norm(seam - hps, axis=1)))
+        return seam[:k + 1], np.r_[seam[k:], C[1:]]
+    k = int(np.argmin(np.linalg.norm(C - hps, axis=1)))
+    return np.r_[seam, C[1:k + 1]], C[k:]
+
+
 def collar_block(t, toile, R0, lapel_roll, R0_lift):
     """(KS + KF + 1, nc, 3) the collar region, left half, columns CB -> the gorge column (its last: R0 -> the gorge
     corner, set by the caller), and its numbers (module doc; the landing as toile_collar's)."""
@@ -132,9 +150,8 @@ def collar_block(t, toile, R0, lapel_roll, R0_lift):
     sh = t.lapel_geom["shift"]
     NT = to_corner(tr)
     NT = NT + np.c_[sh(NT[:, 1]), np.zeros(len(NT))]
-    Q, i_hps = neck_half(t, toile)
+    Q, front = neck_runs(t, toile)
     E0 = Q[-1]
-    front = front_neck_edge(t, toile, E0, R0, 40)
     B, s = corner_row((Q, front), NC)
     s_neck, s_rl = _len(Q), float(s[-1])
     G3 = t.front_hit([NT[0][0]], [NT[0][1]])[0]
@@ -339,6 +356,13 @@ def drape(t, toile):
                       np.r_[m[::-1][:-1], m])
     from .cut_shape import CONE_MAX_DEG, cone_points, crease  # (R3f-12, C511: can a flat piece be shaped to it?)
     cones = cone_points(V[: nr * ncf], _grid_faces(np.arange(nr * ncf).reshape(nr, ncf)), (nr, ncf, KS))
+    from .toile_neck import NECK_READ_MAX_DEG, TURN_ARC_M as NT_ARC, surface_turns
+    s_t, a_t = surface_turns(t, B, ends=(0.0, NT_ARC))  # (the neck edge CB -> the gorge point, short of its corner)
+    t.info["neck_edge"] = {"turn_max_deg": round(float(np.abs(a_t).max()), 1),
+                           "at_mm": round(float(s_t[np.argmax(np.abs(a_t))]) * 1000, 1),
+                           "side_neck_turn_deg": round(float(a_t[np.argmin(np.abs(s_t - s_neck))]), 1),
+                           "side_neck_at_mm": round(s_neck * 1000, 1), "length_mm": round(float(s[-1]) * 1000, 1),
+                           "limit_deg": NECK_READ_MAX_DEG, "chord_mm": NT_ARC * 1000}
     t.info["collar_surface"] = {"cone_points": cones, "cone_max_deg": CONE_MAX_DEG, **crease(V[: nr * ncf], (nr, ncf, KS)),
                                 "flat_cut": "ok" if all(abs(c[2]) <= CONE_MAX_DEG for c in cones) else "cone points"}
     t.info["collar"] = {

@@ -9,7 +9,7 @@ THE DECLARATION (garment_toile's `collar`, needs "lapel"): {"stand_mm", "fall_mm
 "notch": a step-2 trace from the collar end's gorge corner to the collar point (its first corner)}.
 THE NECK EDGE (one half, CB -> the collar end, mirrored for the other): the toile's neck seam (the toile mesh's free edge
 along the neckline) from CB to where it ends (near the side neck point: the opening takes the front), the front's neck
-(the FRONT NECKLINE toile_style.front_neck cuts: the over front's own free edge, R3f-4) down to the lapel's roll line's top
+(the FRONT NECKLINE toile_style.front_neck cuts: t.neck_curve, toile_neck.py, R3i; toile_flap.neck_runs) down to the lapel's roll line's top
 (the gorge point), then the lapel's own top edge to the notch trace's first point (the gorge corner): the same runs the
 garment pieces are cut with, so the collar's seams are theirs.
 THE ROLL AND THE STAND (R3f-8, C507; a suit collar, the reference beside it): the stand leans back against the neck ALL
@@ -211,39 +211,6 @@ def land_traced(t, xz, y_hint, off, step=0.002):
             break
         z -= step
     return P + off * t.grad(P[None])[0]
-
-
-def edge_run(V, F, keep, a, b, m):
-    """(m, 3) or None: a mesh's free edge where keep(points) holds, in its loop's order, from a to b (a and b added)."""
-    from .toile_geom import boundary_loops
-    V = np.asarray(V, float)
-    best = None
-    for lp in boundary_loops(np.asarray(F, int)):
-        lp = np.asarray(lp, int)
-        on = keep(V[lp])
-        if on.sum() >= 4 and (best is None or on.sum() > best[1].sum()):
-            best = (lp, on)
-    if best is None:
-        return None
-    lp, on = best
-    if not on.all():
-        r = int(np.argmin(on))  # (start the loop at a point off the run: the run is contiguous after it)
-        lp, on = np.roll(lp, -r), np.roll(on, -r)
-    P = V[lp[on]]
-    if np.linalg.norm(P[0] - a) > np.linalg.norm(P[-1] - a):
-        P = P[::-1]
-    return _resample(np.r_[np.asarray(a)[None], P, np.asarray(b)[None]], m)[0]
-
-
-def front_neck_edge(t, toile, E0, R0, m):
-    """(m, 3): the front's neck, the over front's own free edge from the neck seam's end E0 down to the gorge point R0
-    (the front neckline toile_style.front_neck cut: the collar's neck edge IS the front's, so the seam is equal); the
-    surface chord E0 -> R0 when the toile has no such edge (no opening)."""
-    xe = getattr(t, "x_edge", None)
-    keep = lambda P: ((P[:, 0] > 0) & (P[:, 1] < t.yc) & (P[:, 2] > R0[2] - NECK_ON_M) & (P[:, 2] < E0[2] + NECK_ON_M)
-                      & (np.abs(P[:, 0] - xe(P[:, 2])) < 1.5 * NECK_ON_M))
-    E = edge_run(*toile, keep, E0, R0, m) if xe is not None else None
-    return t.onto(E0 + np.multiply.outer(np.linspace(0, 1, m), R0 - E0)) if E is None else E
 
 
 def _out(t, L, B, SIL, off, w):
