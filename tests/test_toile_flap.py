@@ -8,6 +8,7 @@ import numpy as np
 
 from hifipushie import cut_collar, mark_flap, toile_flap, toile_style
 from test_cut_made import neck_toile
+from hifipushie.toile_neck import cutter
 from test_toile_collar import R_NECK, Z_NECK, fake_toile
 
 
@@ -23,10 +24,15 @@ def flap_toile():
     TOP = np.array([[0.04, z_top], [0.075, 1.445], [0.11, 1.43]])
     t.lapel_geom.update(z_top=z_top, z_brk=z_brk, x_roll=x_roll, z_line=lambda x: np.interp(x, TOP[:, 0], TOP[:, 1]),
                         x_l=lambda z: x_roll(z) + 0.075 * np.clip((z - z_brk) / 0.15, 0, 1))
+    t.closed_mesh = toile
     t.x_edge = xe = toile_style.front_neck(t, x_roll)
     Vt, Ft = toile
     c3 = Vt[Ft].mean(1)
-    toile_open = (Vt, Ft[~((c3[:, 1] < 0) & (np.abs(c3[:, 0]) < xe(c3[:, 2])) & (c3[:, 2] > z_brk))])
+    ph = np.abs(c3[:, 0]) - xe(c3[:, 2])
+    up = (c3[:, 1] < 0) & (c3[:, 2] > z_top)  # (above the gorge point: the front neckline's own side, as halves cuts)
+    c = cutter(t, t.neck_curve)(c3[up] * [[-1, 1, 1]] ** (c3[up, :1] < 0))
+    ph[up] = np.where(np.isnan(c), ph[up], c)
+    toile_open = (Vt, Ft[~((c3[:, 1] < 0) & (ph < 0) & (c3[:, 2] > z_brk))])
     return t, toile_open, pcs, edges, s1
 
 

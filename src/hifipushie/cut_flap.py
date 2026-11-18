@@ -1,5 +1,6 @@
 """garment_cut's TURNED FLAPS (R2 / R2b's method, C490-C491, made general): a flap the toile turns back about a roll line
-(step 4's part, e.g. a lapel lying on the chest, facing out) is flattened alone, then UNFOLDED onto the piece it is cut
+(step 4's part, e.g. a lapel lying on the chest, facing out) is flattened alone (its threads the piece's, turned back
+about the roll edge with it: flatten_threads.turned_up, R3i-2), then UNFOLDED onto the piece it is cut
 on: laid on that piece's flat by one rigid move WITH a reflection (the turn of the cloth) along their shared roll edge,
 landing ACROSS the roll line from the piece. The piece's flat then includes the flap; the roll line becomes a fold of the
 flat pattern (planned_folds' row: {name, piece, line: [<fold>.a, <fold>.b], kind: roll}).
@@ -88,7 +89,15 @@ def unfold(f: dict, edges: dict, Vf: np.ndarray, Ff: np.ndarray, emap: dict, fol
     """(f with the flap merged in: U, F, V, bad, lp, loop; its edges {name: [positions]}; the fold's names {fold.a, fold.b}
     as outline positions; report). f / edges: the piece as cut.flatten_piece / cut.name_runs give them."""
     from .cut import _group
-    Uf, Sf, Ff = flatten(Vf, Ff)
+    from .flatten_threads import turned_up
+    fl0 = _loop(Ff[areas(Vf, Ff) > 1e-10])  # (the roll edge in 3D first: the flap's threads lie turned back about it)
+    hit = cKDTree(f["V"][np.asarray(f["lp"])]).query(Vf[fl0])[0] < HINGE_M
+    if hit.sum() >= 3:
+        rs, re_, m0 = *_longest_run(hit), len(fl0)
+        roll = Vf[fl0[[(rs + k) % m0 for k in range(((re_ - rs) % m0) + 1)]]]
+        Uf, Sf, Ff = flatten(Vf, Ff, up=turned_up(Vf, Ff, roll))
+    else:
+        Uf, Sf, Ff = flatten(Vf, Ff)  # (refused below by name)
     badf = numbers(Vf, Ff, Uf, Sf, 90.0, areas(Vf, Ff))[0]  # (by the threads, the straight grain: C512)
     fl = _loop(Ff)
     lp = np.asarray(f["lp"])

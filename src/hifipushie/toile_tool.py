@@ -204,7 +204,8 @@ def save(t, d) -> tuple:
     if "opening" in t.parts and getattr(t, "phi_neck", None) is not None:
         from .toile_collar import CollarRefused, neck_half
         try:  # (the left neck seam's front end: where the opening leaves the neck; step 5's shoulder seam meets it)
-            arrs["neck_corner"] = neck_half(t, t.meshes["toile"])[0][-1]
+            Qn, i_n = neck_half(t, t.meshes["toile"])
+            arrs["neck_corner"] = Qn[i_n]  # (the side neck point: the seam runs on past it into the front neckline, R3i)
         except CollarRefused:
             pass
     np.savez(d / "toile.npz", **arrs)

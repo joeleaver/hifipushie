@@ -14,7 +14,7 @@ CLOSED: the over front (the body's left, +X) runs past centre front by the lap; 
 LAP_UNDER_M inside it. Below the
 lowest button (step 2 row `buttons`) the edge follows the traced front edge below its corner (a cutaway); above the
 break it is the roll line (with a lapel) or the lap line up to the neck; with a lapel, above the roll's top (the gorge
-point) the FRONT NECKLINE (front_neck, R3f-4): straight in the front view up and in to the side neck point.
+point) the FRONT NECKLINE (front_neck; toile_neck.py, R3i): one smooth curve on the toile from the side neck point to it.
 LAPEL (declared lapel: {roll, top, width_mm}): the roll trace up to its first corner (gorge -> break) moved with the
 closure (the break goes from the open picture's place to CF + lap; nothing moves at the gorge); the lapel's outer edge
 the edge trace up to its first corner (notch -> break), widened square from the roll line to width_mm when declared;
@@ -191,11 +191,12 @@ def closure(t, state: str):
 
 
 def front_neck(t, x_roll):
-    """The over front's edge above the break: the roll line up to its top (the gorge point, step 2's roll trace's
-    first point), then the FRONT NECKLINE from the gorge point up and in to the side neck point (HPS: the neck tape's
-    outermost points), straight in the front view (a draft's front neck from the HPS down to the gorge): one edge
-    running round the neck seam at the HPS, so the collar sews to a real neckline (R3f-4; R3f-3 left the roll top's x
-    standing up over the shoulder to centre's plane: a 45 mm vertical edge with a jog at the HPS)."""
+    """The over front's edge above the break: the roll line up to its top (the gorge point G, step 2's roll trace's
+    first point, on the toile), then the FRONT NECKLINE: ONE smooth curve on the toile's surface from the neck seam at
+    the side neck point (HPS: the neck tape's outermost points) down to G (toile_neck.curve, R3i, C515; t.neck_curve,
+    cut by halves). R3f-4..R3h ran it straight in the front view: beside the neck the surface is edge-on to that view,
+    so the line was a -67 deg corner on the body at the HPS, which the collar's stand carried up as a cone (C513)."""
+    from .toile_neck import curve, x_of
     g = t.lapel_geom
     z_top = float(g["z_top"])
     x_top = float(x_roll(z_top))
@@ -204,15 +205,23 @@ def front_neck(t, x_roll):
     t.info["front_neck"] = {"gorge_point": [round(x_top, 4), round(z_top, 4)], "hps": [round(x_h, 4), round(z_h, 4)],
                             "drop_mm": round((z_h - z_top) * 1000, 1), "out_mm": round((x_top - x_h) * 1000, 1),
                             "from": "gorge point: step 2's roll trace's top; HPS: step 3's neck tape's side points"}
-    w = lambda z: np.clip((z - z_top) / max(z_h - z_top, 1e-6), 0, 1)
-    return lambda z: np.where(z > z_top, x_top + (x_h - x_top) * w(z), x_roll(z))
+    t.neck_curve = curve(t, t.front_hit([x_top], [z_top])[0])
+    xc = x_of(t.neck_curve)
+    return lambda z: np.where(z > z_top, xc(z), x_roll(z))
 
 
 def halves(t, V, F, x_edge):
     """The over (left) half to its edge in front and to centre back behind; the under (right) half its mirror, its lap
     LAP_UNDER_M inside; welded at centre back: one surface whose front overlaps (closed) or parts (open: no lap)."""
     phi = lambda P: np.where(P[:, 1] < t.yc, P[:, 0] - x_edge(P[:, 2]), P[:, 0])
-    Vh, Fh = largest(*clip(V, F, phi(V)))
+    ph = phi(V)
+    C = getattr(t, "neck_curve", None)
+    if C is not None:  # (above the gorge point the front neckline's own side: toile_neck.cutter)
+        from .toile_neck import cutter
+        at = (V[:, 1] < t.yc) & (V[:, 2] > float(t.lapel_geom["z_top"])) & (V[:, 0] > 0)
+        c = cutter(t, C)(V[at])
+        ph[at] = np.where(np.isnan(c), ph[at], c)
+    Vh, Fh = largest(*clip(V, F, ph))
     Vr, Fr = Vh * MIR, Fh[:, ::-1].copy()
     lap = (Vr[:, 0] > 1e-6) & (Vr[:, 1] < t.yc)
     Vr[lap] -= LAP_UNDER_M * t.grad(Vr[lap])
@@ -262,7 +271,7 @@ def lapel(t, V, F):
     return Vl + LAPEL_LIFT_M * t.grad(Vl), Fl
 
 
-STATE_ATTRS = ("x_edge", "lapel_geom", "roll_line", "flap_layout")
+STATE_ATTRS = ("x_edge", "lapel_geom", "roll_line", "flap_layout", "neck_curve")
 STATE_INFO = ("opening", "front_neck", "lapel", "collar", "flap")
 
 
