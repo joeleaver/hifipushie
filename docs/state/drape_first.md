@@ -16,52 +16,39 @@ History: docs/notes (grep C489-C495); spikes/r1_*, r2_*, r2b_*.
   Writes cut/flat.npz, pattern.json, cut.json, flat_sheet.png, cut_3d.png.
 - Record: steps 5 / 6 name garment_mark / garment_cut. chain_garment's from_chain writes only 8; a build that stops is
   step 7's failure, back to step 6 (R3b-2).
-## R3d-R3e (C495-C496): step 6 tapes / places / collar lines from the toile; cap ease as a crowned rest length;
-  girth rings by body part; button marks. Details in codified.md.
-## R3f..R3f-8 (C497-C507): collar draped on the toile and unfolded at the cut; front neckline gorge -> HPS; toile in
-  step 2's wear state, the pattern cut from the CLOSED toile (worn open: t.worn too, for the look); the suit collar's
-  stand leans back against the neck, the fall covers it. Details in codified.md C497-C507.
-## R3f-9 (C508): lapels + collar ONE turned flap (toile_flap.py, step 4; mark_flap.py splits it at the gorge, step 5).
-  Proof /mnt/data/hifipushie/r3f9: strain 5.96 %, but the collar lay low at the side neck. Details: codified.md C508.
-## R3f-10 (C509): the roll line drawn ON the toile (roll_on_surface), pinned at CB, PIN_BACK columns behind the side
-  neck at the trace's top, and R0. Proof /mnt/data/hifipushie/r3f10: LOOK dev_6.png right (collar rises beside the neck
-  to the trace, one piece with the lapel, stand ~6 % seen); COST strain 13.6 % (R3f-9 6.0). Details: codified.md C509.
-## R3f-11 (C510): the collar flattened as SHAPED cloth (cut_shape.py, garment_cut `shaped`, +-8 % per run, refused
-  beyond). Proof /mnt/data/hifipushie/r3f11: best shaping within 8 %: strain 13.3 %; cone points +125 / -57 deg.
-## R3f-12 (C511): the cone points come from the roll's turn (crease rule, cut_shape.crease): R3f-10's roll turns +78 deg
-  per half in the stand, the fall +7 with it: defect = 2 x the turn. Step 4 reports t.info["collar_surface"].
-## R3g (C512): flatten by the threads (flatten_threads.py; warp / weft kept, shear free to 35 deg; body pieces 90,
-  the collar 45 deg). Body thread strain 0.06-2.0 %. The bias collar stays 5.81 % (curvature -300 deg, cones +125).
-## R3h (2026-11-17, C513): GENTLER COLLAR (Joe's pick). Proof /mnt/data/hifipushie/r3h (measure.py, hmeas.py, dev.py,
-  chain.sh: toile.log / mark.log / cut.log; dev_<n>.json per try).
-- WHAT MAKES THE CONE (measured, R3f-10 toile): the neck edge turns -67 deg in the surface at the side neck point
-  (the toile's neck seam ends, the front neckline leaves straight for the gorge). The 30 mm stand carries that corner
-  up: the roll turns +28 / +27 / +15 deg in the stand at columns 21-23 from CB (pinned at the trace's top 2 columns
-  behind); the fall, folded DOWN, turns WITH it (+17 / +14 / +8): roll defects +44 / +39 / +22 = the +125 cone.
-  A fold cancels only if the fall turns the other way: impossible for a fall below a roll that peaks.
-- TRIES (dev_2..8): PIN_BACK 8: cone 178, 10.5 %. Side pin soft (weight 0.08): side 13 mm under the trace, cone 130,
-  6.0 %; (0.02): side 34 mm under (stand gone, inverted), cones -44, 2.2 %. Front neckline curved into the HPS:
-  broke the neck edge. Fall re-landed along its outer edge (KEPT, toile_flap.fan_fall): curvature -300 -> -184
-  (half -78.5; stand -202, roll +144, fall -231 -> -126), thread 5.81 -> 4.84 %, cones unchanged (+125 / -57).
-- Height kept: roll at the side neck point 1577.3 vs the trace's top 1577.6 mm. Step 4's collar row now FAILS cone
-  points over cut_shape.CONE_MAX_DEG (15 deg / 5 columns, toile_gate.collar_row): the jacket's toile FAILS there.
-- Cut (bias): thread 4.84 % (warp 3.82, weft 2.74), shear 21.9 deg mean, 23.7 % past the jam; flat 387 x 104,
-  neck 315 / roll 318 / outer 524 (1.66 x neck), lumpy and red: NOT a tailored undercollar. Neck seams flat / garment:
-  front 42.9 / 51.3, 45.9 / 51.6; back 111.1 / 95.4, 115.0 / 96.7 (threads 16.5-19.9 %). Gorge 47.4 / 47.4 PASS.
-  Roll asks +5.3 %, outer -8.6 % (threads 32 / 28 %): no shaping within 8 % covers it.
-- Not done: thread-aware seam / shape_fall_landing checks (cap -2.9 %, 524 / 479): out of budget.
+## R3d..R3g (C495-C512), details in codified.md: step 6 tapes / places from the toile; collar draped on the toile and
+  unfolded at the cut; lapels + collar ONE turned flap (toile_flap, split at the gorge by mark_flap); the roll drawn ON
+  the toile (R3f-10: collar rises to the trace, strain 13.6 %); shaped cloth (cut_shape, +-8 % per run); cone points =
+  2 x the roll's turn (crease rule); flatten by the threads (flatten_threads; body 90, collar 45 deg).
+## R3h (C513): gentler collar. Proof /mnt/data/hifipushie/r3h. The cone is the neck edge's corner at the side neck
+  point carried up the 30 mm stand (fall folded down turns with it: +125 deg). Fall re-landed along its outer edge
+  (fan_fall: curvature -300 -> -184, thread 5.81 -> 4.84 %). Step 4's collar row fails cone points > CONE_MAX_DEG 15.
+## R3i (C515): the front neckline ONE arc on the toile (toile_neck.py, 12 mm behind the HPS, r 23 mm, gate 35 deg read).
+  Side-neck turn 76 -> 33 deg per 10 mm; cones +125 -> +147 / +144 (the turn's SUM sits in one cone window).
+## R3i-2 (2026-11-17, C516). Proof /mnt/data/hifipushie/r3i2 (go.sh, cut.log, seams.py, lapreal.py; ws = R3i's toile).
+- test_toile_flap's gorge (43.2 / 45.4): the lapel was flattened with the BODY's up as its warp; a turned flap's threads
+  are its piece's reflected across the roll (flatten_threads.turned_up, in the tangent plane; cut_flap + gorge_seam use
+  it): test 42.6 3D -> 43.2 / 42.7. On the JACKET the lapel's gorge reads 47.4 3D vs flat 40.7 (z) / 45.0 (isotropic) /
+  61.8 (turned): its mesh twists at the gorge corner (turned up flips between rows 0 / 4 / 8): open.
+- NECK RUNS, what was wrong: step 6 NAMING, not the toile. The front's curved neckline (HPS -> gorge, 50.5 mm, falls
+  41 mm) was classed "side" by slope = front_2; front.L:neck was the lapel's gorge run past the corner. The collar's
+  columns took the nearest neck edge: back 136.9 / front 22.4 vs garment 109.4 / 46.1 (3D). Fix (cut.runs_of): a
+  declared edge in two runs hands the shorter (seam | it | one other free edge) to that edge. Now back 109.9 / 109.4,
+  front 49.5 / 49.8 (3D, off 0 mm); split_gorge cuts the rest as notch.
+- Against step 1 / body: back 110 vs step 1 73 (+50 %); body neck tape CB -> widest 94.3, widest -> CF 103.1 (girth 406);
+  the toile's CB sits 26 mm under the tape's CB (draft back depth 15 below the HPS; the tape rises at the back). The
+  shoulder seam meets the neck at the neck tape's widest point (= body_tape hps.L): not placed forward.
+- THE GORGE (reference + traces.json): the roll trace's top (69, 1508.6) is step 4's gorge point, 40 mm straight below
+  the HPS. The collar_top trace starts at the collar end's gorge corner (106, 1485) and turns at the notch (124, 1496):
+  37 mm out, 23 mm lower. Step 1's own words: the gorge runs "from the notch to about 3 cm short of the shoulder", i.e.
+  the drafted front neckline is the GORGE LINE carried up to the shoulder seam: nearly straight from the notch toward
+  the HPS (~40 deg above level), no 90 deg turn. In the reference the dark jacket collar lies low beside the neck behind
+  the light shirt collar (told apart by tone; the notch at about collarbone level); ours stands up like a shirt collar.
+- Cut (bias, unchanged toile): thread 4.37 %, shear 21.6 deg mean; cones +147 / +144 / -62; flat 410 x 126, neck 346 /
+  roll 354 / outer 539. Neck seams flat / garment: front 57.2 / 49.3, back 116.9 / 104.5 (threads 13.5-30.8 %).
+  style_lengths: neck_back 115 vs 73, neck_front 58 vs 77 (now info), gorge 53 vs 69 (info), end 54 vs 35.
+- Not done (budget): step 4 not rebuilt, so cones, collar height and looks are R3i's (look_dev4_arc.png).
 ## Left: downstream readers (chain_garment piece_start, garment_details, draft_own_tool.flat_check) read FLAT from a
-  FreeSewing draft dir, not pattern.json; side / sleeve_under tapes; biceps / chest rings still take torso pieces;
-  seam truing / shape rows compare flat lengths of bias edges (shear can take them up): not thread-aware yet.
-## R3i (2026-11-17, C515): the front neckline curved (Joe's pick (c)). Proof /mnt/data/hifipushie/r3i (dev.py, devdiag.py).
-- toile_neck.py: the front neckline = ONE circle arc on the toile leaving the neck seam along it (12 mm behind the HPS,
-  radius 23 mm, NECK_TURN_MAX_DEG 25 planned, read <= NECK_READ_MAX_DEG 35 at step 4's collar row); cut by its side
-  near the curve (cutter, NEAR_M), the old front-view x(z) elsewhere; collar neck edge = seam + that curve (neck_runs).
-- Neck edge turn at the side neck point: +76 deg (R3h) -> 33 deg max per 10 mm. Closed toile PASS (3 loops).
-- BUT cones +125 / +128 (R3h) -> +147 / +144: the gorge sits 40 mm straight below the HPS on the neck's side (normal
-  +x), so the edge MUST turn ~90 deg between them, inside one 5-column cone window: the cone is the turn's SUM, not
-  its shape. Bias thread strain 4.84 -> 4.37 % (dev_4). Look dev_4.png: unchanged (collar rises to the trace, lapels same).
-- Proof chain run with the cone gate lifted (toile_run_nogate.py) for steps 5-6: read mark.log / cut.log there.
-- test_toile_flap: the gorge's FLAT lengths (cut_collar's flatten) now 43.2 / 45.4 (5.2 % > 4 %); 3D equal. Open.
-NEXT: JOE DECIDES: the cone needs the gorge farther from the HPS (lower / forward: a reading of step 2's roll trace
-top) or a seam along the roll (option (a)); curving the neckline alone does not remove it.
+  FreeSewing draft dir, not pattern.json; side / sleeve_under tapes; seam truing / shape rows not thread-aware yet.
+NEXT: step 4 by construction: the front neckline = the gorge line (collar_top trace's gorge corner -> notch) carried up
+to the shoulder seam, the roll crossing it; the gorge point off that line, not the roll's top; then cones / height / look.
