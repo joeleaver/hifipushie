@@ -193,7 +193,7 @@ def closure(t, state: str):
 def front_neck(t, x_roll):
     """The over front's edge above the break: the roll line up to its top (the gorge point G, step 2's roll trace's
     first point, on the toile), then the FRONT NECKLINE: ONE smooth curve on the toile's surface from the neck seam at
-    the side neck point (HPS: the neck tape's outermost points) down to G (toile_neck.curve, R3i, C514; t.neck_curve,
+    the side neck point (HPS: the neck tape's outermost points) down to G (toile_neck.curve, R3i, C515; t.neck_curve,
     cut by halves). R3f-4..R3h ran it straight in the front view: beside the neck the surface is edge-on to that view,
     so the line was a -67 deg corner on the body at the HPS, which the collar's stand carried up as a cone (C513)."""
     from .toile_neck import curve, x_of

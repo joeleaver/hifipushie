@@ -258,7 +258,7 @@ def collar_row(t) -> list:
         why.append(f"the fall lands {-below:.1f} mm ABOVE the neck seam at CB: it doesn't cover it (fall_mm deeper)")
     if miss > COLLAR_POINT_MM:
         why.append(f"the collar end misses the collar point by {miss:.0f} mm (> {COLLAR_POINT_MM:g})")
-    ne = t.info.get("neck_edge") or {}  # (R3i, C514: a corner in the neck edge is carried up the stand as a cone)
+    ne = t.info.get("neck_edge") or {}  # (R3i, C515: a corner in the neck edge is carried up the stand as a cone)
     if ne and ne["turn_max_deg"] > ne["limit_deg"]:
         why.append(f"the neck edge turns {ne['turn_max_deg']:.0f} deg in the toile's surface {ne['at_mm']:.0f} mm from CB "
                    f"(side neck point {ne['side_neck_at_mm']:.0f} mm: {ne['side_neck_turn_deg']:+.0f}), over "

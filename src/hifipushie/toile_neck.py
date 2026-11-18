@@ -1,5 +1,5 @@
 """The toile's FRONT NECKLINE: ONE smooth curve on the toile's surface from the neck seam at the side neck point down to
-the gorge point (R3i, C514). A drafted jacket's neckline has no corner: it runs from centre back over the side neck
+the gorge point (R3i, C515). A drafted jacket's neckline has no corner: it runs from centre back over the side neck
 point (HPS) and curves down into the gorge. R3f-4..R3h cut the front's neck STRAIGHT IN THE FRONT VIEW (x(z) from the
 HPS to the gorge point): beside the neck the surface is nearly edge-on to the front view (the shoulder's top), so a
 line straight there is a corner on the body: the neck edge turned -67 deg in the surface at the HPS, and the collar's

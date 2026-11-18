@@ -53,7 +53,15 @@ History: docs/notes (grep C489-C495); spikes/r1_*, r2_*, r2b_*.
 ## Left: downstream readers (chain_garment piece_start, garment_details, draft_own_tool.flat_check) read FLAT from a
   FreeSewing draft dir, not pattern.json; side / sleeve_under tapes; biceps / chest rings still take torso pieces;
   seam truing / shape rows compare flat lengths of bias edges (shear can take them up): not thread-aware yet.
-NEXT: JOE DECIDES: a one-piece collar that rises to the trace beside the neck keeps a +125 deg cone (its roll peaks
-there over the neck edge's corner); gentler = ~34 mm lower beside the neck (no stand there). Options: (a) a seam
-along the roll (stand cut separately, the corner goes in the seam; the look unchanged), (b) accept the lower collar,
-(c) the front neckline curved into the HPS (removes the corner itself; changes the fronts: needs its own run).
+## R3i (2026-11-17, C515): the front neckline curved (Joe's pick (c)). Proof /mnt/data/hifipushie/r3i (dev.py, devdiag.py).
+- toile_neck.py: the front neckline = ONE circle arc on the toile leaving the neck seam along it (12 mm behind the HPS,
+  radius 23 mm, NECK_TURN_MAX_DEG 25 planned, read <= NECK_READ_MAX_DEG 35 at step 4's collar row); cut by its side
+  near the curve (cutter, NEAR_M), the old front-view x(z) elsewhere; collar neck edge = seam + that curve (neck_runs).
+- Neck edge turn at the side neck point: +76 deg (R3h) -> 33 deg max per 10 mm. Closed toile PASS (3 loops).
+- BUT cones +125 / +128 (R3h) -> +147 / +144: the gorge sits 40 mm straight below the HPS on the neck's side (normal
+  +x), so the edge MUST turn ~90 deg between them, inside one 5-column cone window: the cone is the turn's SUM, not
+  its shape. Bias thread strain 4.84 -> 4.37 % (dev_4). Look dev_4.png: unchanged (collar rises to the trace, lapels same).
+- Proof chain run with the cone gate lifted (toile_run_nogate.py) for steps 5-6: read mark.log / cut.log there.
+- test_toile_flap: the gorge's FLAT lengths (cut_collar's flatten) now 43.2 / 45.4 (5.2 % > 4 %); 3D equal. Open.
+NEXT: JOE DECIDES: the cone needs the gorge farther from the HPS (lower / forward: a reading of step 2's roll trace
+top) or a seam along the roll (option (a)); curving the neckline alone does not remove it.
