@@ -171,3 +171,19 @@ def numbers(V, F, U, S, grain_deg, ar, p=None) -> tuple:
                "area_over_2pct": round(float(ar[t > 0.02].sum() / ar.sum() * 100), 1),
                "iso_strain_mean_pct": round(float((iso * ar).sum() / ar.sum() * 100), 2), "grain_deg": g,
                "threads": report(w, f, sh, ar)}
+
+
+def turned_up(V, roll, up=(0.0, 0.0, 1.0)):
+    """(len V, 3) the threads' up on a flap TURNED BACK about a roll line (a lapel; R3i-2): folding cloth maps a
+    direction d to its reflection across the fold, 2 (d . r) r - d (r the roll's tangent), so a flap cut on its piece's
+    straight grain lies on the toile with its warp along the body's up reflected across the roll, not along the up.
+    roll: the roll line's points in order (3D); each vertex takes the tangent of the roll point nearest it. Flattening
+    a turned flap with the plain up puts its threads off its piece's (shear then takes up its edges: the gorge read
+    45.4 flat vs 42.6 on the toile; turned: 42.7)."""
+    from scipy.spatial import cKDTree
+    R = np.asarray(roll, float)
+    T = np.gradient(R, axis=0)
+    T /= np.linalg.norm(T, axis=1, keepdims=True) + 1e-12
+    r = T[cKDTree(R).query(np.asarray(V, float))[1]]
+    u = np.asarray(up, float)
+    return 2 * (r @ u)[:, None] * r - u
