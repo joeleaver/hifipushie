@@ -95,7 +95,7 @@ def unfold(f: dict, edges: dict, Vf: np.ndarray, Ff: np.ndarray, emap: dict, fol
     if hit.sum() >= 3:
         rs, re_, m0 = *_longest_run(hit), len(fl0)
         roll = Vf[fl0[[(rs + k) % m0 for k in range(((re_ - rs) % m0) + 1)]]]
-        Uf, Sf, Ff = flatten(Vf, Ff, up=turned_up(Vf, roll))
+        Uf, Sf, Ff = flatten(Vf, Ff, up=turned_up(Vf, Ff, roll))
     else:
         Uf, Sf, Ff = flatten(Vf, Ff)  # (refused below by name)
     badf = numbers(Vf, Ff, Uf, Sf, 90.0, areas(Vf, Ff))[0]  # (by the threads, the straight grain: C512)

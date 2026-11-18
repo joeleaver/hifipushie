@@ -12,7 +12,8 @@ own edge: hem, neckline, opening, sleeve end) is named by THE DECLARATION:
   free   {piece: {step-1 edge: "top" | "bottom" | "side" | [classes]}}: a free edge segment is "side" when it runs
          more up than across, else "top" / "bottom" by its height against the piece's middle; neighbouring segments of
          one edge's classes are one run; runs under FREE_MERGE_MM join their neighbours (under
-         FREE_CORNER_MM between a seam and a free edge, or inside one free edge: that edge). ".L" pieces' maps serve their
+         FREE_CORNER_MM between a seam and a free edge, or inside one free edge: that edge); a declared edge in two
+         runs: the shorter, between a seam and one other free edge, joins that edge. ".L" pieces' maps serve their
          ".R" mirror. A free run no edge takes, or an edge in two runs, is refused by name (row cut_flatten).
   ease   {"piece:edge": [lo, hi]}: a seam with a declared ease (a sleeve cap) is left as cut (never trued) and held to
          its band; else trued, +-1 % (draft_own.PLAIN_TOL). ".L" entries serve ".R". The cap's ease itself comes from step 4
@@ -109,6 +110,22 @@ def runs_of(loop, V, across, names, p, fmap=None):
             ln = seg[idx].sum()
             if key.startswith("free:") and fr and ln < lim and (best is None or ln < best[0]):
                 best = (ln, idx, fr[0])
+        if best is None:
+            break
+        for i in best[1]:
+            keys[i] = best[2]
+    for _ in range(len(keys)):  # one free edge in two runs (R3i-2): the shorter, between a seam and another free edge,
+        rs = _group(keys)       # is that edge's (a curved front neckline falls steeply from the shoulder seam to the
+        best = None             # gorge: classed "side" by its direction, it was the front edge's second run, front_2)
+        for k, (key, idx) in enumerate(rs):
+            if not key.startswith("free:") or sum(r[0] == key for r in rs) < 2:
+                continue
+            nb = [rs[(k - 1) % len(rs)][0], rs[(k + 1) % len(rs)][0]]
+            fr = [x for x in nb if x.startswith("free:") and x != key]
+            longest = max(seg[i2].sum() for r, i2 in rs if r == key)
+            if len(fr) == 1 and seg[idx].sum() < longest and sum(r[0] == fr[0] for r in rs) == 1 \
+                    and (best is None or seg[idx].sum() < best[0]):
+                best = (seg[idx].sum(), idx, fr[0])
         if best is None:
             break
         for i in best[1]:

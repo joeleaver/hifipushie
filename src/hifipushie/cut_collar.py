@@ -235,7 +235,7 @@ def gorge_seam(out4, Ug, Vg, ks) -> dict | None:
     from .flatten_threads import turned_up
     Yl = Z["lapel.L:V"].reshape(nr - ks, nl, 3)
     Vl = Z["lapel.L:V"].astype(float)  # (its row 0 the roll, gorge -> break: the lapel turned back about it, R3i-2)
-    Ul = flatten(Vl, Z["lapel.L:F"].astype(int), up=turned_up(Vl, Yl[0]))[0].reshape(nr - ks, nl, 2)
+    Ul = flatten(Vl, Z["lapel.L:F"].astype(int), up=turned_up(Vl, Z["lapel.L:F"], Yl[0]))[0].reshape(nr - ks, nl, 2)
     return {"collar_flat_mm": round(_len(Ug[ks:, -1]) * 1000, 1), "lapel_flat_mm": round(_len(Ul[:, 0]) * 1000, 1),
             "collar_3d_mm": round(_len(Vg[ks:, -1]) * 1000, 1), "lapel_3d_mm": round(_len(Yl[:, 0]) * 1000, 1)}
 

@@ -173,17 +173,23 @@ def numbers(V, F, U, S, grain_deg, ar, p=None) -> tuple:
                "threads": report(w, f, sh, ar)}
 
 
-def turned_up(V, roll, up=(0.0, 0.0, 1.0)):
-    """(len V, 3) the threads' up on a flap TURNED BACK about a roll line (a lapel; R3i-2): folding cloth maps a
-    direction d to its reflection across the fold, 2 (d . r) r - d (r the roll's tangent), so a flap cut on its piece's
-    straight grain lies on the toile with its warp along the body's up reflected across the roll, not along the up.
-    roll: the roll line's points in order (3D); each vertex takes the tangent of the roll point nearest it. Flattening
-    a turned flap with the plain up puts its threads off its piece's (shear then takes up its edges: the gorge read
-    45.4 flat vs 42.6 on the toile; turned: 42.7)."""
+def turned_up(V, F, roll, up=(0.0, 0.0, 1.0)):
+    """(len V, 3) the threads' up on a flap TURNED BACK about a roll line (a lapel; R3i-2): folding cloth reflects a
+    direction across the fold IN THE CLOTH, so a flap cut on its piece's straight grain lies on the toile with its warp
+    along the body's up reflected across the roll, not along the up. Per vertex: the up and the roll's tangent (of the
+    roll point nearest) put in the flap's tangent plane, the up reflected across the tangent, 2 (u . r) r - u.
+    roll: the roll line's points in order (3D). Flattening a turned flap with the plain up puts its threads off its
+    piece's (shear then takes up its edges: the gorge read 45.4 flat vs 42.6 on the toile)."""
     from scipy.spatial import cKDTree
+    V, F = np.asarray(V, float), np.asarray(F, int)
+    N = np.zeros_like(V)
+    fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    for k in range(3):
+        np.add.at(N, F[:, k], fn)
+    N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12
     R = np.asarray(roll, float)
-    T = np.gradient(R, axis=0)
-    T /= np.linalg.norm(T, axis=1, keepdims=True) + 1e-12
-    r = T[cKDTree(R).query(np.asarray(V, float))[1]]
-    u = np.asarray(up, float)
-    return 2 * (r @ u)[:, None] * r - u
+    r = np.gradient(R, axis=0)[cKDTree(R).query(V)[1]]
+    r -= (r * N).sum(1, keepdims=True) * N
+    r /= np.linalg.norm(r, axis=1, keepdims=True) + 1e-12
+    u = np.asarray(up, float)[None] - (N @ np.asarray(up, float))[:, None] * N
+    return 2 * (u * r).sum(1, keepdims=True) * r - u
