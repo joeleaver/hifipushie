@@ -108,6 +108,8 @@ def shots(glb, head: str | None = None, tag: str | None = None, boxes_from=None,
 
 
 CTL_OLD, CTL_NEW = "_b", "_c"   # control items: <crop>_b = the reference as "old", <crop>_c = as "new"
+AB_FILLER = {"side", "from", "the", "its", "of", "a"}  # words a reviewer drops when shortening an A/B region name
+AB_REGION = r"REGION\s+([^\n]+?)\s*:\s*\**\s*(X|Y|SAME)(?![|\w])"  # a review's REGION line (not the X|Y|SAME template)
 
 # ------------------------------------------------------------------ CLI (bin/judge)
 USAGE = """judge: validated standard shots, measures and blind A/B (docs/notes/judge.md)
