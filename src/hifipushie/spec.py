@@ -27,6 +27,8 @@ Blob shapes: "ellipsoid" (default), "box" / "cylinder" (+ "round"), "blade", "li
 soft primary forms (softforms.py): "super" (a superellipsoid, "squareness" 2 = ellipsoid rising toward a box, no band
 where a plane turns into an edge) and "loft" (ONE seamless mass through cross-sections: a head and body as one pear);
 "sheet" (sheet.py: one seamless thick sheet along a spine curve, tapering, folding without seams: ears, leaves, flaps).
+"outline" (outline.py: a flat outline extruded, bevelled and rounded: signs, logos, cut-outs) and "text" (lettering
+from a font, set as one "outline" blob per letter).
 
 Elements are combined in layer order; within a layer adds come first, then subtracts, then modifiers
 (strokes: they displace or plane whatever the layer has built so far).
@@ -219,7 +221,7 @@ class Prim:
     sides: tuple | None = None  # a fuse whose fill differs by side: (centre, size, ((axis, sign, part of the fill), ...))
 
 
-BLOB_SHAPES = ("ellipsoid", "box", "cylinder", "blade", "sheet", "loft", "super", "sweep", "collar", "lids", "displace",
+BLOB_SHAPES = ("ellipsoid", "box", "cylinder", "blade", "sheet", "loft", "super", "sweep", "collar", "lids", "outline", "displace",
                "flatten")
 
 
@@ -352,6 +354,12 @@ def _compile(spec: dict) -> list[Prim]:
             pr, lo, hi = softforms.loft_params(name, bl, c, rot, SpecError)
             prims.append(Prim(name, "loft", bl.get("op", "add"), k, int(bl.get("layer", 0)), lo, hi, pr, reach=3.0))
             continue
+        if bl.get("shape") == "outline":  # an extruded, bevelled outline: letters, signs, logos (outline.py)
+            from . import outline
+            pr, lo, hi = outline.outline_params(name, bl, c, rot, SpecError)
+            prims.append(Prim(name, "outline", bl.get("op", "add"), k, int(bl.get("layer", 0)), lo, hi, pr,
+                              reach=1.0))  # exact distance
+            continue
         if bl.get("shape") == "box":
             rnd =min(float(bl.get("round", 0.0)), float(size.min()))
             prims.append(Prim(name, "box", bl.get("op", "add"), k, int(bl.get("layer", 0)), c - ext, c + ext,
@@ -382,7 +390,9 @@ def _compile(spec: dict) -> list[Prim]:
         prims[1:1] = _gnm_mouth(s, prims[0].part)
     prims = _deform(s, prims)
     prims = spec_hands._grabs(s, prims)
+    prims = spec_hands._bends(s, prims)
     prims = spec_hands._trims(s, prims)
+    _masks(s, prims)
     out = spec_parts._parts(prims, s.get("parts") or {}, k_default, s.get("joints"))
     if s.get("base"):  # the upper lids' fold (base.head.fold, lidfold.py): modifiers right after the base, seated on
         # the base as it is finally built (seated on the base as first made, the lines stood 4 mm off the meshed lid)
@@ -522,3 +532,24 @@ def summarize(spec: dict) -> str:
 # The modules this one was split into (as C424). Its constants stay HERE (C422): tests/test_constants_address.py.
 MODULES = ("spec_hands", "spec_parts")
 __getattr__ = moved.refuse(__name__, MODULES)  # a name that moved says where it is now (C426)
+
+
+
+def _masks(s: dict, prims: list[Prim]) -> None:
+    """A stroke's "only" (strokes.py): the prims of those masses, their mirror twins and their group mates go into
+    the modifier's params["prims"] (skipped by the fingerprint; the names stay under "only"), as its mask."""
+    els = {**(s.get("bones") or {}), **(s.get("blobs") or {})}
+    for p in prims:
+        if p.op != "modify" or not isinstance(p.params, dict):
+            continue
+        names = (els.get(p.name) or {}).get("only")
+        if not names:
+            continue
+        want = set(names) | {mirror_name(n) for n in names if mirror_name(n)} | {n[:-2] + ".R" for n in names if n.endswith(".L")}
+        groups = {els[n].get("group") for n in want if n in els and els[n].get("group")}
+        want |= {n for n, e in els.items() if e.get("group") in groups}
+        mask = [q for q in prims if q.name in want and q.op == "add"]
+        if not mask:
+            raise SpecError(f"stroke {p.name!r}: only names no mass of this model ({', '.join(names)})")
+        p.params["only"] = sorted(want)
+        p.params["prims"] = mask

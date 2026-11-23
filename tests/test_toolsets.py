@@ -21,7 +21,12 @@ grow_plant edit_plant look_plant look_plants grow_stand look_stand export_stand 
 export_plant wind_plant sync_plant plant_history heavy_status heavy_queue make_clutter look_clutter
 clutter_kit""".split()
 # added since: the artist block-in (2026-10-10)
-ADDED = {"fit_concept_camera", "look_matched", "feature_tiles", "join_report",  # (matched views, gap #31)
+ADDED = {"retopo_start", "retopo_look", "retopo_slices", "retopo_measure", "retopo_check", "retopo_fit",
+         "retopo_fit_cylinder", "retopo_primitives", "retopo_cage", "retopo_press", "retopo_bake", "retopo_fill",
+         "retopo_assemble", "retopo_compare", "retopo_armature", "retopo_rom", "retopo_lod",
+         "retopo_report",  # (artist retopo of a fused concept sculpt, C514)
+         "bend", "review_part", "study_part",  # (reshape: bend; features: a part reviewed / studied alone)
+         "fit_concept_camera", "look_matched", "feature_tiles", "join_report",  # (matched views, gap #31)
          "fit_matched",  # (fit a part to fitted-camera pictures: its seen outline, a press limit; Braynard gap 33)
          "read_reference", "mark_features", "feature_report",  # (the feature map: a sculpt read from its pictures)
          "build_masses",  # (masses from their marked outlines)
@@ -34,6 +39,9 @@ ADDED = {"fit_concept_camera", "look_matched", "feature_tiles", "join_report",  
          "body_tape",  # (garment step 3: measure a body by name, T3, C283)
          "draft_pattern",  # (step 4: the agent's own FreeSewing design + declarations, T5, C285)
          "garment_plan",  # (steps 0-2: the reading, the parts inventory, the style plan: T4, C284)
+         "garment_toile",  # (step 4 drape first: the toile from steps 0-3 + a declaration, R3a, C492)
+         "garment_mark", "garment_cut",  # (steps 5 / 6 drape first: marks on the toile, cut and flattened, R3b, C493)
+         "carve", "flap", "fuse", "grab", "look_beside", "trim",  # (the organic-eye sculpt moves and look, p9)
          "set_expression"}  # (the head route: pose a finished head in an expression, 5ffab5a2)
 
 

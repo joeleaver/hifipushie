@@ -1,47 +1,54 @@
 # STATE: drape first (docs/proposals/drape_first.md; approved 2026-11-16)
 
 Steps 4-6 rebuilt the draper's way: TOILE (the garment's 3D surface on the body), MARK, CUT AND FLATTEN.
-Runs R1 (body + sleeves, C489) -> R2 (full toile, C490) -> R2b (armhole, pad, collar fall: C491) -> R3 (tools) -> trials.
+Runs R1 (C489) -> R2 (C490) -> R2b (C491) -> R3a (toile, C492) -> R3b (mark + cut, C493) -> R3c / R3c-2 (made pieces, C494)
+-> R3d (lengths from the toile, C495) -> R3e (cap ease, girth rings, C496) -> R3f / R3f-2 (collar draped, C497-C498).
+History: docs/notes (grep C489-C495); spikes/r1_*, r2_*, r2b_*.
 
-## R2 in short (spikes/r2_*.py, /mnt/data/hifipushie/r2)
-Full jacket toile (pad, smooth sleeve tubes, straight skirt, buttoned lap, lapel, collar), cut by scalars (a piece that
-is not ONE region is refused), flattened LSCM + ARAP, lapel unfolded about the roll line. Body and sleeves cuttable;
-faults: no sleeve crown (cap ease 3.8 %), front 66 % stretch at the shoulder (pad bump + crown in the body), the
-collar a straight band (fall edge only 4 % longer than the neck edge), lapel 56.5 mm.
-
-## R2b (2026-11-16): spikes/r2b_toile.py, r2b_flat.py, r2b_common.py; /mnt/data/hifipushie/r2b (run.sh, out/)
-- ARMHOLE (rule, r2b_common.Cone): the body's armhole (D4's loop: shoulder point at the pad's edge, front / back pitch
-  close in at the arm root, underarm) carried out along rays from the shoulder joint (apex 5 cm in along the arm's
-  axis): a cone, never a plane fitted to the loop. The sleeve tube now runs up into the shoulder (axis from -6 cm),
-  capped by the cone, swelling 10 mm from the biceps to the crown (6 mm gave cap ease 5.3 %), so the armhole cuts a crown. The torso is pushed off the arm only inside the cone above
-  the body's underarm, from 2 cm outside it below (the eased tube fuses with the torso under the arm: the armhole
-  dropped 9 cm, side+back seam 431; now 473, R2 519). Azimuth-varying pushes made fins at the pitch: z-switched only.
-- PAD: a wedge under the shell, its own piece (out/pad_sheet.png): T at the shoulder point, thinning to 0 13 cm toward
-  the neck and 3 cm past the point, cos^2 over +-11 cm front / back, 2 mm cloth gap. Sized to the reference's top line:
-  only the 4 mm floor is needed once the tube's crown rises (toile top at the tip 1.502 vs ref 1.4997); pad piece
-  93 x 62 x 31 mm box. Inward of the point the toile is still 5-7 mm under the reference (x 120-190 mm).
-- COLLAR: fall laid 40 mm along the toile from the neckline (r2b_common.march), stand leaning out 15 %: fall edge
-  +10 % in 3D (380 -> 413; R2 +4 %), flat 387 x 99 (s4-31 414 x 95), still 5 % mean strain, 66 % area > 2 %: the
-  flat has neck 407 / roll 414 / fall 408: a saddle (fall edge not longer than the roll). NOT cuttable yet.
-- LAPEL: widened square from the roll line x61/56.5: 60.7 mm (ref 59-63). Notch untouched.
-Flat (out/flat_sheet.png beside s4-31; cut_sheet.png; flat.json). Strain mean / area > 5 % / max:
-front 1.25 / 2.2 / 8.7 % stretch (R2 1.6 / 5.2 / 66), side 0.34 / 0.1, back 2.12 / 5.3 / 89 compression spot at
-the back pitch (blade: dart), top sleeve 1.03 / 1.2 (a 50 % spot at the front pitch), under sleeve 0.66 / 1.5.
-Top sleeve: a rounded cap, 102 mm rise across its armhole edge in the flat (R2: flat top with a spike).
-Seams flat a / b: front+side 514.8 / 518.4, side+back 471.1 / 466.0, shoulder 225.2 / 218.5 (+3.1 %, R2 +5.3),
-sleeve seams 863.1 / 879.9 (-1.9 %), cap 577.0 vs armhole 543.1: ease 6.2 % (s4-31 8.8 %; target 6-10).
-Girths on the flat less laps: waist 990.6 / 987.6, hips 1052.8 / 1103.1 (cutaway), chest at z 1.322 crosses the armholes.
-Bboxes r2b / s4-31: front 306 x 723 / 261 x 739, back 297 x 754 / 265 x 724, top sleeve 272 x 529 / 208 x 583,
-under 159 x 450 / 160 x 518. Toile girths: hem 1137.2 / 1138.8, hips 1102.1 / 1103.1, waist 986.1 / 987.6.
-
-## Open faults (ranked)
-1. Collar: a saddle. Build it the tailor's way: lengths growing neck < roll < fall edge; likely from its flat (s4-31's
-   curved collar) fitted round the toile's neck by the chain route for stiff pieces, not lofted between curves.
-2. Crown: cap ease 6.2 % now (CROWN 10 mm), but the cap is lower than s4-31's and spots of 50-90 % strain sit at the
-   front / back pitch (the tube / torso junction); the pad is down to its 4 mm floor (a fragment at the 6 mm grid):
-   the tube's crown carries the top line, so a real 10-15 mm pad would lift the tip above the reference.
-3. Top sleeve 272 wide vs 208 (63 % share at the biceps): move the under sleeve seams per the rule or the reference.
-4. Back: 3.6 % of area over 5 % (blade): a shoulder dart / ease as output. Lapel notch weak; skin shows through at the
-   front shoulder in the render (toile within a few mm of the body there, as in R2).
-
-NEXT: R3 with the collar (fault 1) and crown fullness (fault 2) first, then steps 4-6 as tools (cone armhole into src).
+## Tools (each module's docstring is the spec)
+- garment_toile = step 4 (toile*.py). Proof /mnt/data/hifipushie/r3a (all rows PASS).
+- garment_mark = step 5 (mark.py, mark_lines.py, mark_split.py, mark_tool.py, mark_flap.py): marks cut their region
+  exactly; rows marks, separate, pieces, seams, gorge. Proof /mnt/data/hifipushie/r3b: PASS (10 pieces, 17 step-1 seams).
+- garment_cut = step 6 (cut.py, cut_tool.py, flatten.py, cut_made.py, cut_flap.py, cut_layers.py, cut_collar.py, cut_ease.py): each
+  piece one disc, LSCM + ARAP, strain per piece; runs named; plain seams trued; then MADE pieces: flaps (lapel unfolded
+  across its roll onto the front), layers (facing / canvas traced off the front's flat), collar (cut from step 4's
+  flap behind its gorge marks, fall unfolded about the roll). The block -> draft_own_gate.gate.
+  Writes cut/flat.npz, pattern.json, cut.json, flat_sheet.png, cut_3d.png.
+- Record: steps 5 / 6 name garment_mark / garment_cut. chain_garment's from_chain writes only 8; a build that stops is
+  step 7's failure, back to step 6 (R3b-2).
+## R3d..R3g (C495-C512), details in codified.md: step 6 tapes / places from the toile; collar draped on the toile and
+  unfolded at the cut; lapels + collar ONE turned flap (toile_flap, split at the gorge by mark_flap); the roll drawn ON
+  the toile (R3f-10: collar rises to the trace, strain 13.6 %); shaped cloth (cut_shape, +-8 % per run); cone points =
+  2 x the roll's turn (crease rule); flatten by the threads (flatten_threads; body 90, collar 45 deg).
+## R3h (C513): gentler collar. Proof /mnt/data/hifipushie/r3h. The cone is the neck edge's corner at the side neck
+  point carried up the 30 mm stand (fall folded down turns with it: +125 deg). Fall re-landed along its outer edge
+  (fan_fall: curvature -300 -> -184, thread 5.81 -> 4.84 %). Step 4's collar row fails cone points > CONE_MAX_DEG 15.
+## R3i (C515): the front neckline ONE arc on the toile (toile_neck.py, 12 mm behind the HPS, r 23 mm, gate 35 deg read).
+  Side-neck turn 76 -> 33 deg per 10 mm; cones +125 -> +147 / +144 (the turn's SUM sits in one cone window).
+## R3i-2 (2026-11-17, C516). Proof /mnt/data/hifipushie/r3i2 (go.sh, cut.log, seams.py, lapreal.py; ws = R3i's toile).
+- test_toile_flap's gorge (43.2 / 45.4): the lapel was flattened with the BODY's up as its warp; a turned flap's threads
+  are its piece's reflected across the roll (flatten_threads.turned_up, in the tangent plane; cut_flap + gorge_seam use
+  it): test 42.6 3D -> 43.2 / 42.7. On the JACKET the lapel's gorge reads 47.4 3D vs flat 40.7 (z) / 45.0 (isotropic) /
+  61.8 (turned): its mesh twists at the gorge corner (turned up flips between rows 0 / 4 / 8): open.
+- NECK RUNS, what was wrong: step 6 NAMING, not the toile. The front's curved neckline (HPS -> gorge, 50.5 mm, falls
+  41 mm) was classed "side" by slope = front_2; front.L:neck was the lapel's gorge run past the corner. The collar's
+  columns took the nearest neck edge: back 136.9 / front 22.4 vs garment 109.4 / 46.1 (3D). Fix (cut.runs_of): a
+  declared edge in two runs hands the shorter (seam | it | one other free edge) to that edge. Now back 109.9 / 109.4,
+  front 49.5 / 49.8 (3D, off 0 mm); split_gorge cuts the rest as notch.
+- Against step 1 / body: back 110 vs step 1 73 (+50 %); body neck tape CB -> widest 94.3, widest -> CF 103.1 (girth 406);
+  the toile's CB sits 26 mm under the tape's CB (draft back depth 15 below the HPS; the tape rises at the back). The
+  shoulder seam meets the neck at the neck tape's widest point (= body_tape hps.L): not placed forward.
+- THE GORGE (reference + traces.json): the roll trace's top (69, 1508.6) is step 4's gorge point, 40 mm straight below
+  the HPS. The collar_top trace starts at the collar end's gorge corner (106, 1485) and turns at the notch (124, 1496):
+  37 mm out, 23 mm lower. Step 1's own words: the gorge runs "from the notch to about 3 cm short of the shoulder", i.e.
+  the drafted front neckline is the GORGE LINE carried up to the shoulder seam: nearly straight from the notch toward
+  the HPS (~40 deg above level), no 90 deg turn. In the reference the dark jacket collar lies low beside the neck behind
+  the light shirt collar (told apart by tone; the notch at about collarbone level); ours stands up like a shirt collar.
+- Cut (bias, unchanged toile): thread 4.37 %, shear 21.6 deg mean; cones +147 / +144 / -62; flat 410 x 126, neck 346 /
+  roll 354 / outer 539. Neck seams flat / garment: front 57.2 / 49.3, back 116.9 / 104.5 (threads 13.5-30.8 %).
+  style_lengths: neck_back 115 vs 73, neck_front 58 vs 77 (now info), gorge 53 vs 69 (info), end 54 vs 35.
+- Not done (budget): step 4 not rebuilt, so cones, collar height and looks are R3i's (look_dev4_arc.png).
+## Left: downstream readers (chain_garment piece_start, garment_details, draft_own_tool.flat_check) read FLAT from a
+  FreeSewing draft dir, not pattern.json; side / sleeve_under tapes; seam truing / shape rows not thread-aware yet.
+NEXT: step 4 by construction: the front neckline = the gorge line (collar_top trace's gorge corner -> notch) carried up
+to the shoulder seam, the roll crossing it; the gorge point off that line, not the roll's top; then cones / height / look.

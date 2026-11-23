@@ -30,7 +30,8 @@ plants, clutter) runs through call_tool(name, args): find_tool("what you want to
 parameters and an example call; find_tool("") lists every tool by domain. Domains have a guide topic (hair,
 cloth, skin, human, block_in, likeness, terrain, vegetation, clutter): read it before working there.
 A person's head from pictures: the artist block-in (guide topic block_in) is the default.
-Clothes: garment_plan (read, parts, style plan) -> body_tape -> draft_pattern (your own FreeSewing design; its flat gate)
+Clothes: garment_plan (read, parts, style plan) -> body_tape -> garment_toile (step 4: the garment's 3D surface on the
+body; drape first: then 5 mark, 6 cut and flatten, whose flat gate is draft_pattern's)
 -> chain_garment (the only way a garment is built: the pattern's own lengths, in the planned state) -> garment_details ->
 look_chain beside the reference -> export_garment. garment_record shows every step. Never tune anything; a fault is fixed
 where its step says. guide(topic="cloth").
@@ -46,6 +47,11 @@ def _error_text(e: BaseException) -> str:
     """What the caller needs to fix a failed call: the exception's type and message, and for anything that
     isn't a ValueError (our anticipated spec/argument errors) where it was raised."""
     text = f"{type(e).__name__}: {e}"
+    fn = getattr(e, "filename", None)
+    if isinstance(e, FileNotFoundError) and fn and not Path(str(fn)).expanduser().is_absolute():
+        # (a blind modeller gave "refs/painting.png" from its own folder: paths are read where the server runs)
+        return (f"{text}. A path is read from the modelling server's own folder ({Path.cwd()}), not yours: give the "
+                "file's full path (starting with /).")
     if not isinstance(e, ValueError):
         import traceback
         tb = traceback.extract_tb(e.__traceback__)
@@ -140,14 +146,14 @@ TOOL_GROUPS: dict[str, dict] = {
                 "tools": ["fit_concept_camera", "look_matched", "feature_tiles", "join_report", "fit_matched"]},
     "reshape": {"about": "reshape what is already there, as a modeller's hands do: work two masses into one flowing "
                          "mass, take hold of clay in a flat view and move it, cut clay away along a line (a flat "
-                         "face) or take one shape out of another (a boolean: a mouth, a socket), make a flap that "
+                         "face) or take one shape out of another (a boolean: a mouth, a socket), bend a mass along a path, make a flap that "
                          "folds over (an ear)",
-                "tools": ["fuse", "grab", "trim", "carve", "flap"]},
+                "tools": ["fuse", "grab", "trim", "carve", "flap", "bend"]},
     "features": {"about": "sculpt from reference pictures: read a picture's views, patches and form lines, name its "
                           "features as marks on it (the feature map), build the masses from their marks, measure a "
                           "model feature by feature",
                  "subject": "feature features turnaround",
-                 "tools": ["read_reference", "look_beside", "mark_features", "build_masses", "build_forms", "feature_report"]},
+                 "tools": ["read_reference", "look_beside", "mark_features", "build_masses", "build_forms", "feature_report", "review_part", "study_part"]},
     "scene": {"about": "the Blender scene (sync, pull) and the heavy-job queue",
               "tools": ["sync", "pull", "heavy_status", "heavy_queue"]},
     "export": {"about": "OBJ export, game-ready assets (GLB/FBX, PBR maps), the export rig, judging a GLB",
@@ -171,12 +177,12 @@ TOOL_GROUPS: dict[str, dict] = {
              "tools": ["groom_hair", "tie_hair", "look_hair", "hair_reference", "hair_from_reference", "export_hair"]},
     "cloth": {"subject": "clothes clothing cloth garment outfit costume dress sew drape tailor fabric shirt blouse tee hoodie "
                          "sweater jacket trousers jeans skirt cloak robe",
-              "workflow": "Clothes: garment_plan (read, parts, style) -> body_tape -> draft_pattern (your own FreeSewing design + its flat gate) -> chain_garment (the only way a garment "
+              "workflow": "Clothes: garment_plan (read, parts, style) -> body_tape -> garment_toile (step 4, the 3D surface on the body) -> garment_mark (step 5, the seams on it) -> garment_cut (step 6, cut and flattened: the flat pattern) -> draft_pattern (your own FreeSewing design + its flat gate) -> chain_garment (the only way a garment "
                           "is built) -> garment_details -> look_chain beside the reference -> garment_appearance -> export_garment; garment_record shows every step",
               # the workflow's order (find_tool ranks a matched domain's early steps first)
-              "steps": ["garment_plan", "body_tape", "draft_pattern", "chain_garment", "garment_details", "look_chain", "garment_appearance", "export_garment"],
+              "steps": ["garment_plan", "body_tape", "garment_toile", "garment_mark", "garment_cut", "draft_pattern", "chain_garment", "garment_details", "look_chain", "garment_appearance", "export_garment"],
               "about": "garments: design, pattern, the pattern gate, alterations, the chain build (the only start), references",
-              "tools": ["garment_plan", "body_tape", "draft_pattern", "pattern_parts", "pattern_check", "chain_garment", "garment_details",
+              "tools": ["garment_plan", "body_tape", "garment_toile", "garment_mark", "garment_cut", "draft_pattern", "pattern_parts", "pattern_check", "chain_garment", "garment_details",
                         "look_chain", "garment_appearance", "export_garment", "garment_record"]},
     "terrain": {"subject": "terrain landscape mountain valley river hill island lake coast canyon heightmap",
                 "entry": "set_terrain", "about": "terrain and game levels (height fields in a level designer's words)",
@@ -186,6 +192,17 @@ TOOL_GROUPS: dict[str, dict] = {
                "tools": ["grow_plant", "edit_plant", "get_plant", "look_plant", "look_plants", "plant_form",
                          "plant_reference", "export_plant", "wind_plant", "sync_plant", "plant_history",
                          "grow_stand", "look_stand", "export_stand"]},
+    "retopo": {"subject": "retopo retopology retopologise retopologize topology cage fused pointcloud",
+               "workflow": "Artist retopo (a fused concept sculpt -> a game character): retopo_start -> study "
+                           "(retopo_look, retopo_slices, retopo_measure) -> eyes / props (retopo_fit, "
+                           "retopo_fit_cylinder, retopo_primitives) -> retopo_cage (your cage as code) -> retopo_press -> "
+                           "retopo_bake -> retopo_fill -> retopo_assemble -> retopo_armature -> retopo_rom -> retopo_lod -> "
+                           "retopo_report",
+               "steps": ["retopo_start", "retopo_slices", "retopo_cage", "retopo_press", "retopo_bake", "retopo_fill",
+                         "retopo_assemble", "retopo_armature", "retopo_rom", "retopo_lod", "retopo_report"],
+               "about": "artist-style retopology of a fused concept sculpt (oxidegen make_point_cloud): your own cage of "
+                        "loops, pressed, baked, rigged and range-of-motion checked",
+               "tools": ["retopo_start", "retopo_look", "retopo_slices", "retopo_measure", "retopo_check", "retopo_fit", "retopo_fit_cylinder", "retopo_primitives", "retopo_cage", "retopo_press", "retopo_bake", "retopo_fill", "retopo_assemble", "retopo_compare", "retopo_armature", "retopo_rom", "retopo_lod", "retopo_report"]},
     "clutter": {"subject": "clutter rock boulder pebble log driftwood litter debris", "entry": "make_clutter",
                 "about": "ground clutter kits (rocks, logs, leaves ...) for terrain",
                 "tools": ["make_clutter", "look_clutter", "clutter_kit"]},

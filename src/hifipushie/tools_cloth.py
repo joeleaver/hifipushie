@@ -361,6 +361,44 @@ def draft_pattern(name: str, garment: str, design: str, declarations: dict | str
 
 
 @mcp.tool(structured_output=False)
+def garment_toile(name: str, garment: str, declarations: dict | str):
+    """STEP 4: THE TOILE, the garment's 3D surface on the body: body + step 0's ease per fit level, shaped by the parts
+    declared: parts [sleeves, opening, lapel, pad, collar], hang_from, armhole {length_mm}, sleeves {ease_mm, crown_mm,
+    hem}, opening {closure, edge, lap_mm, buttons}, lapel {roll, top, width_mm}, pad {thickness_mm}, collar {stand_mm,
+    fall_mm, notch}: with a collar the lapels + collar are ONE part "flap" turned about one roll line on the toile.
+    A missing key is refused. Gate rows, the look beside the reference, step 4 written. guide(topic="garment_toile")."""
+    from . import toile_tool
+    sheet, txt = toile_tool.run(name, garment, _spec_arg(declarations) if isinstance(declarations, str) else declarations)
+    return [_out(PILImage.open(sheet).convert("RGB"), None), txt] if sheet else txt
+
+
+@mcp.tool(structured_output=False)
+def garment_mark(name: str, garment: str, declarations: dict | str):
+    """STEP 5: MARK the seams on the toile as body lines, each cut exactly into it. declarations: marks [{name, line
+    {kind: armhole | centre_back | panel (after: a step-2 panel, above: shoulder) | shoulder | under_sleeve (fore_in_mm,
+    hind_in_mm) | level (at)}, region (toile, or one a mark made), into [piece g<0, piece g>0]}] in order (".L" marks
+    mirror), absent {step-1 piece: why}, runs {"piece:edge": front|back|top|bottom}. A mark that doesn't cut its region
+    in two is refused by name. Rows: marks, separate, pieces, seams; the look (marks on the toile, 4 views); step 5.
+    guide(topic="garment_mark")."""
+    from . import mark_tool
+    sheet, txt = mark_tool.run(name, garment, _spec_arg(declarations) if isinstance(declarations, str) else declarations)
+    return [_out(PILImage.open(sheet).convert("RGB"), None), txt] if sheet else txt
+
+
+@mcp.tool(structured_output=False)
+def garment_cut(name: str, garment: str, declarations: dict | str | None = None):
+    """STEP 6: CUT AND FLATTEN the marked toile: pieces cut on step 5's marks, flattened (strain: a dart or ease
+    wanted), seams trued, the flat pattern written in draft_pattern's form and gated. declarations: free {piece: {edge:
+    top | bottom | side}}, ease {"piece:edge": [lo, hi]}, folds {piece: {fold: edge}}, flaps (a lapel unfolded onto its
+    piece), layers (facings / canvases off a host), collar (step 4's collar cut, its fall unfolded about the roll),
+    shaped {"piece:run": +-pct} (steam shaping, max 8 %); ".L" serves ".R". Returns the flat pieces + every row; step 6.
+    guide(topic="garment_cut")."""
+    from . import cut_tool
+    sheet, txt = cut_tool.run(name, garment, _spec_arg(declarations) if isinstance(declarations, str) else declarations)
+    return [_out(PILImage.open(sheet).convert("RGB"), None), txt] if sheet else txt
+
+
+@mcp.tool(structured_output=False)
 def pattern_parts(design: str, name: str = "", garment: str = "", part: str = "", options: dict | None = None,
                   look: bool = False):
     """SEE A FREESEWING DESIGN before you declare its edges. design: a pack design name (brian, bent, jaeger, carlton,
