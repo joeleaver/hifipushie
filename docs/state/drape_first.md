@@ -42,8 +42,8 @@ History: docs/notes (grep C489-C495); spikes/r1_*, r2_*, r2b_*.
   the HPS. The collar_top trace starts at the collar end's gorge corner (106, 1485) and turns at the notch (124, 1496):
   37 mm out, 23 mm lower. Step 1's own words: the gorge runs "from the notch to about 3 cm short of the shoulder", i.e.
   the drafted front neckline is the GORGE LINE carried up to the shoulder seam: nearly straight from the notch toward
-  the HPS (~40 deg above level), no 90 deg turn. In the reference the dark jacket collar lies low beside the neck behind
-  the light shirt collar (told apart by tone; the notch at about collarbone level); ours stands up like a shirt collar.
+  the HPS (~40 deg above level), no 90 deg turn. CORRECTED (coordinator, enlarged crop): the dark jacket collar RISES
+  beside the neck behind the light shirt collar to just under the jaw; only the notch sits low (about collarbone level).
 - Cut (bias, unchanged toile): thread 4.37 %, shear 21.6 deg mean; cones +147 / +144 / -62; flat 410 x 126, neck 346 /
   roll 354 / outer 539. Neck seams flat / garment: front 57.2 / 49.3, back 116.9 / 104.5 (threads 13.5-30.8 %).
   style_lengths: neck_back 115 vs 73, neck_front 58 vs 77 (now info), gorge 53 vs 69 (info), end 54 vs 35.
@@ -51,4 +51,5 @@ History: docs/notes (grep C489-C495); spikes/r1_*, r2_*, r2b_*.
 ## Left: downstream readers (chain_garment piece_start, garment_details, draft_own_tool.flat_check) read FLAT from a
   FreeSewing draft dir, not pattern.json; side / sleeve_under tapes; seam truing / shape rows not thread-aware yet.
 NEXT: step 4 by construction: the front neckline = the gorge line (collar_top trace's gorge corner -> notch) carried up
-to the shoulder seam, the roll crossing it; the gorge point off that line, not the roll's top; then cones / height / look.
+to the shoulder seam, the roll crossing it; the gorge point off that line, not the roll's top; KEEP the collar's height
+beside the neck (to the trace); then cones / height / look; cut on the bias. Still a cone -> Joe: seam along the roll.
