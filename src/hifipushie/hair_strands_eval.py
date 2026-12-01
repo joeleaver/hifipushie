@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import hair_strands
+from . import disk, hair_strands
 from . import hair_cards as hc
 from .hair_strands import _ss, physical
 from .hair_strands_job import key
@@ -43,8 +43,9 @@ def strands_of_model(sd: dict) -> dict:
         old = sorted(_cache().glob("groom_*.npz"), key=lambda p: p.stat().st_mtime)[:-hair_strands.GROOM_KEEP]
         for p in old:  # (each is 10-40 MB)
             p.unlink(missing_ok=True)
+        disk.wrote("hair_strands")
     else:
-        f.touch()
+        disk.touch(f)
     return dict(np.load(f, allow_pickle=False))
 
 
@@ -101,6 +102,9 @@ def tile_lines(S: dict) -> dict:
     if not f.exists():
         with tempfile.TemporaryDirectory(prefix="hifipushie-tiles-") as tmp:
             evaluate(tile_job(S, Path(tmp)), out=str(f))
+        disk.wrote("hair_strands")
+    else:
+        disk.touch(f)
     z = np.load(f, allow_pickle=False)
     first = np.r_[0, np.cumsum(z["counts"])]
     out: dict = {}

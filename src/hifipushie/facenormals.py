@@ -74,7 +74,7 @@ def head_box(P, size, pad: float = 2.0) -> tuple:
 def estimate(img, box=None) -> dict:
     """The picture's surface normals on its crop box (x0, y0, x1, y1; 3:4; default the whole picture): {"n": (1024,
     768, 3) unit normals in the camera frame (x right, y down, z away from the camera), "box"}."""
-    from . import assets, resources
+    from . import assets, disk, resources
     box = (0, 0, *img.size) if box is None else tuple(int(round(float(v))) for v in box)
     crop = img.convert("RGB").crop(box)
     a = np.asarray(crop)
@@ -97,6 +97,9 @@ def estimate(img, box=None) -> dict:
             if not os.path.exists(os.path.join(td, "out.npz")):
                 raise RuntimeError(f"facenormals failed: {r.stderr[-600:]}")
             os.replace(os.path.join(td, "out.npz"), f)
+        disk.wrote("face_reads")
+    else:
+        disk.touch(f)
     n = np.load(f)["n"].astype(np.float32) @ AXES.T
     return {"n": n, "box": box}
 

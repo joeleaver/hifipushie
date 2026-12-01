@@ -89,9 +89,10 @@ OpenBLAS is capped at 4 threads in `__init__.py`.
 - Canvas stiffness: docs/state/canvas.md -> cloth.md "canvas stiffness"
 - Supports, not holds: docs/state/supports.md -> cloth.md "supports, not holds"
 - Threads hard: docs/state/threads_hard.md -> codified.md C235
-- Chain garment (tools chain_garment + look_chain): docs/state/collar_outline.md -> codified.md C259-C264
+- Chain garment: docs/state/collar_outline.md -> codified.md C259-C264
 - Garment steps: docs/state/garment_steps.md
 - Test suite: docs/state/test_suite.md
 - Drape first: docs/state/drape_first.md
 - Organic: docs/state/organic_passes.md
+- Disk: docs/state/disk.md
 - No state page: grep docs/notes/<thread>.md.

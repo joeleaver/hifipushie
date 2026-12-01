@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import scene
+from . import disk, scene
 from . import sdf, store
 from . import asset_split
 from .scene import _hash
@@ -259,6 +259,7 @@ def _live_grid(name: str, key: str, fr) -> dict:
     return st
 
 
+@disk.holds_model
 def objects(name: str, resolution: int = 256, log: list | None = None) -> tuple[list, list]:
     """The scene's objects (meshed or from the cache) and instances, from the current spec."""
     log = [] if log is None else log
@@ -267,6 +268,7 @@ def objects(name: str, resolution: int = 256, log: list | None = None) -> tuple[
     vx = float(np.round(ctx["voxel"], 3))  # a round voxel: resolution edits that don't change it keep the cache
     cache = store._dir(name) / "scene_cache"
     cache.mkdir(exist_ok=True)
+    disk.touch(cache)  # (its last use: another process' sweep leaves it alone)
     from .base_implied import part_defs
     defs = part_defs(spec)  # (the base's implied parts too: a clear cornea's lens)
     pf_of = {pn: pf for pf, d in ctx["prefabs"].items() for pn in d["parts"]}
@@ -366,6 +368,7 @@ def objects(name: str, resolution: int = 256, log: list | None = None) -> tuple[
     if st.exists():  # the field and mask files of the last full measuring run: the next edit reuses them
         used |= set(json.loads(st.read_text()).get("files", []))
     freed = prune_cache(cache, used)
+    disk.wrote("scene_cache", log=log.append)
     if freed:
         log.append(f"scene cache: {freed / 1e9:.2f} GB of files no recent sync used deleted")
     return objs, insts, prog
@@ -373,7 +376,7 @@ def objects(name: str, resolution: int = 256, log: list | None = None) -> tuple[
 
 def prune_cache(cache: Path, used: set) -> int:
     """Delete the cache's content-named files (meshes, measured inputs, masks) that none of the last KEEP_SYNCS
-    syncs used: every edit writes new ones, and unpruned the cabin's cache grew to 8.8 GB. Returns bytes freed."""
+    syncs of this model used (the home's total: disk.py): every edit writes new ones, and unpruned the cabin's cache grew to 8.8 GB. Returns bytes freed."""
     log_f = cache / "used.json"
     recent = json.loads(log_f.read_text()) if log_f.exists() else []
     recent = (recent + [sorted(Path(u).name for u in used)])[-scene.KEEP_SYNCS:]

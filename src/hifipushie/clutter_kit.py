@@ -18,10 +18,10 @@ def look(folders, out: str, distances=(2.5, 10.0, 40.0), lods=(0, 1, 2), scale: 
     pixels). Blender (EEVEE), ~10 s a picture. Returns `out`."""
     import os
     import subprocess
-    import tempfile
     from PIL import Image, ImageDraw
+    from . import disk_scratch
     from .render import BLENDER
-    tmp = Path(tempfile.mkdtemp(prefix="cklook"))
+    tmp = Path(disk_scratch.mkdtemp("cklook_"))
     rows = []
     for fi, fo in enumerate([folders] if isinstance(folders, (str, Path)) else folders):
         fo = Path(fo)

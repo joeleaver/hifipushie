@@ -143,9 +143,10 @@ def fold_map(spec: dict, part: str, J: dict, cfg: dict) -> tuple[str, dict, dict
     geo = geometry_key(spec.get("skin") or {}) is not None
     key = hashlib.sha1(json.dumps([cfg, geo, np.asarray(S.V[:50]).round(5).tolist(), len(S.V), sp["img"], skin_folds.VERSION, sm.VERSION, skin_folds.FOLDS, skin_folds.OCCLUSION, skin_folds.OCC_WIDTH],
                                   sort_keys=True, default=str).encode()).hexdigest()[:16]
+    from . import disk
     path = store.HOME / "_images" / f"mk_folds_{key}.png"
     stats_f = path.with_suffix(".json")
-    if path.exists() and stats_f.exists():
+    if path.exists() and stats_f.exists() and disk.touch(path):
         return str(path), sp["img"], json.loads(stats_f.read_text())
     W, H = sp["W"], sp["H"]
     out = np.zeros((H, W, 3), np.float32)
@@ -209,4 +210,5 @@ def fold_map(spec: dict, part: str, J: dict, cfg: dict) -> tuple[str, dict, dict
         out[..., k] = gaussian_filter(out[..., k], 1.0)
     skin_marks_map._save(path, out)
     stats_f.write_text(json.dumps(stats))
+    disk.wrote("image_maps")
     return str(path), sp["img"], stats

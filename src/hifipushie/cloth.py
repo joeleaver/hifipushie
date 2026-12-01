@@ -4934,9 +4934,10 @@ def _blender_job(job_dir: Path, cfg: dict, arrays: dict, name: str, log, progres
     """Run blender_cloth.py on a job (under resources.heavy), streaming its "cloth:" lines to `progress`; or hand the
     same solver-neutral job folder (cloth_job) to another backend ("file", "remote").
     Returns (out.npz contents, the log lines without progress)."""
-    from . import cloth_job, resources, render as rmod
+    from . import cloth_job, disk, resources, render as rmod
     import shutil
     job_dir.mkdir(parents=True, exist_ok=True)
+    disk.wrote("cloth_jobs")
     free = shutil.disk_usage(job_dir).free / 2**30
     # (a solver run elsewhere, the GPU fleet or a remote box, writes only its job folder and result here: a few MB)
     remote_ = os.environ.get("HIFIPUSHIE_GPU") == "bundle" or bool(os.environ.get("HIFIPUSHIE_ZOZO_REMOTE"))
@@ -7426,6 +7427,7 @@ def build(g: dict, body_src: dict, name: str = "garment", log=print, frames: int
     """_build (below), with its finished results also cached under the pre-placement key (pre_key): a garment whose
     sim is cached loads without being placed again. Renders, hand-carried results and place_only always run."""
     import pickle
+    from . import disk
     if render or result is not None or place_only or os.environ.get("HIFIPUSHIE_CLOTH_PRE") == "0":
         return _build(g, body_src, name, log=log, frames=frames, render=render, out_dir=out_dir,
                       cached_only=cached_only, progress=progress, result=result, place_only=place_only)
@@ -7440,6 +7442,7 @@ def build(g: dict, body_src: dict, name: str = "garment", log=print, frames: int
     blob = None
     if pf.exists():
         try:
+            disk.touch(pf)
             blob = pf.read_bytes()
             res = pickle.loads(blob)
             if not (_cache_dir() / f"{res['key']}.npz").exists():  # its sim isn't cached any more
@@ -7461,6 +7464,7 @@ def build(g: dict, body_src: dict, name: str = "garment", log=print, frames: int
             tmp = pf.with_suffix(f".tmp{os.getpid()}")
             tmp.write_bytes(blob)
             tmp.replace(pf)
+            disk.wrote("cloth_pre")
     if memo is not None:
         memo[pk] = blob
     return pickle.loads(blob)
