@@ -17,7 +17,9 @@ MAIN = """
 import importlib.util, sys, time
 s = importlib.util.spec_from_file_location("ds", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
 print(m.scratch("suite_home_", sys.argv[2], signals=sys.argv[4]), flush=True)
-time.sleep(float(sys.argv[3]))
+end = time.time() + float(sys.argv[3])
+while time.time() < end:  # (in one long sleep, a signal from just before it is handled only after it)
+    time.sleep(0.05)
 """
 
 

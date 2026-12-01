@@ -89,9 +89,10 @@ def test_what_cannot_be_read_to_its_end_refuses_by_name(tmp_path, what):
 def run(tmp_path, raw: bytes, gb: float = 1.0):
     """(seconds, MB of memory, what it said) of reading the file in a process of its own."""
     (tmp_path / "a").write_bytes(raw)
-    code = ("import resource, sys, time\nfrom hifipushie import disk_refs, disk_protect\nt = time.time()\n"
+    code = ("import sys, time\nfrom hifipushie import disk_refs, disk_protect\nt = time.time()\n"
             "try:\n    print(len(disk_refs.file_names(sys.argv[1])))\nexcept disk_protect.Refused as e:\n    print(str(e)[-90:])\n"
-            "print(time.time() - t, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)")
+            "kb = next(x for x in open('/proc/self/status') if x.startswith('VmHWM')).split()[1]\n"  # (ru_maxrss starts at the parent's)
+            "print(time.time() - t, int(kb) / 1024)")
     r = subprocess.run([sys.executable, "-c", code, str(tmp_path / "a")], capture_output=True, text=True, timeout=110).stdout.splitlines()
     return *map(float, r[1].split()), r[0]
 
