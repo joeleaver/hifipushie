@@ -17,6 +17,9 @@
 - Folders there before the first gate carry no lease: their deletion is Joe's or the coordinator's.
 **Not bounded** (reported by folder only): models' own scene.blend (29 GB), hair_stage*.blend, history (2.3 GB), hair_body /
 likeness / faceparse caches (3 GB together).
-**Dry run on the real home**: DRYRUN
+**Dry run on the real home** (2026-12-01, 7 min; GB total / budget / would go): scene_cache 25.9 / 8 / 18.5, stages 12.6 / 8 /
+4.6, image_maps 10.5 / 4 / 0 (all shared by a link), image_orphans 9.2 / 2 / 0 (7.5 shared by that link, 1.7 named), cloth_pre
+2.9 / 1 / 1.9, cloth_jobs 2.9 / 1 / 0.8 (2.1 named in notes). Automatic: 25.9 GB; retired_stages' caches by name: 10.6. The link is
+/mnt/data/hifipushie/render1b/cloth/ws/_images (a whole-folder link): without it up to 6.5 + 7.2 GB more.
 **NEXT**: independent review; Joe reads `bin/disk plan`'s list; `apply`; then `arm`; after the data-disk cleanup
 `bin/disk runs enforce --by joe --budget <GB>`.
