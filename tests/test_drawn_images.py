@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 import numpy as np
@@ -136,6 +137,24 @@ def test_a_map_evicted_between_two_uses_is_drawn_again(home, monkeypatch):
     (home / "_images" / BASE).unlink()
     skin_build.layers(spec)
     assert len(made) == 2 and (home / "_images" / BASE).exists()
+    monkeypatch.setattr(store, "HOME", home.parent / "other")  # (another home has its own pictures)
+    skin_build.layers(spec)
+    assert len(made) == 3 and images.drawn_path(home / "_images" / BASE) is None
+
+
+def test_a_map_drawn_again_is_read_again(home):
+    f = drawn(home)
+    old = images.pixels(f)
+    skin_marks_map._save(f, np.zeros((8, 16, 3)))
+    assert old[..., :3].any() and not images.pixels(f)[..., :3].any()
+
+
+def test_the_generators_names_are_drawn(home):
+    src = Path(images.__file__).parent
+    got = {m for f in src.glob("skin_*.py") for m in re.findall(r'f"(mk_\w+?_)\{key\}\.png"', f.read_text())}
+    assert got == {"mk_base_", "mk_stubble_", "mk_freckles_", "mk_folds_"}
+    for n in got:
+        assert images.drawn_path(home / "_images" / f"{n}0123456789abcdef.png")
 
 
 def test_a_scene_loads_the_drawn_map_and_keeps_it_on_a_second_sync(home):

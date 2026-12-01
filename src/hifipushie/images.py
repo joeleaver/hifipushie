@@ -346,7 +346,8 @@ _PIX: dict = {}
 
 def pixels(path: Path) -> np.ndarray:
     """(H, W, 4) float32 0..1, sRGB as stored, rows top first."""
-    key = str(path)
+    st = os.stat(path)
+    key = (str(path), st.st_ino, st.st_size)  # (a drawn picture drawn again is a new file under the old name)
     if key not in _PIX:
         from PIL import Image
         if len(_PIX) > 16:

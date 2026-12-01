@@ -47,5 +47,13 @@ stages 0.57/8/0, image_maps 3.98/4/0, cloth_pre 1.04/1/0.04, cloth_jobs 1.04/1/0
 shorter stage, against `disk_refs._count`'s docstring; a mark stays in trash for good if ENTRIES.jsonl was lost (not
 fsynced) or the writer made a new mark, re-reported every sweep; a `*.br` file that is not brotli refuses the whole sweep;
 raw deflate is not unpacked. A Flatpak app (unreadable sandbox) running stops every scratch sweep: right, but sweeps stall.
+**Skin maps stored once** (C519, branch claude/agitated-faraday-d27cb4): a drawn picture (images.DRAWN) is read in place, so a scene
+saved from now on names the mk_ map and holds it. The mk_ totals above predate that. Encoding, 8 base + 6 stubble + freckles
++ folds, pixels identical in PIL, bpy and EEVEE: RGB run-length PNG 0.85 of RGBA's bytes and 0.74 s (6.1 s before);
+optimised PNG 0.85 at 5.4 s; lossless WebP 0.68 at 3.2 s, not taken: another extension changes the image's name, so keys.
+**Old copies** (read-only, 2026-12-01): 1230 content-id files, 8.71 GB, pixel-equal to a drawn map. 190 (1.34 GB) are named,
+nearly all by .blend files; 1040 (7.38 GB) by nothing found (disk_names.json, and ids in json/py/md/txt/sh of the repo
+and data root). Recreating one needs its mk_ map, so list them before image_maps is swept. Joe decides; nothing done.
+**Open**: the maps' keys hold 50 vertices and not the landmarks or HAIRS_PER_M2 (older than this; review's finding 5).
 **NEXT**: `bin/suite` PASSES on dd2a1cf6 (1839 passed, 12.0 min under load). The coordinator lands it; then Joe approves a
 list, applies, arms. Then the minors above.

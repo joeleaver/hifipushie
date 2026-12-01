@@ -35,11 +35,11 @@ def layers(spec: dict) -> dict:
 
 
 def _drawn_there(layers: dict) -> bool:
-    """Whether every picture the layers load is still in the store (the disk policy may evict one between two uses in
-    a long session: its writer draws it again)."""
-    from pathlib import Path
-    from . import images
-    return all(Path(i["file"]).exists() for ly in layers.values() for i in images.layer_images(ly) if "file" in i)
+    """Whether every picture the layers load is still in this home's store, marked used (the disk policy may evict one
+    between two uses in a long session: its writer draws it again)."""
+    from . import disk, images
+    files = {i["file"] for ly in layers.values() for i in images.layer_images(ly) if "file" in i}
+    return all((p := images.drawn_path(f)) is not None and disk.touch(p) for f in files)
 
 
 def _aperture_keep_out(spec: dict, part: str, out: dict) -> None:
