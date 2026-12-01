@@ -107,3 +107,39 @@ def test_a_map_a_saved_scene_loads_stays(home, kind):
     b.write_bytes(gzip.compress(raw) if kind == "gzip" else raw)
     swept(home, "image_maps")
     assert f.exists()
+
+
+def test_a_zip_inside_a_streamed_tar_is_read(tmp_path):
+    import io
+    import tarfile
+    import zipfile
+    z, buf = io.BytesIO(), io.BytesIO()
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("t", b"see mk_base_0123456789abcdef.png ")
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        i = tarfile.TarInfo("a.zip")
+        i.size = len(z.getvalue())
+        t.addfile(i, io.BytesIO(z.getvalue()))
+    (tmp_path / "a").write_bytes(buf.getvalue())
+    assert any("0123456789abcdef" in n for n in disk_refs.file_names(str(tmp_path / "a")))
+
+
+def test_any_fault_in_a_file_refuses_by_its_name_and_keeps_the_index(home, tmp_path, monkeypatch):
+    d = tmp_path / "data"
+    (d / "good.txt").write_text("see mk_base_0123456789abcdef.png ")
+    bad = d / "bad.bin"
+    bad.write_bytes(b"x" * 10)
+    real = disk_refs.scan
+
+    def scan(f, out, depth=0):
+        if getattr(f, "name", "") == str(bad):
+            raise AttributeError("a reader's own bug")
+        return real(f, out, depth)
+    (home / "_cache").mkdir(exist_ok=True)
+    monkeypatch.setattr(disk_refs, "scan", scan)
+    with pytest.raises(disk_protect.Refused, match="bad.bin"):
+        disk_refs.survey(home)
+    index = (home / "_cache" / "disk_names.json").read_text()
+    assert "good.txt" in index and "bad.bin" not in index
+    monkeypatch.setattr(disk_refs, "scan", real)
+    assert any("0123456789abcdef" in n for n in disk_refs.survey(home)[1])

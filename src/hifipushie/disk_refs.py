@@ -171,7 +171,7 @@ def _zstd(f, out: set, depth: int) -> None:
 def _zip(f, body, out: set, depth: int) -> None:
     tmp = None
     try:
-        if not (isinstance(f, io.BufferedReader) and f.seekable()):
+        if depth:  # (a member's stream: some cannot seek, and a streamed tar's cannot even say so)
             tmp = tempfile.TemporaryFile()
             while b := body.read(CHUNK):
                 tmp.write(b)
@@ -213,19 +213,26 @@ def file_names(path: str) -> list:
                 _plain(f, out)
     except FileNotFoundError:
         return []
-    except (OSError, Refused) as e:
-        raise Refused(f"{path}: cannot tell what it names ({e})") from None
+    except Exception as e:  # (whatever a damaged file makes a reader raise: not knowing is a refusal)
+        raise Refused(f"{path}: cannot tell what it names ({type(e).__name__}: {e})") from None
     return sorted(out)
 
 
+def _names_or_fault(path: str) -> list | str:
+    try:
+        return file_names(path)
+    except Refused as e:
+        return str(e)
+
+
 def _batch(paths: list) -> list:
-    return [file_names(p) for p in paths]
+    return [_names_or_fault(p) for p in paths]
 
 
 def _scan_all(todo: list) -> dict:
-    """{path: names} of (path, size): here when little, else by a few processes."""
+    """{path: its names, or (text) why they cannot be told} of (path, size): here when little, else by a few processes."""
     if sum(s for _, s in todo) < SMALL and len(todo) < 4000:
-        return {p: file_names(p) for p, _ in todo}
+        return {p: _names_or_fault(p) for p, _ in todo}
     batches, now, size = [], [], 0
     for p, s in sorted(todo, key=lambda x: -x[1]):
         now.append(p)
@@ -274,8 +281,13 @@ def survey(home: Path) -> tuple:
             elif st.st_size:
                 seen[e.path] = k
                 todo.append((e.path, st.st_size))
+    faults = []
     for p, names in _scan_all(todo).items():
-        seen[p] = [*seen[p][:4], *names]
+        if isinstance(names, str):
+            faults.append(names)
+            del seen[p]
+        else:
+            seen[p] = [*seen[p][:4], *names]
     if todo and index.parent.is_dir():
         tmp = index.with_name(f"{index.name}.{os.getpid()}.tmp")
         try:
@@ -283,6 +295,8 @@ def survey(home: Path) -> tuple:
             os.replace(tmp, index)
         except OSError:  # (no room: the next survey reads everything again)
             tmp.unlink(missing_ok=True)
+    if faults:  # (after the index is kept: the next survey reads only these again)
+        raise Refused("; ".join(faults[:20]) + (f"; and {len(faults) - 20} more" if len(faults) > 20 else ""))
     out: set = set()
     for p, v in seen.items():
         if len(v) > 4:
