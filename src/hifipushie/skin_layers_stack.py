@@ -6,7 +6,7 @@ import json
 
 import numpy as np
 
-from . import skin_layers
+from . import disk_scratch, skin_layers
 from . import skin_project as sp
 from . import skin_project_atlas, skin_project_detail
 from . import skin_layers_shade
@@ -124,7 +124,6 @@ def stack_on_head(spec: dict, log: list) -> dict:
     the head they were baked on (stack.head). When the export's head differs (asset_gates.approved_head swapped in the approved
     head; the stack was measured on a lid_fold head), they are re-baked on the export's head: occlusion / occlusion_lid by
     occlusion(), the crease by crease_map() (a head without lid_fold has no crease line: dropped). The colour layers stay."""
-    import tempfile
     from pathlib import Path
     from PIL import Image
     from . import images, likeness_texture as lt
@@ -138,7 +137,7 @@ def stack_on_head(spec: dict, log: list) -> dict:
     at = skin_project_atlas.atlas(spec["base"])
     H, W = at["shape"]
     valid = skin_project_atlas.image(at, np.ones(len(at["ii"]), bool), False)
-    d = Path(tempfile.mkdtemp(prefix="hp_stack_"))
+    d = Path(disk_scratch.mkdtemp("stack_"))
 
     def save(v, fname, alpha=None):
         a = np.zeros((H, W, 4), np.uint8)
@@ -279,7 +278,6 @@ def even_out(spec: dict, centre, radius: float = 0.006, ring: tuple = (1.6, 2.6)
     shading that survived the de-light as pigment (a groove deeper in the picture than on the model: Tess's alar-cheek
     junction read as a brown / red blob in 3/4 views, r24). Lighter texels are kept (only excess darkness goes). New
     images are ingested; the layer entries point at them (the old ones are untouched)."""
-    import tempfile
     from pathlib import Path
     from PIL import Image
     from . import images
@@ -311,7 +309,7 @@ def even_out(spec: dict, centre, radius: float = 0.006, ring: tuple = (1.6, 2.6)
             sel = sd & (w > 0)
             out[sel] = v[sel] + (np.maximum(v[sel], ref) - v[sel]) * w[sel, None]
         a[ii, jj, :3] = out
-        p = Path(tempfile.mkdtemp()) / f"even_{base_name}.png"
+        p = Path(disk_scratch.mkdtemp("even_")) / f"even_{base_name}.png"
         Image.fromarray(np.clip(a + 0.5, 0, 255).astype(np.uint8), "RGBA").save(p)
         iid = images.ingest(p)
         dv = (out - v).mean(1)

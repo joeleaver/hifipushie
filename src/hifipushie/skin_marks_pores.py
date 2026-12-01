@@ -111,9 +111,11 @@ def base_map(spec: dict, part: str, J: dict, o: dict) -> tuple[str, dict, dict]:
     size = float(o.get("pore_size", 1.0))
     key = hashlib.sha1(json.dumps([o, np.asarray(V[:50]).round(5).tolist(), len(V), sp["img"], skin_marks.VERSION, skin_marks.BASE_VERSION, skin_marks.PORE_ZONES],
                                   sort_keys=True, default=str).encode()).hexdigest()[:16]
+    from . import disk
     path = store.HOME / "_images" / f"mk_base_{key}.png"
     stats_f = path.with_suffix(".json")
     if path.exists() and stats_f.exists():
+        disk.touch(path)
         return str(path), sp["img"], json.loads(stats_f.read_text())
     zones = base_zones(J)
     rng = np.random.default_rng(2100 + seed)

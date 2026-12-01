@@ -1,0 +1,4 @@
+#!/bin/bash
+# Disk use: report, plan, delete a written plan, run folders (src/hifipushie/disk_cli.py has the usage).
+repo="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+exec uv run --quiet --project "$repo" python -m hifipushie.disk_cli "$@"

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import disk_scratch
 from . import render as _render
 from . import veg_ground, veg_mesh
 from . import vegetation_fit, vegetation_grow, vegetation_kernels, vegetation_measures
@@ -381,7 +382,7 @@ def reference_sheet(spec: dict, ref: dict | None, out: str, bare: bool = False, 
     text.append(f"first-order branches: {ang['n']}, insertion p10/50/90 {ang['insertion_p10_50_90']} deg, "
                 f"far-half elevation {ang['elevation_p10_50_90']} deg")
     info["angles"] = ang
-    tmp = Path(tempfile.mkdtemp(prefix="hifipushie-vegsheet-"))
+    tmp = Path(disk_scratch.mkdtemp("vegsheet_"))
     sz = [int(height * 0.95), height]
     H = T["height"]
     c_, s_ = math.cos(math.radians(az)), math.sin(math.radians(az))

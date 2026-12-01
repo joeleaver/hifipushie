@@ -62,9 +62,11 @@ def freckle_map(spec: dict, part: str, J: dict, o: dict) -> tuple[str, dict, dic
     V, N, F = head_mesh(spec, part, J)
     key = hashlib.sha1(json.dumps([o, np.asarray(V[:50]).round(5).tolist(), len(V), sp["img"], skin_marks.VERSION],
                                   sort_keys=True, default=str).encode()).hexdigest()[:16]
+    from . import disk
     path = store.HOME / "_images" / f"mk_freckles_{key}.png"
     stats_f = path.with_suffix(".json")
     if path.exists() and stats_f.exists():
+        disk.touch(path)
         return str(path), sp["img"], json.loads(stats_f.read_text())
     rng = np.random.default_rng(1300 + int(o.get("seed", 0)))
     W, H = sp["W"], sp["H"]

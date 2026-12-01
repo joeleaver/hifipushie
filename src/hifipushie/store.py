@@ -19,36 +19,6 @@ HOME = Path(os.environ.get("HIFIPUSHIE_HOME") or Path.cwd() / "workspace")
 BUILD_VERSION = 35  # (35: styled trees: pixar leaf cards cover by leaf area and stay on their shell, `roots` buttresses on styled trunks, `crown.down_to` skirts, 2026-11-17; 34: bends (bend.py): masses carried along a path, the unbent and bent pieces unioned, 2026-11-16; 33: a grab moves a ball of clay round where it takes hold, not the view's whole depth, 2026-11-15; 32: a grabbed mass's field is not scaled at all, its steepness rides on the primitive (scaled, it made rings in a fuse), 2026-11-14; 31: a fused mass has its own fill and sides, a side eases from the fuse's middle, a grab scales its field only where it bends, 2026-11-14; 30: fuse and grab (reshape.py): a fused mass's reach covers its fill, 2026-11-14; 29: a centre band's lap past its closure marks laid a LAYER out at its own cut lengths (F8, C325), 2026-11-03; 28: stage gates (start, chains, surfaces: stage_failed), a .R start the .L's mirror, a tube turned and eased onto the stiff part it is sewn to, a centre ring's direction checked by its left piece (F5, C314-C316), 2026-11-03; 27: own drafts: pieces.<n>.pair cut 2 as NAME.L + NAME.R, a folded piece closed on its own edge closes to its mirrored end, a stand's end edges in its solve (F3), 2026-11-02; 26: layers "visible" decides the hidden under parts before any push, omits them, trims the cut on a smooth line inside the cover (T12b, C296), 2026-11-02; 25: a garment worn over another builds on the body + the under garment's thickness + its stiff / solid parts, the under one fitted inside it (T12, C294), 2026-11-02; 24: the open build holds its first fastened button where the band was tied, the placket strip is all its crease folds (T7), 2026-11-02; 23: chain builds straight into the style plan's state (T7, C287: an open band built open, never closed first), the band rests on the high points, the fall's leaf lies at full width (C280, run 3), a chain job's key carries this number, 2026-11-02; 22: the fit hangs (C244: hang step on the form, the styling ends threads-hard), 2026-10-28; 21: a short sleeve has no elbow points below its hem (C243), 2026-10-27; 20: kind defaults that draft (shirt slit placket + baseball shirttail, hoodie / jacket / coat / trousers / shorts / dress drafts), 2026-10-27; 19:knit shoulder seam from the body, crew side, drafts auto-trued, 2026-10-27; 18: a folded band's free edge sewn into its seam, 2026-10-27; 17: simon band sewn edge to edge, collar / stand h 2 mm on the form, 2026-10-21) bump when meshing changes, so cached builds are redone
 
 
-def prune_stages(prefix: str, mark: str, keep: str = "", budget_gb: float | None = None, idle_s: float = 3600) -> list:
-    """Derived stage models (`<prefix><model>...`, each a full synced scene of ~0.2-0.6 GB, one per source model and
-    variant) are disposable caches: delete the least recently used (by their `mark` file's mtime, touched on every
-    use) until the prefix's total is under budget_gb ($HIFIPUSHIE_STAGE_GB, default 10). Never `keep`, never one used
-    within idle_s (another process may be rendering it). Returns the names deleted. (2026-10-10: _g3_ / _skin_
-    stages had grown to 91 GB, one per scratch model, never removed.)"""
-    import shutil
-    budget = float(os.environ.get("HIFIPUSHIE_STAGE_GB", 10) if budget_gb is None else budget_gb) * 1e9
-    now = time.time()
-    rows = []
-    for d in HOME.glob(prefix + "*"):
-        if not d.is_dir():
-            continue
-        m = d / mark
-        used = m.stat().st_mtime if m.exists() else d.stat().st_mtime
-        size = sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
-        rows.append((used, size, d))
-    total = sum(r[1] for r in rows)
-    gone = []
-    for used, size, d in sorted(rows):
-        if total <= budget:
-            break
-        if d.name == keep or now - used < idle_s:
-            continue
-        shutil.rmtree(d, ignore_errors=True)
-        total -= size
-        gone.append(d.name)
-    return gone
-
-
 def _dir(name: str) -> Path:
     if not re.fullmatch(r"[A-Za-z0-9_\-]+", name):
         raise ValueError("model names may only contain letters, digits, _ and -")

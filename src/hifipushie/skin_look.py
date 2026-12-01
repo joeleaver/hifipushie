@@ -134,7 +134,7 @@ def stage_spec(spec: dict, region: str, voxel: float | None = None) -> dict:
 
 def ensure(name: str, region: str, log: list, voxel: float | None = None) -> str:
     """The region's stage model, saved and synced when the model changed since. Returns its name."""
-    from . import scene, stylesheet
+    from . import disk, scene, stylesheet
     from . import scene_sync
     spec = store.load(name)
     st = stage_spec(spec, region, voxel)
@@ -147,14 +147,14 @@ def ensure(name: str, region: str, log: list, voxel: float | None = None) -> str
         "skin", "skin_features", "skin_makeup", "skin_marks", "skin_swatch", "paint", "paintnodes", "blender_scene", "base",
         "headfit", "skin_look"))).hexdigest()[:12]
     if mark.exists() and mark.read_text() == key + code and scene.blend_path(sn).exists():
-        mark.touch()  # last use, for store.prune_stages
+        disk.touch(mark)  # (its last use)
         return sn
     t = time.time()
     d.mkdir(parents=True, exist_ok=True)
     (d / "spec.json").write_text(json.dumps(stylesheet.strip(st) if hasattr(stylesheet, "strip") else st))
     r = scene_sync.sync(sn, resolution=256)
     mark.write_text(key + code)
-    store.prune_stages("_skin_", "skin_look.key", keep=sn)
+    disk.wrote("stages", keep=[d])
     log.append(f"{region}: synced in {time.time() - t:.0f} s ({', '.join(f'{k} {v}' for k, v in r['seconds'].items())})")
     return sn
 

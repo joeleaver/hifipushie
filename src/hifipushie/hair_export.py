@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import tempfile
 import time
 from pathlib import Path
 
 import numpy as np
 
+from . import disk_scratch
 from . import hair
 from . import store
 from . import hair_head
@@ -238,7 +238,7 @@ def _export_hair(name, out_dir, tiers, groom, spec, check, sheet, textures) -> d
         import re
         sc = hair_head.scalp(name, spec)
         g = groom_params(spec)
-        tmp = Path(tempfile.mkdtemp(prefix="hifipushie-groom-"))
+        tmp = Path(disk_scratch.mkdtemp("groom_"))
         locks = [k for k in resolve(spec, sc) if not re.fullmatch(r"t\d*band", k["name"])]
         colg = None
         if g.get("loose"):

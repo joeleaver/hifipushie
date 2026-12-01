@@ -39,7 +39,7 @@ def _code() -> str:
 
 def stage(name: str, spec: dict | None = None, log=print) -> str:
     """The stage model of `name` (or of `spec`, a variant of it), synced when its spec or the skin code changed."""
-    from . import scene, store, stylesheet
+    from . import disk, scene, store, stylesheet
     from . import scene_sync
     st = stage_spec(spec or store.load(name))
     sn = skin_read.STAGE + name
@@ -49,11 +49,12 @@ def stage(name: str, spec: dict | None = None, log=print) -> str:
     mark = d / "sr_stage.key"
     (d / "spec.json").write_text(json.dumps(stylesheet.strip(st) if hasattr(stylesheet, "strip") else st))
     if mark.exists() and mark.read_text() == key and scene.blend_path(sn).exists():
-        mark.touch()
+        disk.touch(mark)  # (its last use)
         return sn
     t = time.time()
     scene_sync.sync(sn, resolution=256)
     mark.write_text(key)
+    disk.wrote("stages", keep=[d])
     log(f"skin_read: stage {sn} synced in {time.time() - t:.0f} s")
     return sn
 

@@ -2,11 +2,11 @@
 the overview)."""
 from __future__ import annotations
 
-import tempfile
 from pathlib import Path
 
 import numpy as np
 
+from . import disk_scratch
 from . import hair
 from . import store
 from . import hair_head
@@ -59,7 +59,7 @@ def job(name: str, spec: dict | None = None, only=None, budget: int | None = Non
         return {}
     sc = hair_head.scalp(name, spec)
     g = groom_params(spec)
-    tmp = Path(tempfile.mkdtemp(prefix="hifipushie-hair-"))
+    tmp = Path(disk_scratch.mkdtemp("hair_"))
     stage = h.get("stage", "locks")
     if isinstance(budget, str) and budget in hair.CARD_TIERS:
         cap_step = float(hair.CARD_TIERS[budget]["cap_step"])

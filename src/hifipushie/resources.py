@@ -303,7 +303,7 @@ def heavy(name: str, log=print, gb: float | None = None, kind: str | None = None
     model)`) fits the memory budget (and the GPU is free, `gpu=True`), then hold that grant while the block runs.
     Waiting is reported through `log` ("waiting for memory: ...; held by ...; N ahead of you"). Nested calls in the
     same thread pass through (a nested gpu=True claims the GPU alone). Raises Cancelled if the caller cancels."""
-    from . import resources_guard, resources_queue
+    from . import disk_runs, resources_guard, resources_queue
     depth = getattr(_tls, "depth", 0)
     if _CHILD or depth > 0:
         outer = getattr(_tls, "job", None)
@@ -320,6 +320,8 @@ def heavy(name: str, log=print, gb: float | None = None, kind: str | None = None
     if gb is None and kind is None:  # (machine-memory rule, codified 2026-10-19) a heavy job states its real peak
         raise ValueError(f"heavy job {name!r}: declare its peak (gb=<real GB>) or a measured kind (kind=, one of "
                          f"{', '.join(sorted(KIND_GB))}); an undeclared job is counted at a guess and OOMs the box")
+    for ln in disk_runs.floor():  # (refused under the free-disk floor: a full disk has stopped the machine before)
+        log(ln)
     kind = kind or "heavy"
     gb = float(resources_queue.estimate(kind, model) if gb is None else gb)
     d = heavy_dir()

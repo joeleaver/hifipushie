@@ -5,6 +5,9 @@
 # The slice (all agents' jobs together) is capped too: a runaway job is killed
 # alone by the kernel (exit 137), the desktop survives. Nested calls pass through.
 if [ -n "${HIFIPUSHIE_CAPPED:-}" ]; then exec "$@"; fi
+# The disk: the free-space floor, the run folders' leases and budget (hifipushie/disk_runs.py; 3 = refused).
+python3 -I "$(dirname "$(readlink -f "$0")")/../src/hifipushie/disk_runs.py" gate
+if [ $? -eq 3 ]; then exit 3; fi
 export HIFIPUSHIE_CAPPED=1
 # One GPU render at a time (Blender render_pre/post flock; the desktop shares the iGPU): see /mnt/data/hifipushie/gpulock.
 export BLENDER_SYSTEM_SCRIPTS="${BLENDER_SYSTEM_SCRIPTS:-/mnt/data/hifipushie/gpulock/scripts}"

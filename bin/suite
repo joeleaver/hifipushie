@@ -17,10 +17,9 @@ main checkout has thousands of models, and known_failures.txt must mean one thin
 skip here. Plain pytest in a checkout with a workspace still runs them."""
 import os
 import re
-import shutil
+import signal
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -80,6 +79,25 @@ def log_path() -> Path:
         else REPO / ".pytest_cache" / "suite_last.log"
 
 
+def stop(p) -> None:
+    for sig, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, 10)):
+        try:
+            os.killpg(p.pid, sig)
+            p.wait(timeout=wait)
+        except (ProcessLookupError, subprocess.TimeoutExpired):
+            continue
+
+
+def disk_scratch():
+    """hifipushie/disk_scratch.py, by path: this script runs outside the venv."""
+    import importlib.util
+    if "hp_disk_scratch" not in sys.modules:
+        spec = importlib.util.spec_from_file_location("hp_disk_scratch", REPO / "src" / "hifipushie" / "disk_scratch.py")
+        sys.modules["hp_disk_scratch"] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sys.modules["hp_disk_scratch"])
+    return sys.modules["hp_disk_scratch"]
+
+
 def recut() -> int:
     if not CPU_LOG.exists():
         print(f"suite: no {CPU_LOG}: run bin/suite --full first")
@@ -117,7 +135,7 @@ def main() -> int:
     if CAPPED.exists():
         cmd = [str(CAPPED)] + cmd
     scratch = Path("/mnt/data/hifipushie") if Path("/mnt/data/hifipushie").is_dir() else None
-    home = tempfile.mkdtemp(prefix="suite_home_", dir=scratch)
+    home = disk_scratch().scratch("suite_home_", scratch, signals="raise")  # (gone with this process, however it ends)
     env = dict(os.environ, COLUMNS="200", CAP=os.environ.get("CAP", "20G" if tier == "full" else "12G"),
                HIFIPUSHIE_HOME=home)
     if tier == "full":
@@ -128,13 +146,16 @@ def main() -> int:
     t0 = time.time()
     print(f"suite: {tier} tier, log {log}", flush=True)
     with open(log, "w") as fh:
+        p = subprocess.Popen(cmd, cwd=REPO, env=env, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            code = subprocess.run(cmd, cwd=REPO, env=env, stdout=fh, stderr=subprocess.STDOUT,
-                                  timeout=RUN_LIMIT_S[tier]).returncode
+            code = p.wait(timeout=RUN_LIMIT_S[tier])
         except subprocess.TimeoutExpired:
             code = -1
+        finally:  # (timed out, interrupted or terminated: the whole group, not just uv: pytest ran on in the home)
+            if p.poll() is None:
+                stop(p)
     took = time.time() - t0
-    shutil.rmtree(home, ignore_errors=True)
+    disk_scratch().remove(home)
     text = log.read_text(errors="replace")
     lines = text.splitlines()
     end = next((ln for ln in reversed(lines) if re.search(r"\b(passed|failed|error|errors|no tests ran)\b.* in \d", ln)), None)

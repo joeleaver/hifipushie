@@ -36,6 +36,21 @@ ASSETS = _main_checkout() / "workspace" / "_templates"
 if not os.environ.get("HIFIPUSHIE_ASSETS") and ASSETS.is_dir():
     os.environ["HIFIPUSHIE_ASSETS"] = str(ASSETS)
 
+# Every tempfile of the run, and of the processes it starts, in one marked folder that goes when the run ends (a killed
+# run's goes at the next start): 55 tests called tempfile.mkdtemp and nothing removed what they made.
+if not os.environ.get("HIFIPUSHIE_TEST_SCRATCH"):  # (a test that runs pytest: its scratch is inside ours)
+    import importlib.util
+    import tempfile
+    _spec = importlib.util.spec_from_file_location("hp_disk_scratch", Path(__file__).parent.parent / "src" / "hifipushie" / "disk_scratch.py")
+    _scratch = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_scratch)
+    _made = _scratch.scratch("hp_test_", signals="die")
+    os.environ.update(HIFIPUSHIE_TEST_SCRATCH=_made, TMPDIR=_made)
+    tempfile.tempdir = None
+# The run ledger stays off the real data disk, and no test's write measures or sweeps the checkout's own workspace
+os.environ["HIFIPUSHIE_DATA"] = os.path.join(os.environ["HIFIPUSHIE_TEST_SCRATCH"], "data")
+os.environ["HIFIPUSHIE_DISK"] = "0"
+
 DEFAULT_LIMIT = 60.0
 SLOW_LIMIT = 900.0
 HARD_FACTOR = 3.0

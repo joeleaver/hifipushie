@@ -145,22 +145,19 @@ def size_mb() -> float:
 def prune(cap: float | None = None) -> int:
     """Deletes the least recently used entries until the cache is under `cap` GB (and stray temp files); returns how
     many went."""
+    from . import disk
     cap = cap_gb() if cap is None else cap
     d = directory()
-    n = 0
     if d and d.exists():
         for t in d.glob("*.tmp"):
             if time.time() - t.stat().st_mtime > 3600:
                 t.unlink(missing_ok=True)
     es = entries()
-    total = sum(p.stat().st_size for p in es)
-    for p in es:  # (oldest first; the newest entry always stays)
-        if total <= cap * 1e9 or p is es[-1]:
-            break
-        total -= p.stat().st_size
-        p.unlink(missing_ok=True)
-        n += 1
-    return n
+    rows = [disk.Entry(p, [p], *disk._stat(p)) for p in es]
+    go, _ = disk.choose(rows, cap * 1e9, lambda e: None, keep=es[-1:])  # (the newest entry always stays)
+    for e in go:
+        disk.remove(e)
+    return len(go)
 
 
 def stats() -> dict:
