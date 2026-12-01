@@ -114,6 +114,30 @@ def test_a_retired_stage_that_is_approved_or_named_stays(home, tmp_path, how):
     assert (d / "scene_cache" / AA).exists() and not (go / "scene_cache" / AA).exists()
 
 
+@pytest.mark.parametrize("where", ["log", "note", "key", "newline", "hyphen"])
+def test_what_was_approved_before_or_is_only_spoken_of_stays(home, tmp_path, where):
+    d, s, go = model(home, "_g3_tp_k19"), model(home, "tp_k19"), model(home, "_g3_other")
+    now = {"model": "tp_k20", "note": {"note": "chin -2 mm; replaces tp_k19.", "newline": "replaces:\ntp_k19\t(old)",
+                                       "hyphen": "a tp_k19-based head"}.get(where, "")}
+    doc = {"approved": {"head/x": now}, "log": [{"op": "add", "model": "tp_k19"}] if where == "log" else []}
+    if where == "key":
+        doc["approved"]["tp_k19"] = {}
+    put(tmp_path / "repo" / "workspace" / "approved.json", text=json.dumps(doc))
+    disk.apply_list(approved(disk_lists.write(home, disk.plan(home, ["retired_stages"]))))
+    assert (d / "scene_cache" / AA).exists() and not (go / "scene_cache" / AA).exists()
+    swept(home)
+    assert (s / "scene_cache" / AA).exists()
+
+
+def test_a_word_of_an_approved_path_protects_no_folder_of_that_name(home):
+    put(home / "approved.json", text=json.dumps({"approved": {"x": {"model": "ok", "sheet": "workspace/_images/a.png, scene_cache"}}}))
+    go = model(home, "other")
+    p = put(home / "_images" / "mk_base_0123456789abcdef.png")
+    swept(home, "image_maps")
+    swept(home)
+    assert not p.exists() and not (go / "scene_cache" / AA).exists()
+
+
 def test_maps_go_with_their_sidecar(home):
     p = put(home / "_images" / "mk_base_0123456789abcdef.png")
     j = put(home / "_images" / "mk_base_0123456789abcdef.json", text="{}")

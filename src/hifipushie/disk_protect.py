@@ -102,10 +102,12 @@ def walk(root, files: bool = True):
                 yield e, False
 
 
-def approved(home: Path) -> set:
-    """Every string in the entries of approved.json: the home's, the main checkout's workspace's, $HIFIPUSHIE_APPROVED.
-    The last two must be there."""
+def approved(home: Path) -> tuple:
+    """(every string in the entries of approved.json, every word anywhere in it): the home's, the main checkout's
+    workspace's, $HIFIPUSHIE_APPROVED. The last two must be there. The words are for models: its log and its notes name
+    what was approved before and what an approval replaced. (Not for paths: "_cache" is a word of one.)"""
     out: set = set()
+    words: set = set()
     env = os.environ.get("HIFIPUSHIE_APPROVED")
     need = {checkouts()[0] / "workspace" / "approved.json", *([Path(env)] if env else [])}
     for f in {Path(home) / "approved.json"} | need:
@@ -114,8 +116,11 @@ def approved(home: Path) -> set:
                 raise Refused(f"no {f}: what is approved cannot be told")
             continue
         try:
-            d = json.loads(f.read_text())
+            text = f.read_text()
+            d = json.loads(text)
             stack = [d["approved"]]
+            plain = re.sub(r"\\.", " ", json.dumps(d, ensure_ascii=False))  # (an escape is no part of the word after it)
+            words.update(re.findall(r"[\w\-]+", plain) + re.findall(r"\w+", plain))
         except (OSError, ValueError, KeyError, TypeError) as e:
             raise Refused(f"{f} is unreadable ({e}): nothing is deleted until it reads") from e
         while stack:
@@ -126,7 +131,7 @@ def approved(home: Path) -> set:
                 stack += v
             elif isinstance(v, str):
                 out.add(v)
-    return out
+    return out, out | words
 
 
 def open_paths() -> set:
@@ -167,7 +172,7 @@ class Guard:
         until = None if within is None else t + within
         approved(self.home)  # (refuses at once where it would after the survey)
         self.links, self.refs = disk_refs.survey(self.home, self.seen, until)  # (first: it is the long one)
-        self.approved = approved(self.home)
+        self.approved, self.named = approved(self.home)
         self.open = open_paths()
         self.took = time.monotonic() - t
 
@@ -197,6 +202,6 @@ class Guard:
         return None
 
     def stage_approved(self, name: str) -> bool:
-        """The stage of an approved model: `_<stage>_<model>` or `_<stage>_<model>_<variant>`."""
+        """The stage of a model approved.json names: `_<stage>_<model>` or `_<stage>_<model>_<variant>`."""
         rest = name.split("_", 2)[2] if name.startswith("_") and name.count("_") >= 2 else name
-        return any(rest == a or rest.startswith(a + "_") for a in self.approved)
+        return any(rest == a or rest.startswith(a + "_") for a in self.named)

@@ -28,13 +28,12 @@ the dry run). Targeted, -m "": 313 passed; test_skin's shader budget fails on th
 - _diskclean_20261201: its delete.txt, keep.txt, deleted.log and archive_files.txt name nothing, by exact path and SHA-256
   (disk_refs.RECORDS); of its archive the members' paths don't count, their text does. Everything else there counts.
 **Not bounded**: models' own scene.blend, hair_stage*.blend, history, hair_body, denselm, faceid, arrange.
-**Dry run** (real home, 2026-12-01, every kind; 1186 s the first time, 16 s with the index; GB total / budget / would go):
-scene_cache 25.9/8/18.5, stages 12.6/8/0, image_maps 10.5/4/0, cloth_pre 2.9/1/1.9, cloth_jobs 2.9/1/0, hair_strands 0.7/1/0,
-face_reads 1.3/1/0, retired_stages 10.6/0/0, image_ids 9.2 (report only). Total 76.5, would go 20.4. No lashes atlas and no
-.blend is listed. Retired stages: held by approved.json and names.
-Joe had the 607 links of /mnt/data/hifipushie/render1b/cloth/ws (an October profiling run) removed the same day, targets
-untouched: image_maps would go 6.5, face_reads 0.3, total 27.2.
-Side effect: workspace/_cache/disk_names.json (68 MB, the index).
+- A model named anywhere in approved.json (log, notes, keys) is protected, not only the current entries' models.
+**Dry run** (real home, 2026-12-01, after the run folders went; every kind; 480 s from no index, 23 s with it; GB total /
+budget / would go): scene_cache 25.9/8/18.5, image_maps 10.5/4/6.5, retired_stages 10.6/0/4.3 (by list only), cloth_pre
+2.9/1/1.9, cloth_jobs 2.9/1/1.9, face_reads 1.3/1/0.3, stages 12.6/8/0, hair_strands 0.7/1/0, image_ids 9.2 (report only).
+Total 76.5, would go 33.4. Side effect: workspace/_cache/disk_names.json (36 MB, the index).
+Joe had the 607 links of /mnt/data/hifipushie/render1b/cloth/ws (an October profiling run) removed, targets untouched.
 **Found**: about 9.0 of image_ids' 9.2 GB are copies `images.ingest` made of generated maps (405 of 415 mk_base_). Being
 named and loaded by saved scenes they stay report-only.
-**NEXT**: the suite and a dry run on this head. Then Joe reads a `bin/disk plan` list.
+**NEXT**: the suite's result on the final head; a review of 88b01624..HEAD only. Then Joe reads a `bin/disk plan` list.

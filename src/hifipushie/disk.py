@@ -138,7 +138,7 @@ def _why(guard, kind: str, e: Entry) -> str | None:
             return "approved"
         if model in guard.refs:
             return "named in a spec, history, note or saved scene"
-    if kind == "scene_cache" and model in guard.approved:
+    if kind == "scene_cache" and model in guard.named:
         return "approved"
     if kind not in BY_FILE and any(named(f, guard.refs) for f in [e.path, *e.files]):
         return "named in a spec, history, note or saved scene"

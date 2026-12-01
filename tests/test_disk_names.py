@@ -39,7 +39,7 @@ def held(home, data, kind, rel, raw: bytes):
     es = [e for e in disk.KINDS[kind].entries(home) if f in e.files]
     assert es, f"{rel} is in no entry"
     _, refs = disk_refs.survey(home)
-    guard = type("G", (), {"refs": refs, "home": home, "approved": set(), "why": lambda s, p: None,
+    guard = type("G", (), {"refs": refs, "home": home, "approved": set(), "named": set(), "why": lambda s, p: None,
                            "stage_approved": lambda s, m: False})()
     return f not in es[0].without(refs).files if kind in disk.BY_FILE else disk._why(guard, kind, es[0]) is not None
 
