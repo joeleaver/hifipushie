@@ -77,7 +77,7 @@ def report(a) -> int:
           f"{shutil.disk_usage(home).free / GB:.0f} GB free")
     print("\n".join(_table(disk.plan(home, list(disk.KINDS)))))
     for d in (home / "_disk").glob("trash-*"):
-        print(f"{d}: an interrupted sweep's; the next sweep or apply puts it back")
+        print(f"{d}: an interrupted sweep's; the next write, sweep or bin/disk recover puts it back")
     print("retired_stages go only by name (bin/disk plan --kind retired_stages): their caches, never a scene.blend; image_ids never.\n"
           "by folder:\n" + "\n".join(_folders(home)))
     return 0
@@ -86,8 +86,8 @@ def report(a) -> int:
 def plan(a) -> int:
     home = _home(a)
     sweeps = disk.plan(home, a.kind, budgets=_budgets(a.budget))
-    f = disk_lists.write(home, sweeps)
     print("\n".join(_table(sweeps)))
+    f = disk_lists.write(home, sweeps)
     print(f"list: {f}\nnothing deleted. next: Joe or the coordinator reads it and records it (bin/disk approve {f}); an agent "
           f"must not. Then bin/disk apply {f} --delete")
     return 0
@@ -111,8 +111,17 @@ def apply(a) -> int:
 
 def sweep(a) -> int:
     """(Its output is what `wrote` reports when the last line isn't DONE.)"""
+    if os.environ.get(disk.BOUNDED):
+        disk.bound_process()
     disk.sweep(_home(a), a.kind, log=print)
     print(disk.DONE, flush=True)
+    return 0
+
+
+def recover(a) -> int:
+    """What an interrupted sweep left goes back (armed or not; only what it had decided goes, and only if armed)."""
+    out = disk.recover(_home(a))
+    print("another sweep of this home is running" if out is None else "\n".join(out) or "nothing to recover")
     return 0
 
 
@@ -171,7 +180,7 @@ def runs(a) -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="bin/disk", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for n in ("report", "plan", "sweep", "disarm"):
+    for n in ("report", "plan", "sweep", "recover", "disarm"):
         p = sub.add_parser(n)
         p.add_argument("--home")
         if n == "plan":
@@ -198,7 +207,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         return {"report": report, "plan": plan, "sweep": sweep,
-                "approve": approve, "apply": apply, "runs": runs, "arm": arm, "disarm": disarm}[a.cmd](a)
+                "approve": approve, "apply": apply, "runs": runs, "recover": recover, "arm": arm, "disarm": disarm}[a.cmd](a)
     except (disk_protect.Refused, disk_runs.DiskRefused) as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2

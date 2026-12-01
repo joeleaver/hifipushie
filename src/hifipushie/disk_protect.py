@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from pathlib import Path
 
 from . import disk_scratch
@@ -155,15 +156,20 @@ class Guard:
 
     def __init__(self, home):
         self.home = Path(os.path.realpath(home))
+        self.seen: dict = {}  # (the survey's index: looking again reads only what changed since)
         self.look()
 
-    def look(self) -> None:
-        """Everything, now: again after what is to go has been moved aside (the first survey takes minutes)."""
+    def look(self, within: float | None = None) -> None:
+        """Everything, now: again after what is to go has been moved aside (the first survey takes minutes), then
+        `within` so many seconds or not at all."""
         from . import disk_refs
+        t = time.monotonic()
+        until = None if within is None else t + within
         approved(self.home)  # (refuses at once where it would after the survey)
-        self.links, self.refs = disk_refs.survey(self.home)  # (first: it is the long one)
+        self.links, self.refs = disk_refs.survey(self.home, self.seen, until)  # (first: it is the long one)
         self.approved = approved(self.home)
         self.open = open_paths()
+        self.took = time.monotonic() - t
 
     def why(self, path) -> str | None:
         real = os.path.realpath(path)

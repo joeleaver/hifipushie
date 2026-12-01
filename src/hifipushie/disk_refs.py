@@ -1,238 +1,103 @@
 """What names a cache: every regular file in the roots (disk_protect.roots) is read as bytes for names of our stores,
-whatever its type, because a name that was missed is a file that is lost. One walk also finds the links.
+whatever its type, because a name that was missed is a file that is lost. One walk also finds the links. disk_names:
+what a name is; disk_read: how a file is read.
 
 Read: everything, streamed with an overlap. Decompressed first: gzip, bzip2, xz, zstd, zip and tar, nested ones too.
 Wide text (UTF-16 / 32, numpy strings) counts. Not read, by the file's first bytes and never by its extension:
-pictures, sound, video and fonts; a .glb beyond its JSON chunk; numpy arrays of floats, bools and integers over one
-byte. Not entered: .git, node_modules, Python venvs. What cannot be read refuses the sweep.
+PNG, JPEG, EXR and MP4; a .glb beyond its JSON chunk; numpy arrays of floats, bools and integers over one byte. Not
+entered: .git, node_modules, Python venvs. RECORDS: lists of what was deleted. What cannot be read whole within its
+bounds (disk_names.Budget) refuses the sweep, by its name.
 
 A file's names are kept by size, mtime, ctime and inode (<home>/_cache/disk_names.json): a later survey reads only
 what changed."""
 
 from __future__ import annotations
 
-import bz2
 import concurrent.futures as cf
-import gzip
-import io
+import hashlib
 import json
-import lzma
 import multiprocessing
 import os
 import re
+import resource
 import stat as stat_
-import subprocess
-import tarfile
-import tempfile
-import zipfile
-import zlib
+import time
 from pathlib import Path
 
-from . import disk_protect
+from . import disk_protect, disk_scratch
+from .disk_names import CHUNK, STAGE, STATES, Budget, Names, Refs  # noqa: F401 (CHUNK: the tests' edge)
 from .disk_protect import Refused
+from .disk_read import scan
 
-VERSION = 1
-CHUNK = 1 << 24
+VERSION = 2
 SMALL = 1 << 28  # bytes: no more than this are read in this process
-OVERLAP = 2048  # longer than any name in UTF-32
-STAGE = rb"_(?:skin|sr|g3|meb|lb)_"
-STAGE_AT = re.compile(rb"(?=(" + STAGE + rb"[\w\-]{1,120}))")
-KEYED = rb"(?:groom|tiles|mp2|mediapipe|bisenet|sapiens03|moge2|lashes|pre|job)_[0-9a-f]{8,}"
-PATTERNS = [  # (what must be in the bytes at all, the name)
-    ((b"_cache", b"_images"), re.compile(rb"(?:_cache|_images)[/\\]+([\w.:\-/\\]{1,240})")),
-    ((b"mk_",), re.compile(rb"mk_[\w\-]{8,100}")),
-    ((b"_skin_", b"_sr_", b"_g3_", b"_meb_", b"_lb_"), re.compile(STAGE + rb"[\w\-]{1,120}")),
-    ((b"groom_", b"tiles_", b"mp2_", b"mediapipe_", b"bisenet_", b"sapiens03_", b"moge2_", b"lashes_", b"pre_", b"job_"),
-     re.compile(KEYED)),
-]
-LITERALS = [x for lits, _ in PATTERNS for x in lits]
-WIDE = [x.decode().encode(e) for x in LITERALS for e in ("utf-16-le", "utf-32-le", "utf-16-be", "utf-32-be")]
-PAYLOAD = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF8", b"RIFF", b"\x76\x2f\x31\x01", b"#?RADIANCE", b"OTTO", b"wOFF",
-           b"wOF2", b"ID3", b"OggS", b"fLaC")
-INDEXES = ("/_cache/disk_names.json", "/_cache/disk_blends.json")  # (any home's: all the names there are)
-STATES = ("inputs_state.json", "used.json", "rt_state.json")  # (a scene_cache's own list of itself)
+WORKERS = 8
+WORKER_GB = 3  # of address space: a file that takes more fails there, by its name
+INDEXES = re.compile(r".*/_cache/(disk_names\.json(\.\d+\.tmp)?|disk_blends\.json)")  # (any home's: all the names there are)
+# The records of the deletion of 2026-12-01, by exact place and content (nothing else, and nothing in another place or
+# with another byte, is spared): the lists name what was deleted and refer to nothing. The archive holds the deleted
+# folders' scripts and notes, whose text still counts; only the paths its members had do not (as no file's own path does).
+RECORDS_DIR = "_diskclean_20261201"
+RECORDS = {
+    "archive_files.txt": "37777a5bcb546c30f97583c8f5a199f20a9143a9146bd7df43485004ae56dd80",
+    "delete.txt": "4795ec88e0c6644e51636190edfb2789b4e1be80731140a54e0f99500336ec36",
+    "deleted.log": "5f08bd2d99713bf466292d8e9838b0195eaa035f4da930071fac2d4ad90f4913",
+    "keep.txt": "32029c99a1c0c03a188c44ae088cf84874eed33f867c3fd7e488272cb029d371",
+    "scripts_and_notes.tar.zst": "1e8ce36348251fc339b1b4262c830325188ad6a5421a04310a074d86c9c5216c",
+}
 
 
-class Names(set):
-    cut = False  # something compressed in it ended early or was none: its raw bytes are read too
+def _record(f, path: str, home) -> bool:
+    if home is None or os.path.dirname(path) != os.path.join(home, RECORDS_DIR) or os.path.basename(path) not in RECORDS:
+        return False
+    sha = hashlib.file_digest(f, "sha256").hexdigest()
+    f.seek(0)
+    return sha == RECORDS[os.path.basename(path)]
 
 
-def _add(out: set, buf: bytes) -> None:
-    for lits, rx in PATTERNS:
-        if any(x in buf for x in lits):
-            for m in rx.finditer(buf):
-                t = (m[1] if rx.groups else m[0]).decode("latin1").replace("\\", "/")
-                out.update(p for p in t.split("/") if p)
-    for m in STAGE_AT.finditer(buf) if any(x in buf for x in PATTERNS[2][0]) else ():
-        out.add(m[1].decode("latin1"))  # (one stage name inside another's: "_g3_a_sr_b" counts as _sr_b too)
-
-
-def scan(f, out: set, depth: int = 0) -> None:
-    """The names in a byte stream (seekable or not)."""
-    head = _read(f, 512)
-    if head.startswith(PAYLOAD) or head[4:8] == b"ftyp":
-        return
-    if head.startswith((b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07")):
-        raise Refused("a 7z or rar archive")
-    if head[:4] == b"glTF" and len(head) >= 20:
-        n = int.from_bytes(head[12:16], "little")
-        return _plain(io.BytesIO(head[20:] + _read(f, max(0, min(n, 1 << 28) - len(head) + 20))), out)
-    if head[:6] == b"\x93NUMPY":
-        m = re.search(rb"'descr': '[<>|=]([a-zA-Z])(\d*)'", head)
-        if m and (m[1] in b"fcb" or m[1] in b"iuMm" and m[2] != b"1"):
-            return
-    body = _Joined(head, f)
-    if depth < 6:
-        if head[:2] == b"\x1f\x8b":
-            return _unpacked(gzip.GzipFile(fileobj=body), out, depth)
-        if head[:3] == b"BZh":
-            return _unpacked(bz2.BZ2File(body), out, depth)
-        if head[:6] == b"\xfd7zXZ\0":
-            return _unpacked(lzma.LZMAFile(body), out, depth)
-        if head[:4] == b"\x28\xb5\x2f\xfd":
-            return _zstd(body, out, depth)
-        if head[:4] in (b"PK\3\4", b"PK\5\6"):
-            return _zip(f, body, out, depth)
-        if head[257:262] == b"ustar":
-            return _tar(body, out, depth)
-    _plain(body, out)
-
-
-class _Joined(io.RawIOBase):
-    """What was read already, then the rest."""
-
-    def __init__(self, head: bytes, f):
-        self.head, self.f = head, f
-
-    def readable(self):
-        return True
-
-    def read(self, n=-1):
-        if self.head:
-            n = len(self.head) if n is None or n < 0 else n
-            b, self.head = self.head[:n], self.head[n:]
-            return b
-        return self.f.read(CHUNK if n is None or n < 0 else n)
-
-    def readinto(self, b):
-        d = self.read(len(b))
-        b[:len(d)] = d
-        return len(d)
-
-
-def _read(f, n: int) -> bytes:
-    out = b""
-    while len(out) < n:
-        b = f.read(n - len(out))
-        if not b:
-            break
-        out += b
-    return out
-
-
-def _plain(f, out: set) -> None:
-    tail = b""
-    while True:
-        b = f.read(CHUNK)
-        if not b:
-            return
-        buf = tail + b
-        _add(out, buf)
-        if b"\0" in buf and any(w in buf for w in WIDE):
-            _add(out, buf.replace(b"\0", b""))
-        tail = buf[-OVERLAP:]
-
-
-def _unpacked(f, out: set, depth: int) -> None:
+def file_names(path: str, home: str | None = None, until: float | None = None) -> list:
+    """The names one file holds (gone meanwhile: none). until: when at the latest (time.monotonic)."""
     try:
-        scan(f, out, depth + 1)
-    except (EOFError, OSError, zlib.error, lzma.LZMAError) as e:
-        if getattr(e, "errno", None):
-            raise  # (the disk's error, not the file's)
-        out.cut = True  # (cut short, or not compressed after all)
-
-
-def _zstd(f, out: set, depth: int) -> None:
-    with tempfile.TemporaryFile() as src:
-        while b := f.read(CHUNK):
-            src.write(b)
-        src.seek(0)
-        try:
-            p = subprocess.Popen(["zstd", "-dcq"], stdin=src, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        except OSError as e:
-            raise Refused(f"zstd is not installed ({e})") from e
-        with p:
-            scan(p.stdout, out, depth + 1)
-            while p.stdout.read(CHUNK):
-                pass
-        out.cut = out.cut or p.returncode != 0
-
-
-def _zip(f, body, out: set, depth: int) -> None:
-    tmp = None
-    try:
-        if depth:  # (a member's stream: some cannot seek, and a streamed tar's cannot even say so)
-            tmp = tempfile.TemporaryFile()
-            while b := body.read(CHUNK):
-                tmp.write(b)
-        with zipfile.ZipFile(tmp or f) as z:
-            for i in z.infolist():
-                _add(out, i.filename.encode("utf-8", "replace"))
-                with z.open(i) as m:
-                    scan(m, out, depth + 1)
-    except (zipfile.BadZipFile, EOFError, zlib.error):  # (cut short, or no zip after all: its bytes as they are)
-        src = tmp or f
-        src.seek(0)
-        _plain(src, out)
-    except (RuntimeError, NotImplementedError) as e:
-        raise Refused(f"a zip that cannot be read ({e})") from e
-    finally:
-        if tmp:
-            tmp.close()
-
-
-def _tar(body, out: set, depth: int) -> None:
-    try:
-        with tarfile.open(fileobj=io.BufferedReader(body, CHUNK), mode="r|") as t:
-            for m in t:
-                _add(out, f"{m.name} {m.linkname}".encode("utf-8", "replace"))
-                if m.isreg() and (g := t.extractfile(m)):
-                    scan(g, out, depth + 1)
-    except tarfile.TarError:
-        out.cut = True
-
-
-def file_names(path: str) -> list:
-    """The names one file holds (gone meanwhile: none)."""
-    out = Names()
-    try:
-        with open(path, "rb") as f:
-            scan(f, out)
-            if out.cut:
-                f.seek(0)
-                _plain(f, out)
+        f = open(path, "rb")
     except FileNotFoundError:
         return []
-    except Exception as e:  # (whatever a damaged file makes a reader raise: not knowing is a refusal)
-        raise Refused(f"{path}: cannot tell what it names ({type(e).__name__}: {e})") from None
+    except OSError as e:
+        raise Refused(f"{path}: cannot tell what it names ({e})") from None
+    with f:
+        try:
+            st = os.fstat(f.fileno())
+            out = Names(Budget(min(st.st_size, st.st_blocks * 512), until))
+            if _record(f, path, home):
+                if not path.endswith(".tar.zst"):
+                    return []
+                out.headers = False
+            scan(f, out)
+        except Exception as e:  # (whatever a damaged file makes a reader raise: not knowing is a refusal)
+            raise Refused(f"{path}: cannot tell what it names ({type(e).__name__}: {e})") from None
     return sorted(out)
 
 
-def _names_or_fault(path: str) -> list | str:
+def _names_or_fault(path: str, home, until) -> list | str:
     try:
-        return file_names(path)
+        return file_names(path, home, until)
     except Refused as e:
         return str(e)
 
 
-def _batch(paths: list) -> list:
-    return [_names_or_fault(p) for p in paths]
+def _batch(paths: list, home, until) -> list:
+    return [_names_or_fault(p, home, until) for p in paths]
 
 
-def _scan_all(todo: list) -> dict:
+def _bounded() -> None:
+    soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+    n = WORKER_GB << 30
+    resource.setrlimit(resource.RLIMIT_AS, (n if soft == resource.RLIM_INFINITY else min(n, soft), hard))
+
+
+def _scan_all(todo: list, home=None, until=None) -> dict:
     """{path: its names, or (text) why they cannot be told} of (path, size): here when little, else by a few processes."""
     if sum(s for _, s in todo) < SMALL and len(todo) < 4000:
-        return {p: _names_or_fault(p) for p, _ in todo}
+        return {p: _names_or_fault(p, home, until) for p, _ in todo}
     batches, now, size = [], [], 0
     for p, s in sorted(todo, key=lambda x: -x[1]):
         now.append(p)
@@ -242,31 +107,48 @@ def _scan_all(todo: list) -> dict:
             now, size = [], 0
     batches.append(now)
     out = {}
-    with cf.ProcessPoolExecutor(min(8, os.cpu_count() or 1), mp_context=multiprocessing.get_context("spawn")) as ex:
-        for ps, ns in zip(batches, ex.map(_batch, batches)):
+    with cf.ProcessPoolExecutor(min(WORKERS, os.cpu_count() or 1), initializer=_bounded,
+                                mp_context=multiprocessing.get_context("spawn")) as ex:
+        for ps, ns in zip(batches, ex.map(_batch, batches, [home] * len(batches), [until] * len(batches))):
             out.update(zip(ps, ns))
     return out
 
 
-def survey(home: Path) -> tuple:
-    """({link's real target in the home: the link}, the names anything in the roots mentions). Minutes the first time."""
-    home = Path(os.path.realpath(home))
-    index = home / "_cache" / "disk_names.json"
+def _known(index: Path) -> dict:
     try:
         d = json.loads(index.read_text())
-        known = d["files"] if d["version"] == VERSION else {}
+        return d["files"] if d["version"] == VERSION else {}
     except (OSError, ValueError, KeyError, TypeError):
-        known = {}
-    links, seen, todo = {}, {}, []
+        return {}
+
+
+def _tidy(index: Path) -> None:
+    """The half-written indexes of writers that are gone, in this home's _cache."""
+    for f in index.parent.glob(f"{index.name}.*.tmp"):
+        pid = f.name.split(".")[-2]
+        if pid.isdigit() and disk_scratch.started(pid) is None and not f.is_symlink() and disk_scratch.namespace():
+            f.unlink(missing_ok=True)
+
+
+def survey(home: Path, seen: dict | None = None, until: float | None = None) -> tuple:
+    """({link's real target in the home: the link}, the names anything in the roots mentions). Minutes the first time.
+    seen: the index of an earlier survey, brought up to date in place. until: refuses past it (time.monotonic)."""
+    home = Path(os.path.realpath(home))
+    index = home / "_cache" / "disk_names.json"
+    known = dict(seen) if seen else _known(index)
+    kept, seen = seen, {}
+    links, todo = {}, []
     pre = str(home) + "/"
     for r in disk_protect.roots(home):
         for e, is_link in disk_protect.walk(r):
+            if until is not None and time.monotonic() > until:
+                raise Refused("looking again took too long")
             if is_link:
                 t = os.path.realpath(e.path)
                 if t.startswith(pre):  # (a link to the whole home is the same home under another name)
                     links.setdefault(t, e.path)
                 continue
-            if e.path.startswith(pre + "_disk/") or e.path.endswith(INDEXES):
+            if e.path.startswith(pre + "_disk/") or INDEXES.fullmatch(e.path):
                 continue
             try:
                 st = e.stat(follow_symlinks=False)
@@ -282,13 +164,17 @@ def survey(home: Path) -> tuple:
                 seen[e.path] = k
                 todo.append((e.path, st.st_size))
     faults = []
-    for p, names in _scan_all(todo).items():
+    for p, names in _scan_all(todo, str(home), until).items():
         if isinstance(names, str):
             faults.append(names)
             del seen[p]
         else:
             seen[p] = [*seen[p][:4], *names]
+    if kept is not None:
+        kept.clear()
+        kept.update(seen)
     if todo and index.parent.is_dir():
+        _tidy(index)
         tmp = index.with_name(f"{index.name}.{os.getpid()}.tmp")
         try:
             tmp.write_text(json.dumps({"version": VERSION, "files": seen}, separators=(",", ":")))
@@ -297,7 +183,7 @@ def survey(home: Path) -> tuple:
             tmp.unlink(missing_ok=True)
     if faults:  # (after the index is kept: the next survey reads only these again)
         raise Refused("; ".join(faults[:20]) + (f"; and {len(faults) - 20} more" if len(faults) > 20 else ""))
-    out: set = set()
+    out = Refs()
     for p, v in seen.items():
         if len(v) > 4:
             out |= _counted(p, v[4:], pre)

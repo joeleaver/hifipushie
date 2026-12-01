@@ -21,7 +21,7 @@ from typing import Callable
 
 from . import disk_evict, disk_lists, disk_protect
 from .disk_evict import home_dir, holds_model, using
-from .disk_kinds import KINDS, STAGES, Entry, stage_clean, stage_synced
+from .disk_kinds import KINDS, STAGES, Entry, named, stage_clean, stage_synced
 from .disk_protect import Refused
 
 __all__ = ["KINDS", "STAGES", "Entry", "holds_model", "stage_clean", "stage_synced", "using"]
@@ -140,7 +140,7 @@ def _why(guard, kind: str, e: Entry) -> str | None:
             return "named in a spec, history, note or saved scene"
     if kind == "scene_cache" and model in guard.approved:
         return "approved"
-    if kind not in BY_FILE and ({f.stem for f in e.files} | {f.name for f in e.files} | {e.path.name, e.path.stem}) & guard.refs:
+    if kind not in BY_FILE and any(named(f, guard.refs) for f in [e.path, *e.files]):
         return "named in a spec, history, note or saved scene"
     for p in [e.path, *e.files]:
         r = guard.why(p)
@@ -174,10 +174,42 @@ def sweep(home=None, kinds=None, log=None) -> list:
         return sweeps
 
 
-def _recover(home, log) -> None:
+def _recover(home, log) -> list:
+    """Under the sweep lock. Deletes only what was decided, and only in a home that is armed now."""
     disk_evict.refuse_links(home)
-    for ln in disk_evict.recover(home):
+    try:
+        on = armed(home)
+    except Refused:
+        on = False
+    out = disk_evict.recover(home, finish=on)
+    for ln in out:
         (log or _stderr)(ln)
+    return out
+
+
+def recover(home=None, log=lambda s: None) -> list | None:
+    """What an interrupted sweep left goes back; no arming needed. What it did, as text; None: a sweep is running."""
+    home = Path(os.path.realpath(home or home_dir()))
+    if not disk_evict.has_trash(home):
+        return []
+    disk_evict.refuse_links(home)
+    with _lock(home) as held:
+        return _recover(home, log) if held else None
+
+
+BOUNDED = "HIFIPUSHIE_DISK_BOUNDED"  # (in a background sweep's environment)
+
+
+def bound_process() -> None:
+    """A background sweep's bounds. (Not bin/capped: its gate refuses on a full disk, which is when a sweep is needed.)"""
+    import resource
+    from . import disk_refs
+    os.nice(19)
+    n = 8 << 30
+    _, hard = resource.getrlimit(resource.RLIMIT_AS)
+    n = n if hard == resource.RLIM_INFINITY else min(n, hard)
+    resource.setrlimit(resource.RLIMIT_AS, (n, hard))
+    disk_refs.WORKERS = 4
 
 
 def _stderr(s: str) -> None:
@@ -248,14 +280,18 @@ def touch(path) -> bool:
 def wrote(kind: str, home=None, log=None) -> None:
     """Every cache writer, after a write: at most every CHECK_S the kind's total is measured, and past its budget the
     home is swept of it by a process of its own (armed) or said to be over (not armed). What went wrong with the last
-    sweep is said here. Never fails the write it follows."""
+    sweep is said here, and what a killed one left in the trash goes back (armed or not). Never fails the write it follows."""
     if os.environ.get("HIFIPUSHIE_DISK") == "0":  # (the test suite's, whose HOME may be a person's workspace)
         return
     log = log or _stderr
     try:
         home = Path(home or home_dir())
-        k = (kind, str(home))
         now = time.time()
+        t = ("trash", str(home))
+        if now - _CHECKED.get(t, 0.0) >= CHECK_S and disk_evict.has_trash(home):
+            _CHECKED[t] = now
+            recover(home, log)
+        k = (kind, str(home))
         if now - _CHECKED.get(k, 0.0) < CHECK_S:
             return
         _CHECKED[k] = now
@@ -277,7 +313,7 @@ def wrote(kind: str, home=None, log=None) -> None:
             return
         with open(_log_file(home, kind), "w") as out:
             subprocess.Popen([sys.executable, "-m", "hifipushie.disk_cli", "sweep", "--home", os.path.realpath(home),
-                              "--kind", kind], start_new_session=True, stdin=subprocess.DEVNULL, stdout=out, stderr=out)
+                              "--kind", kind], env={**os.environ, BOUNDED: "1"}, start_new_session=True, stdin=subprocess.DEVNULL, stdout=out, stderr=out)
     except Exception as e:  # noqa: BLE001 (whatever it is, the write it follows is done and stands)
         log(f"disk: {kind} not swept: {e!r}")
 

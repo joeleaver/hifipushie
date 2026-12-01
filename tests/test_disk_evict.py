@@ -143,11 +143,11 @@ def during(monkeypatch, act):
     """act() once, when the entries are moved aside and the second survey is about to run."""
     real, n = disk_refs.survey, []
 
-    def survey(h):
+    def survey(h, *a, **kw):
         n.append(1)
         if len(n) == 2:
             act()
-        return real(h)
+        return real(h, *a, **kw)
     monkeypatch.setattr(disk_refs, "survey", survey)
 
 

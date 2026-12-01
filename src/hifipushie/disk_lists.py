@@ -48,7 +48,9 @@ def write_json(f, d: dict) -> None:
 
 
 def write(home, sweeps: list) -> Path:
-    """The list of what is to go, written before anything does."""
+    """The list of what is to go, written before anything does. An empty one is none: approving it would say nothing."""
+    if not any(s.go for s in sweeps):
+        raise Refused("nothing is to go: an empty list is not written, and none can be approved, applied or armed on")
     d = Path(home) / "_disk"
     d.mkdir(exist_ok=True)
     f = d / f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}.json"
@@ -74,6 +76,8 @@ def read(f) -> tuple:
             raise Refused(f"{f} was written for another folder than what is now {home['path']}")
     except (OSError, ValueError, KeyError, TypeError) as e:  # (a missing field: not one of ours)
         raise Refused(f"{f} is no list of bin/disk plan ({e!r})") from e
+    if not any(k["entries"] for k in d["kinds"]):
+        raise Refused(f"{f} lists nothing: it cannot be approved, applied or armed on")
     return d, hashlib.sha256(raw).hexdigest()
 
 

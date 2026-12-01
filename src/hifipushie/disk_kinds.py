@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import disk_protect
+from .disk_names import HASHED, STATES, mentions
 
 DAY = 86400.0
 STAGES = {"_skin_": "skin_look.key", "_sr_": "sr_stage.key"}  # a live stage writer's prefix and its mark file
@@ -28,7 +29,19 @@ MAP_FILE = re.compile(r"mk_[a-z]+_[0-9a-f]{16}\.(png|json|npz|npy)")  # (the oth
 STRANDS_FILE = re.compile(rf"(groom|tiles)_{H}_{H}\.npz")
 FACE_FILES = {"likeness": re.compile(rf"mp2_{H}\.json"), "faceparse": re.compile(rf"(mediapipe|bisenet)_{H}\.npz"),
               "facenormals": re.compile(rf"sapiens03_{H}\.npz"), "surfaceread": re.compile(rf"moge2_{H}\.npy")}
+JOB = re.compile(r"job_[0-9a-f]+")
 FIRST = {*STAGES.values(), "job.json"}  # moved away first and put back last: without it the rest reads as nothing
+
+
+def named(f: Path, names: set) -> bool:
+    """A file is named by its own name; one whose name every model (used.json) or every cloth job (job.json) has, by the
+    model's or the job folder's too."""
+    job = next((p for p in f.parts[:-1] if JOB.fullmatch(p)), None)
+    if job and not HASHED.search(f.name):
+        return mentions(names, job)
+    if f.name in STATES:
+        return "/".join(f.parts[-3:]) in names
+    return f.name in names or mentions(names, f.stem)
 
 
 @dataclass
@@ -45,7 +58,7 @@ class Entry:
 
     def without(self, names: set) -> "Entry":
         """Itself less the files that are named somewhere."""
-        fs = [f for f in self.files if not {f.name, f.stem} & names]
+        fs = [f for f in self.files if not named(f, names)]
         return self if len(fs) == len(self.files) else \
             Entry(self.path, fs, sum(self.sizes[f] for f in fs), self.used, self.why, self.stamp, self.sizes)
 
@@ -184,7 +197,7 @@ def cloth_jobs(home: Path) -> list:
     c = home / "_cache" / "cloth"
     out = []
     for d in _dirs(c):
-        if not re.fullmatch(r"job_[0-9a-f]+", d.name):
+        if not JOB.fullmatch(d.name):
             continue
         fs = _under(d)
         e = _entry(d, fs, None, {f.parent for f in fs} - {d})
