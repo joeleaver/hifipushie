@@ -1,25 +1,39 @@
 """Scratch folders that cannot outlive their run: each carries a marker naming the process that owns it, is removed
 when that process ends (`scratch` / `mkdtemp`: atexit, SIGTERM, SIGHUP), and, when it was killed outright (SIGKILL,
 power), by the next scratch made beside it (`sweep_stale`). Only the very folder its marker was written in is ever
-removed (path, device and inode: a copy or a moved one is somebody's): an
-unmarked suite_home_* of before 2026-12 is bin/disk's to list, never this module's to delete.
+removed (path, device, inode and birth time: a copy or a moved one is somebody's, and so is one whose filesystem tells no
+birth time); an unmarked suite_home_* of before 2026-12 is bin/disk's to list, never this module's to delete.
+
+A folder nobody uses is first moved aside, to <name>.gone-<the mark's token>, and looked at again: a process that started
+in between has its old path in its arguments or environment, or is in it under the new one. In use, or not to be told: it
+goes back, never over something new at its path. Otherwise it becomes <name>.dead-<token>, which decides it, and is
+emptied, the mark last. The mark is never rewritten, and names all three: whatever a killed sweeper leaves, the next one
+puts back (.gone) or finishes (.dead).
 
 Stdlib only and no package imports: bin/suite and tests/conftest.py load this file by path, outside the venv."""
 
 from __future__ import annotations
 
 import atexit
+import contextlib
+import ctypes
+import errno
+import fcntl
 import json
 import os
+import re
 import shutil
 import signal
+import struct
 import tempfile
 import threading
 import time
 from pathlib import Path
 
 MARK = ".hp_scratch.json"
-_OWN: dict = {}  # path -> (the process that made it, its device and inode) (a forked child inherits the dict, and must not delete its parent's)
+TOKEN = re.compile("[0-9a-f]{16}")
+DEAD = re.compile(r"\.dead-[0-9a-f]{16}$")
+_OWN: dict = {}  # path -> (the process that made it, whose(), its real path, its token) (a forked child inherits the dict, and must not delete its parent's)
 _HOOKED: set = set()
 _PROCESS: dict = {}
 _LOCK = threading.Lock()
@@ -90,17 +104,26 @@ def proc_names(pid: int) -> tuple:
             time.sleep(APART_S)
 
 
+def _image(pid: int) -> list:
+    """Where a process' arguments and environment lie: other places after an exec, and 0 in the middle of one."""
+    return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[45:49]
+
+
 def _proc_names(pid: int) -> tuple:
     p = Path(f"/proc/{pid}")
     try:
+        was = _image(pid)
         links = [os.readlink(p / "cwd")]
         for f in os.listdir(p / "fd"):
             try:
                 links.append(os.readlink(p / "fd" / f))
             except FileNotFoundError:  # (closed meanwhile)
                 continue
-        return links, (p / "cmdline").read_bytes() + b"\0" + (p / "environ").read_bytes(), \
-            (p / "maps").read_text(errors="replace")
+        text = (p / "cmdline").read_bytes() + b"\0" + (p / "environ").read_bytes()
+        maps = (p / "maps").read_text(errors="replace")
+        if _image(pid) != was or was[-1:] in ([], ["0"]):  # (they read as empty until exec has set them, also of one that uses us)
+            raise CannotTell(f"process {pid} is ours and just starting: it may be using anything")
+        return links, text, maps
     except PermissionError:
         st = dict(ln.split(":", 1) for ln in (p / "status").read_text().splitlines() if ":" in ln)
         if str(os.getuid()) in st["Uid"].split() and not st["State"].strip().startswith("Z") \
@@ -110,12 +133,13 @@ def _proc_names(pid: int) -> tuple:
         raise
 
 
-def users(path) -> list:
-    """Pids working in `path`: their cwd, an open file, a mapped file, an argument or an environment value is inside
-    it (a suite's pytest outlives a killed suite and has the home in its environment, not always open). CannotTell:
-    a process of ours that can't be read."""
-    root = os.path.realpath(path)
-    names = {str(path), root}
+def users(*paths) -> list:
+    """Pids working in the folder at any of `paths`: their cwd, an open file or a mapped file is inside it, or its name
+    (a mkdtemp's, so nothing else's) is in their arguments or environment, however the way to it is spelled (a suite's
+    pytest outlives a killed suite and has the home in its environment, not always open). CannotTell: a process of ours
+    that can't be read."""
+    names = {str(n) for p in paths for n in (p, os.path.realpath(p))}
+    words = {os.path.basename(n).encode() for n in names}
     out = []
     for pid in pids():
         if pid == os.getpid():
@@ -125,79 +149,165 @@ def users(path) -> list:
         except OSError:
             continue
         if any(x == n or x.startswith(n + "/") for n in names for x in links) or \
-                any(n.encode() in text or n + "/" in maps for n in names):
+                any(w in text for w in words) or any(n + "/" in maps for n in names):
             out.append(pid)
     return out
 
 
-def _id(st) -> tuple:
-    return st.st_dev, st.st_ino
+# ---- which folder a mark is of, and moving it without replacing anything
+def _libc(name: str, *args) -> None:
+    try:
+        call = getattr(ctypes.CDLL(None, use_errno=True), name)
+    except AttributeError:
+        raise OSError(errno.ENOSYS, name) from None
+    if call(*args):
+        e = ctypes.get_errno()
+        raise OSError(e, os.strerror(e))
+
+
+def _born(fd: int) -> int | None:
+    """When the folder was made, ns (statx: Python's stat has no birth time on Linux); None: its filesystem doesn't say."""
+    buf = (ctypes.c_ubyte * 256)()
+    try:
+        _libc("statx", fd, b"", 0x1000, ctypes.c_uint(0x800), buf)  # (AT_EMPTY_PATH, STATX_BTIME)
+    except OSError:
+        return None
+    (mask,), (sec, ns) = struct.unpack_from("=I", buf, 0), struct.unpack_from("=qI", buf, 80)
+    return sec * 10**9 + ns if mask & 0x800 else None
+
+
+def whose(fd: int) -> dict:
+    """What tells the folder open as fd from every copy of it, also one that got its path and its inode: no copy is as
+    old."""
+    st = os.fstat(fd)
+    return {"dev": st.st_dev, "ino": st.st_ino, "born": _born(fd)}
+
+
+def _at(p: Path, fd: int) -> bool:
+    """p is the folder open as fd."""
+    try:
+        st, own = os.stat(p, follow_symlinks=False), os.fstat(fd)
+    except FileNotFoundError:
+        return False
+    return (st.st_dev, st.st_ino) == (own.st_dev, own.st_ino)
+
+
+def _move(a: Path, b: Path) -> None:
+    """Rename, never over anything (os.rename replaces an empty folder). Where that can't be had it is an OSError, and
+    nothing is moved or swept there."""
+    _libc("renameat2", -100, os.fsencode(a), -100, os.fsencode(b), ctypes.c_uint(1))  # (AT_FDCWD, RENAME_NOREPLACE)
 
 
 def _write_mark(fd: int, mark: dict) -> None:
-    """Into the folder open as fd, whatever its path is now."""
+    """Into the folder open as fd, whatever its path is now. Once: nothing rewrites a mark."""
     h = os.open(f"{MARK}.tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600, dir_fd=fd)
     with open(h, "w") as f:
         f.write(json.dumps(mark))
     os.rename(f"{MARK}.tmp", MARK, src_dir_fd=fd, dst_dir_fd=fd)
 
 
-def _drop(d: Path, is_ours, unused) -> bool:
-    """Remove the folder at d if it is what is_ours(its stat, its mark) says, and unused(path) still holds once it has
-    another name. It is moved aside first, by a name nobody knows, and looked at again there: what came to lie at d
-    since it was checked is put back, never removed."""
+def _read_mark(fd: int) -> dict:
+    try:
+        with open(os.open(MARK, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd)) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
+
+
+# ---- removing
+def _names(home: Path, token: str) -> tuple:
+    return home.with_name(f"{home.name}.gone-{token}"), home.with_name(f"{home.name}.dead-{token}")
+
+
+def _drop(d: Path, ours, used) -> bool:
+    """Remove the scratch folder at d, as the module says. ours(fd, its mark, d): (its own path, its token), or None: not
+    to be removed. used(*paths): somebody works in it. True: it is gone."""
     d = Path(os.path.realpath(d.parent)) / d.name
-    aside = d.with_name(f"{d.name}.gone-{os.getpid()}-{os.urandom(4).hex()}")
     try:
         fd = os.open(d, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
         return False
     try:
-        try:
-            with open(os.open(MARK, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd)) as f:
-                mark = json.load(f)
-        except FileNotFoundError:
-            mark = {}
-        st = os.fstat(fd)
-        if not is_ours(st, mark) or not unused(d):
+        it = ours(fd, _read_mark(fd), d)
+        if it is None:
             return False
-        _write_mark(fd, {**mark, "path": str(aside)})  # (killed from here on: the next sweep knows it by its new name)
-        os.rename(d, aside)
-        if _id(os.stat(aside, follow_symlinks=False)) != _id(st) or not unused(aside):
-            if not os.path.lexists(d):
-                os.rename(aside, d)
-            if not os.path.lexists(aside):
-                _write_mark(fd, mark)
+        home, (gone, dead) = it[0], _names(*it)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # (one sweeper at a time; a killed one's lock goes with it)
+        if not _at(d, fd):
             return False
-        shutil.rmtree(aside, ignore_errors=True)
-        return True
+        if d == dead:
+            return not used(dead) and _clear(dead)
+        if d == home and used(home):
+            return False
+        return _set_aside(fd, d, home, gone, dead, used) and _clear(dead)
     except (CannotTell, OSError, ValueError, KeyError, TypeError, AttributeError):
         return False
     finally:
         os.close(fd)
 
 
-def _unused(p) -> bool:
-    return not users(p)
+def _set_aside(fd: int, d: Path, home: Path, gone: Path, dead: Path, used) -> bool:
+    """The folder at `dead`, decided; or (in use, not it, can't tell, interrupted) back at `home`."""
+    moved = d == gone
+    try:
+        if not moved:
+            _move(home, gone)
+            moved = True
+        if not _at(gone, fd) or used(home, gone):
+            return False
+        _move(gone, dead)
+        moved = False
+        return _at(dead, fd)
+    finally:
+        if moved or _at(gone, fd):
+            with contextlib.suppress(OSError):  # (something new at its path: it stays aside, and is tried again)
+                _move(gone, home)
+
+
+def _clear(dead: Path) -> bool:
+    """Its mark last, so that what a kill leaves is still known."""
+    with os.scandir(dead) as there:
+        found = list(there)
+    for e in found:
+        if e.name == MARK:
+            continue
+        if e.is_dir(follow_symlinks=False):
+            shutil.rmtree(e.path, ignore_errors=True)
+        else:
+            os.unlink(e.path)
+    if any(n != MARK for n in os.listdir(dead)):
+        return False
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(dead / MARK)
+    os.rmdir(dead)
+    return True
 
 
 def sweep_stale(root, prefix: str = "") -> list:
     """Remove the marked scratch folders in `root` whose owner is gone and that no process uses. Returns them."""
-    gone = []
-    for d in Path(root).glob(f"{prefix}*"):
-        def stale(st, mark, d=d):  # (a mark without path, dev and ino is older than them, and stays)
-            return (mark["path"], mark["dev"], mark["ino"]) == (os.path.realpath(d), *_id(st)) \
-                and st.st_uid == os.getuid() and not alive(mark)
-        if (d / MARK).is_file() and _drop(d, stale, _unused):
-            gone.append(str(d))
-    return gone
+    swept = []
+    for d in list(Path(root).glob(f"{prefix}*")):
+        def stale(fd, mark, at):  # (a mark that lacks any of these is none of ours, and stays)
+            home, token, who = Path(mark["path"]), mark["token"], whose(fd)
+            if who["born"] is None or any(mark[k] != v for k, v in who.items()) or not TOKEN.fullmatch(token) \
+                    or os.fstat(fd).st_uid != os.getuid() or alive(mark):
+                return None
+            return (home, token) if at in (home, *_names(home, token)) else None
+        if (d / MARK).is_file():
+            if _drop(d, stale, users):
+                swept.append(str(d))
+        elif DEAD.search(d.name) and not d.is_symlink():  # (emptied, and killed before its last step)
+            with contextlib.suppress(OSError):
+                os.rmdir(d)
+    return swept
 
 
 def remove(path) -> None:
     """One of this process' own."""
     if _OWN.get(str(path), [None])[0] == (os.getpid(), started("self")):
-        who = _OWN.pop(str(path))[1]
-        _drop(Path(path), lambda st, mark: _id(st) == who, lambda p: True)
+        _, who, home, token = _OWN.pop(str(path))
+        _drop(Path(path), lambda fd, mark, at: (home, token) if whose(fd) == who and at == home else None,
+              lambda *paths: False)
 
 
 def _remove_all() -> None:
@@ -222,14 +332,15 @@ def scratch(prefix: str, root=None, signals: str = "") -> str:
     root = Path(root or tempfile.gettempdir())
     sweep_stale(root, prefix)
     d = tempfile.mkdtemp(prefix=prefix, dir=root)
+    home, token = Path(os.path.realpath(d)), os.urandom(8).hex()
     fd = os.open(d, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        st = os.fstat(fd)
+        who = whose(fd)
         _write_mark(fd, {"pid": os.getpid(), "started": started("self"), "boot": _boot(), "ns": namespace(),
-                         "made": time.time(), "path": os.path.realpath(d), "dev": st.st_dev, "ino": st.st_ino})
+                         "made": time.time(), "path": str(home), "token": token, **who})
     finally:
         os.close(fd)
-    _OWN[d] = ((os.getpid(), started("self")), _id(st))
+    _OWN[d] = ((os.getpid(), started("self")), who, home, token)
     if "exit" not in _HOOKED:
         _HOOKED.add("exit")
         atexit.register(_remove_all)

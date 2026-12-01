@@ -22,6 +22,7 @@ from typing import Callable
 from . import disk_evict, disk_lists, disk_protect
 from .disk_evict import home_dir, holds_model, using
 from .disk_kinds import KINDS, STAGES, Entry, named, stage_clean, stage_synced
+from .disk_match import mentions
 from .disk_protect import Refused
 
 __all__ = ["KINDS", "STAGES", "Entry", "holds_model", "stage_clean", "stage_synced", "using"]
@@ -136,7 +137,7 @@ def _why(guard, kind: str, e: Entry) -> str | None:
     if kind in ("stages", "retired_stages"):
         if guard.stage_approved(model):
             return "approved"
-        if model in guard.refs:
+        if mentions(guard.refs, model):
             return "named in a spec, history, note or saved scene"
     if kind == "scene_cache" and model in guard.named:
         return "approved"
@@ -174,14 +175,15 @@ def sweep(home=None, kinds=None, log=None) -> list:
         return sweeps
 
 
-def _recover(home, log) -> list:
-    """Under the sweep lock. Deletes only what was decided, and only in a home that is armed now."""
+def _recover(home, log, sha: str | None = None) -> list:
+    """Under the sweep lock. Deletes only what was decided, and only in a home that is armed now, or (sha) what the
+    approved list now being applied decided."""
     disk_evict.refuse_links(home)
     try:
         on = armed(home)
     except Refused:
         on = False
-    out = disk_evict.recover(home, finish=on)
+    out = disk_evict.recover(home, finish=on, sha=sha)
     for ln in out:
         (log or _stderr)(ln)
     return out
@@ -245,7 +247,7 @@ def apply_list(f) -> int:
     with _lock(home) as held:
         if not held:
             raise Refused("another sweep of this home is running")
-        _recover(home, None)
+        _recover(home, None, sha)
         guard = disk_protect.Guard(home)
         sweeps = []
         for k in d["kinds"]:
@@ -258,7 +260,7 @@ def apply_list(f) -> int:
                 if e and e.used <= x["used"] + 0.001 and e.bytes <= x["bytes"]:
                     sw.go.append(e)
             sweeps.append(sw)
-        freed = disk_evict.evict(home, sweeps, guard, _why, _stderr)
+        freed = disk_evict.evict(home, sweeps, guard, _why, _stderr, sha)
         disk_lists.applied(d, sha)
     return freed
 

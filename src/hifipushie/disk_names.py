@@ -1,12 +1,10 @@
-"""The names of our stores in a stretch of bytes, what reading one file may cost, and the question "is it named?".
+"""The pieces of a stretch of bytes that could hold a name of ours, and what reading one file may cost.
 
-Every name is looked for from every place it could start (an anchor, its fixed text), so one inside or straight after
-another is found too. Where a key ends can't always be told (arrays of text have nothing between their items): what
-follows it is kept, and `mentions` takes any name that begins with a file's own."""
+Which names there are is not asked here (a name can appear after the file was read): from every place one could start
+(an anchor, its fixed text) the longest piece that could be one is kept, and disk_match says which names it holds."""
 
 from __future__ import annotations
 
-import bisect
 import re
 import time
 
@@ -17,12 +15,13 @@ OVERLAP = 2048  # longer than any name in UTF-32
 STAGE = rb"_(?:skin|sr|g3|meb|lb)_"
 STATES = ("inputs_state.json", "used.json", "rt_state.json")  # (a scene_cache's own list of itself, the same in each)
 HASHED = re.compile(r"[0-9a-f]{8}")
+LONGEST = 255  # characters of a file name
 _PATH = re.compile(rb"(?:_cache|_images)[/\\]+([\w.:\-/\\]{1,240})")
-_MODEL = re.compile(rb"([\w\-]{1,120})[/\\]+scene\Z")
-_MK = re.compile(rb"mk_[\w\-]{8,100}")
-_STAGE = re.compile(STAGE + rb"[\w\-]{1,120}")
-_NEXT = re.compile(STAGE + rb"|mk_|_cache|_images")
+_MODEL = re.compile(rb"([\w\-]{1,255})[/\\]+scene\Z")
+_MK = re.compile(rb"mk_[\w\-]{8,250}")
+_STAGE = re.compile(STAGE + rb"[\w\-]{0,250}")
 _KEYED = re.compile(rb"[a-z0-9]+_[0-9a-f]{8,40}(?:_[0-9a-f]{8,64})?")
+_CLOTH = re.compile(rb"(?:job|pre)_[0-9a-f]{1,250}")
 _SCENE = re.compile(rb"[0-9a-f]{8,40}(?:_hide_[0-9a-f]{8,40}|(?::[0-9a-f]{8,40})?_(?:in|field|masks)_[0-9a-f]{8,40})?\Z")
 _EXT = re.compile(r"\.(?:npz|png|json|npy|pkl|miss)")
 
@@ -35,16 +34,8 @@ def _path(buf, i, out):
     out.update(parts)
     for p in parts:
         out.update(p[:x.end()] for x in _EXT.finditer(p) if x.end() < len(p))
-    if parts and parts[0].startswith(STATES) and (o := _MODEL.search(buf[max(0, i - 130):i])):
+    if parts and parts[0].startswith(STATES) and (o := _MODEL.search(buf[max(0, i - LONGEST - 20):i])):
         out.update(f"{o[1].decode()}/scene_cache/{s}" for s in STATES if parts[0].startswith(s))
-
-
-def _stage(buf, i, out):
-    m = _STAGE.match(buf, i)
-    if m:
-        t = m[0]
-        out.add(t.decode("latin1"))
-        out.update(t[:x.start()].decode("latin1") for x in _NEXT.finditer(t, 1))  # (another name straight after it)
 
 
 def _whole(rx):
@@ -54,15 +45,16 @@ def _whole(rx):
     return at
 
 
-def _npz(buf, i, out):  # (a scene_cache's own file by its bare name)
+def _npz(buf, i, out):  # (a scene_cache's own file by its bare name: of a longer run of hex all that could be one)
     if m := _SCENE.search(buf[max(0, i - 130):i]):
         out.add(m[0].decode("latin1") + ".npz")
 
 
 ANCHORS = [(b"_cache", _path), (b"_images", _path), (b"mk_", _whole(_MK)), (b".npz", _npz)] + \
-    [(b"_%s_" % s, _stage) for s in (b"skin", b"sr", b"g3", b"meb", b"lb")] + \
+    [(b"_%s_" % s, _whole(_STAGE)) for s in (b"skin", b"sr", b"g3", b"meb", b"lb")] + \
     [(b"%s_" % s, _whole(_KEYED)) for s in (b"groom", b"tiles", b"mp2", b"mediapipe", b"bisenet", b"sapiens03", b"moge2",
-                                            b"lashes", b"pre", b"job")]
+                                            b"lashes")] + \
+    [(b"pre_", _whole(_CLOTH)), (b"job_", _whole(_CLOTH))]
 _AT = dict(ANCHORS)
 _ANY = re.compile(b"|".join(re.escape(a) for a in _AT))
 WIDE = re.compile(b"|".join(rb"\0{1,3}".join(re.escape(bytes([c])) for c in a) for a, _ in ANCHORS))
@@ -146,20 +138,3 @@ class Plain:
             if len(self.out) > Budget.NAMES:
                 raise Refused(f"over {Budget.NAMES} names")
         self.tail = buf[-OVERLAP:]
-
-
-class Refs(set):
-    """All the names there are."""
-    _sorted = None
-
-    def begins(self, name: str) -> bool:
-        if self._sorted is None:
-            self._sorted = sorted(n for n in self if HASHED.search(n))
-        i = bisect.bisect_left(self._sorted, name)
-        return i < len(self._sorted) and self._sorted[i].startswith(name)
-
-
-def mentions(refs: set, name: str) -> bool:
-    """`name` is in refs, or (it holds a key) something in refs begins with it."""
-    return name in refs or bool(HASHED.search(name)) and (
-        refs.begins(name) if isinstance(refs, Refs) else any(r.startswith(name) for r in refs))

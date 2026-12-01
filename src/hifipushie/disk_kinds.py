@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import Callable
 
 from . import disk_protect
-from .disk_names import HASHED, STATES, mentions
+from .disk_match import mentions
+from .disk_names import HASHED, STATES
 
 DAY = 86400.0
 STAGES = {"_skin_": "skin_look.key", "_sr_": "sr_stage.key"}  # a live stage writer's prefix and its mark file
@@ -34,14 +35,18 @@ FIRST = {*STAGES.values(), "job.json"}  # moved away first and put back last: wi
 
 
 def named(f: Path, names: set) -> bool:
-    """A file is named by its own name; one whose name every model (used.json) or every cloth job (job.json) has, by the
-    model's or the job folder's too."""
+    """A file is named by its name, with or without its extension (disk_match). One whose name every model (used.json)
+    or every cloth job (job.json) has, by the model's or the job folder's too. A name without a key in it is a common
+    word's (a mesh in rt/: body.npz; a stage's scene.blend and mark): that counts only as a whole piece of a path, and
+    the mesh's with its extension whatever is around it. (A stage's files stay with it: by its name.)"""
     job = next((p for p in f.parts[:-1] if JOB.fullmatch(p)), None)
     if job and not HASHED.search(f.name):
         return mentions(names, job)
     if f.name in STATES:
-        return "/".join(f.parts[-3:]) in names
-    return f.name in names or mentions(names, f.stem)
+        return mentions(names, "/".join(f.parts[-3:]))
+    if HASHED.search(f.name) or f.name.startswith("pre_"):
+        return mentions(names, f.stem)  # (a text that holds its name holds its stem: no shorter than a key)
+    return f.name in names or f.stem in names or f.parent.name == "rt" and mentions(names, f.name)
 
 
 @dataclass

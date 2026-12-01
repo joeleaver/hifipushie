@@ -6,11 +6,14 @@ Nothing on the real disk was deleted, armed or approved. bin/suite on 37268825: 
 the dry run). Targeted, -m "": 313 passed; test_skin's shader budget fails on the base too (known_failures.txt).
 - `disk.py`: the policy; writers call `disk.wrote(kind)` after a write, `disk.touch(path)` on a hit (False = it is gone).
 - `disk_kinds.py`: KINDS, whitelisted file names only. `disk_refs.py`: every file in the roots read as bytes for names
-  (index: <home>/_cache/disk_names.json). `disk_names.py`: what a name is, the budget of one file. `disk_read.py`: the readers. `disk_protect.py`: approved, links, open files; a missing root refuses.
+  (index: <home>/_cache/disk_names.json). `disk_names.py`: the pieces that could hold a name, one file's budget.
+  `disk_match.py`: the one rule for which names they hold (models in approved.json too). `disk_read.py`: the readers (`disk_stream`, `_zip`, `_npy`, `_guess`). `disk_protect.py`: approved, links, open files; a missing root refuses.
 - `disk_evict.py`: rename into `_disk/trash-*`, survey again, then commit or put back; the per-model flock.
-  `bin/disk recover`, and every write, puts a killed sweep's trash back unarmed; what its COMMIT names goes only if armed.
+  `bin/disk recover`, and every write, puts a killed sweep's trash back unarmed (a mark only with all it vouches for:
+  ENTRIES.jsonl); what its COMMIT names goes only if armed, or by `apply` of the list whose hash it carries.
 - `disk_lists.py`: lists, and approvals by the list's hash. `disk_scratch.py`: marked temp folders (boot id, PID namespace,
-  and path + device + inode: a copy or a moved one stays; so does one with an older mark).
+  path + device + inode + birth time: a copy or a moved one stays; so does one with an older mark). A stale one goes aside
+  (.gone, may come back), then .dead (decided): a killed sweeper's is put back or finished by the next.
 - `disk_runs.py`: run folders' leases keyed by device:inode. No code deletes a run folder; `close` only records.
 - `bin/disk` report | plan | approve | apply <list> --delete | arm <list> | disarm | runs [keep | close | enforce].
 **Decisions in force**

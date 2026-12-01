@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -77,17 +78,18 @@ MARKED = {"pid": 4194304, "started": "1", "made": 0}  # (above pid_max: no such 
 
 def bound(d, **kw):
     """The mark of a gone owner, of this very folder."""
-    st = d.stat()
+    fd = os.open(d, os.O_RDONLY)
+    who = disk_scratch.whose(fd)
+    os.close(fd)
     (d / disk_scratch.MARK).write_text(json.dumps({**MARKED, "boot": disk_scratch._boot(), "ns": disk_scratch.namespace(),
-                                                   "path": os.path.realpath(d), "dev": st.st_dev, "ino": st.st_ino, **kw}))
+                                                   "path": os.path.realpath(d), "token": "0" * 16, **who, **kw}))
 
 
 @pytest.mark.parametrize("change, stays", [({}, False), ({"ns": "pid:[1]"}, True), ({"ns": ""}, True), ({"ns": None}, True),
                                            ({"boot": "another"}, False), ({"boot": ""}, True),
                                            ({"boot": "another", "ns": "pid:[1]"}, False)])
 def test_only_an_owner_that_can_be_seen_can_be_gone(tmp_path, change, stays):
-    d = tmp_path / "suite_home_x"
-    d.mkdir()
+    d = Path(tempfile.mkdtemp(prefix="suite_home_", dir=tmp_path))  # (its name is in no other process' words)
     bound(d, **change)
     disk_scratch.sweep_stale(tmp_path, "suite_home_")
     assert d.exists() is stays
@@ -114,8 +116,7 @@ def test_another_namespaces_sweep_leaves_a_live_owners_folder(tmp_path, how):
 
 
 def test_a_process_of_ours_that_cannot_be_read_may_be_using_it(tmp_path, monkeypatch):
-    d = tmp_path / "suite_home_x"
-    d.mkdir()
+    d = Path(tempfile.mkdtemp(prefix="suite_home_", dir=tmp_path))  # (its name is in no other process' words)
     bound(d)
     code = "import ctypes, time; ctypes.CDLL(None).prctl(4, 0, 0, 0, 0); print(1, flush=True); time.sleep(60)"  # (not dumpable)
     p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE)
@@ -153,7 +154,6 @@ def test_a_forked_child_leaves_its_parents_scratch(tmp_path):
 
 
 def test_the_suites_tempfiles_are_in_its_scratch():
-    import tempfile
     assert tempfile.gettempdir().startswith(os.environ["HIFIPUSHIE_TEST_SCRATCH"])
     assert (Path(os.environ["HIFIPUSHIE_TEST_SCRATCH"]) / disk_scratch.MARK).exists()
 

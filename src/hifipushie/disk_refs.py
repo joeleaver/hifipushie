@@ -1,15 +1,17 @@
 """What names a cache: every regular file in the roots (disk_protect.roots) is read as bytes for names of our stores,
 whatever its type, because a name that was missed is a file that is lost. One walk also finds the links. disk_names:
-what a name is; disk_read: how a file is read.
+what could be one; disk_match: which names it holds; disk_read: how a file is read.
 
-Read: everything, streamed with an overlap. Decompressed first: gzip, bzip2, xz, zstd, zip and tar, nested ones too.
-Wide text (UTF-16 / 32, numpy strings) counts. Not read, by the file's first bytes and never by its extension:
-PNG, JPEG, EXR and MP4; a .glb beyond its JSON chunk; numpy arrays of floats, bools and integers over one byte. Not
-entered: .git, node_modules, Python venvs. RECORDS: lists of what was deleted. What cannot be read whole within its
-bounds (disk_names.Budget) refuses the sweep, by its name.
+Read: everything, streamed with an overlap. Decompressed first: gzip, bzip2, xz, zstd, zip (also one after something
+else), tar, zlib and lzma-alone (by whether they unpack), brotli (by .br), nested ones too. Can't be told and are read
+as they are: deflate without a header, zlib with a preset dictionary. Wide text (UTF-16 / 32, numpy strings) counts.
+Not read, by the file's first bytes and never by its extension: PNG, JPEG, EXR and MP4; a .glb beyond its JSON chunk;
+numpy arrays of floats, bools and integers over one byte (what follows one is read). Not entered: .git, node_modules,
+Python venvs. RECORDS: lists of what was deleted. What cannot be read whole within its bounds (disk_names.Budget)
+refuses the sweep, by its name.
 
-A file's names are kept by size, mtime, ctime and inode (<home>/_cache/disk_names.json): a later survey reads only
-what changed."""
+The pieces of a file that could hold a name are kept, whatever names there are then, by size, mtime, ctime and inode
+(<home>/_cache/disk_names.json): a later survey reads only what changed."""
 
 from __future__ import annotations
 
@@ -25,11 +27,12 @@ import time
 from pathlib import Path
 
 from . import disk_protect, disk_scratch
-from .disk_names import CHUNK, STAGE, STATES, Budget, Names, Refs  # noqa: F401 (CHUNK: the tests' edge)
+from .disk_match import Refs
+from .disk_names import CHUNK, STAGE, STATES, Budget, Names  # noqa: F401 (CHUNK: the tests' edge)
 from .disk_protect import Refused
 from .disk_read import scan
 
-VERSION = 2
+VERSION = 3
 SMALL = 1 << 28  # bytes: no more than this are read in this process
 WORKERS = 8
 WORKER_GB = 3  # of address space: a file that takes more fails there, by its name
@@ -186,28 +189,37 @@ def survey(home: Path, seen: dict | None = None, until: float | None = None) -> 
     out = Refs()
     for p, v in seen.items():
         if len(v) > 4:
-            out |= _counted(p, v[4:], pre)
+            _count(out, p, v[4:], pre)
     return links, out
 
 
-def _counted(path: str, names: list, pre: str) -> set:
-    """A file's names, less those by which a cache names itself: a stage's own name in its folder, a scene_cache's
-    state files, the job folders' and the map sidecars' own names."""
+def _count(out: Refs, path: str, names: list, pre: str) -> None:
+    """Adds a file's pieces, less those by which a cache names itself: a stage's own name in its folder, a scene_cache's
+    state files, the job folders' and the map sidecars' own names. A longer piece that holds the stage's own name counts
+    for every other name; the own name by itself counts for none, also not for a stage whose name its own begins with
+    (every one of its files holds it)."""
     if not path.startswith(pre):
-        return _ends(names)
+        out |= _ends(names)
+        return
     rel = path[len(pre):].split("/")
+    own = rel[0]
+    got = {n for n in _ends(names) if n != own}
     if rel[-1] in STATES and "scene_cache" in rel:
-        return {n for n in _ends(names) if re.match(STAGE.decode(), n) and n != rel[0]}
-    got = {n for n in _ends(names) if n != rel[0]}
-    if rel[:2] == ["_cache", "cloth"]:
+        got = {n for n in got if re.match(STAGE.decode(), n)}
+    elif rel[:2] == ["_cache", "cloth"]:
         got = {n for n in got if not re.match(r"(job|pre)_", n)}
-    elif rel[0] == "_images":
+    elif own == "_images":
         got = {n for n in got if not n.startswith("mk_")}
-    return got
+    if re.match(STAGE.decode(), own):
+        mine = {n for n in got if own in n}
+        out.mine(own, mine)
+        got -= mine
+    out |= got
 
 
 def _ends(names) -> set:
-    """A name, without its extension, and without what punctuation the text put after it."""
+    """A piece as it is, and without its extension or the punctuation the text put after it (a mesh in rt/ is named by
+    a whole piece: disk_kinds.named)."""
     out = set(names)
     out |= {n.rstrip("-_.:") for n in names}
     return out | {os.path.splitext(n)[0] for n in out}

@@ -92,7 +92,14 @@ def test_one_name_inside_another(home, tmp_path, text):
 @pytest.mark.parametrize("raw", [b"_sr_a_sr_x", array("_sr_x", "ws_ab", dtype="S"), array("_sr_x", "ws_ab"), b"_sr_x_images/a.png"])
 def test_a_stages_name_straight_before_another(home, tmp_path, raw):
     put(tmp_path / "data" / "a").write_bytes(raw)
-    assert "_sr_x" in disk_refs.survey(home)[1]
+    stage(home, "_sr_x")
+    assert not going(home, "stages")
+
+
+def going(home, kind):
+    """The stages / models a sweep of the kind would take from."""
+    d = disk.plan(home, [kind])[0]
+    return {os.path.relpath(e.path, home).split("/")[0] for e in d.go}
 
 
 def test_another_key_is_not_this_one(home, tmp_path):

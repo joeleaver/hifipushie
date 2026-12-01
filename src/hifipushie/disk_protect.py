@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 from . import disk_scratch
+from .disk_match import Words
 
 KEEP_NAMES = {"spec.json", "approved.json", "approved.yaml", "human_refs.json", "blockin_rows.json"}
 KEEP_DIRS = {"history", "refs", "_templates", "assets"}
@@ -103,11 +104,11 @@ def walk(root, files: bool = True):
 
 
 def approved(home: Path) -> tuple:
-    """(every string in the entries of approved.json, every word anywhere in it): the home's, the main checkout's
-    workspace's, $HIFIPUSHIE_APPROVED. The last two must be there. The words are for models: its log and its notes name
-    what was approved before and what an approval replaced. (Not for paths: "_cache" is a word of one.)"""
+    """(every string in the entries of approved.json, all its text): the home's, the main checkout's workspace's,
+    $HIFIPUSHIE_APPROVED. The last two must be there. The text is for models (disk_match.Words): its log and its notes
+    name what was approved before and what an approval replaced. (Not for paths: "_cache" is in the text of one.)"""
     out: set = set()
-    words: set = set()
+    texts: list = []
     env = os.environ.get("HIFIPUSHIE_APPROVED")
     need = {checkouts()[0] / "workspace" / "approved.json", *([Path(env)] if env else [])}
     for f in {Path(home) / "approved.json"} | need:
@@ -119,8 +120,8 @@ def approved(home: Path) -> tuple:
             text = f.read_text()
             d = json.loads(text)
             stack = [d["approved"]]
-            plain = re.sub(r"\\.", " ", json.dumps(d, ensure_ascii=False))  # (an escape is no part of the word after it)
-            words.update(re.findall(r"[\w\-]+", plain) + re.findall(r"\w+", plain))
+            # (as it is, and with nothing escaped: an escape is no part of the word after it)
+            texts += [text, re.sub(r"\\.", " ", json.dumps(d, ensure_ascii=False))]
         except (OSError, ValueError, KeyError, TypeError) as e:
             raise Refused(f"{f} is unreadable ({e}): nothing is deleted until it reads") from e
         while stack:
@@ -131,7 +132,7 @@ def approved(home: Path) -> tuple:
                 stack += v
             elif isinstance(v, str):
                 out.add(v)
-    return out, out | words
+    return out, Words("\n".join(texts))
 
 
 def open_paths() -> set:
@@ -202,6 +203,8 @@ class Guard:
         return None
 
     def stage_approved(self, name: str) -> bool:
-        """The stage of a model approved.json names: `_<stage>_<model>` or `_<stage>_<model>_<variant>`."""
+        """The stage of a model approved.json names (disk_match): `_<stage>_<model>`, or `_<stage>_<model>_<variant>` by
+        any of its beginnings (what is the model and what the variant can't be told)."""
         rest = name.split("_", 2)[2] if name.startswith("_") and name.count("_") >= 2 else name
-        return any(rest == a or rest.startswith(a + "_") for a in self.named)
+        ends = [m.start() for m in re.finditer(r"[_\-]", rest)] + [len(rest)]
+        return any(e and rest[:e] in self.named for e in ends)
