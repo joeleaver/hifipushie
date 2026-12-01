@@ -1,7 +1,8 @@
 # STATE: disk (what hifipushie leaves behind)
 
 **Current** (2026-12-01, branch claude/disk-budget-8914a6): prevention built, review round 1's 12 findings worked through.
-Nothing on the real disk was deleted, armed or approved. **Unverified on this head: bin/suite, and the real-home dry run.**
+Nothing on the real disk was deleted, armed or approved. bin/suite on 37268825: PASS, 1063 passed, 31 skipped (17.2 min beside
+the dry run). Targeted, -m "": 313 passed; test_skin's shader budget fails on the base too (known_failures.txt).
 - `disk.py`: the policy; writers call `disk.wrote(kind)` after a write, `disk.touch(path)` on a hit (False = it is gone).
 - `disk_kinds.py`: KINDS, whitelisted file names only. `disk_refs.py`: every file in the roots read as bytes for names
   (index: <home>/_cache/disk_names.json). `disk_protect.py`: approved, links, open files; a missing root refuses.
@@ -19,8 +20,11 @@ Nothing on the real disk was deleted, armed or approved. **Unverified on this he
 - store.prune_stages is back as main has it, for `_skin_` (look_skin) and the spikes: it bypasses the protections above.
 - A process of ours that cannot be read refuses a sweep, except the desktop daemons in disk_scratch.DAEMONS.
 **Not bounded**: models' own scene.blend, hair_stage*.blend, history, hair_body, denselm, faceid, arrange.
-**Dry run**: the totals of 5e525cc8 (25.9 GB automatic) no longer hold. A new one was started and its result not read.
-**NEXT**: 1. `bin/suite` on the final head (not run). 2. tests/test_images, test_terrain_style, test_cloth_precache (-m ""),
-test_codified, test_skin*, test_surfaceread, test_hair_strands, test_likeness (result not read / not run). 3. disk.plan on
-the real home from Python with every kind; put its totals and its time here. 4. review round 2 of the fix diff only.
-Then Joe reads a `bin/disk plan` list.
+**Dry run** (real home, 2026-12-01, every kind; 1186 s the first time, 16 s with the index; GB total / budget / would go):
+scene_cache 25.9/8/18.5, stages 12.6/8/0, image_maps 10.5/4/0, cloth_pre 2.9/1/1.9, cloth_jobs 2.9/1/0, hair_strands 0.7/1/0,
+face_reads 1.3/1/0, retired_stages 10.6/0/0, image_ids 9.2 (report only). Total 76.5, would go 20.4. No lashes atlas and no
+.blend is listed. One link, /mnt/data/hifipushie/render1b/cloth/ws/_images, holds all 10.4 of image_maps; approved.json and
+names hold the retired stages. Side effect: workspace/_cache/disk_names.json (68 MB, the index).
+**Found**: about 9.0 of image_ids' 9.2 GB are copies `images.ingest` made of generated maps (405 of 415 mk_base_). Being
+named and loaded by saved scenes they stay report-only.
+**NEXT**: review round 2 of the fix diff only (5e525cc8..HEAD). Then Joe reads a `bin/disk plan` list.
