@@ -1,25 +1,26 @@
 # STATE: disk (what hifipushie leaves behind)
 
-**Current** (2026-12-01, branch claude/disk-budget-8914a6): prevention built; nothing on the real disk was deleted.
-- `disk.py`: KINDS = what is derived, its budget for the whole home, least recently used first. Writers call
-  `disk.wrote(kind, keep=[..])` after a write and `disk.touch(path)` on a hit. terrain_cache uses `disk.choose` too.
-- `disk_protect.py`: approved, specs / history / refs / scenes / weights, symlink targets, open files, anything a spec,
-  history entry, note, script or saved .blend names (the scenes load `_images` files by path: they are not packed).
-- `disk_scratch.py`: marked temp folders, gone on exit / SIGTERM, a killed run's at the next start. bin/suite, conftest
-  (every tempfile of a run), library code (`disk_scratch.mkdtemp`; a test refuses tempfile.mkdtemp in src).
-- `disk_runs.py`: bin/capped leases each new folder of /mnt/data/hifipushie to the job that met it (14 days past its
-  last write), refuses under 15 GB free; the run budget is said, refused once enforced. resources.heavy: the floor.
-- `bin/disk` report | plan | apply <list> --delete | arm | runs [keep | close | enforce].
+**Current** (2026-12-01, branch claude/disk-budget-8914a6): prevention built, review round 1's 12 findings worked through.
+Nothing on the real disk was deleted, armed or approved. **Unverified on this head: bin/suite, and the real-home dry run.**
+- `disk.py`: the policy; writers call `disk.wrote(kind)` after a write, `disk.touch(path)` on a hit (False = it is gone).
+- `disk_kinds.py`: KINDS, whitelisted file names only. `disk_refs.py`: every file in the roots read as bytes for names
+  (index: <home>/_cache/disk_names.json). `disk_protect.py`: approved, links, open files; a missing root refuses.
+- `disk_evict.py`: rename into `_disk/trash-*`, survey again, then commit or put back; the per-model flock.
+- `disk_lists.py`: lists, and approvals by the list's hash. `disk_scratch.py`: marked temp folders (boot id, PID namespace).
+- `disk_runs.py`: run folders' leases keyed by device:inode. No code deletes a run folder; `close` only records.
+- `bin/disk` report | plan | approve | apply <list> --delete | arm <list> | disarm | runs [keep | close | enforce].
 **Decisions in force**
-- A home deletes nothing until armed (`bin/disk arm --by joe|coordinator`); run folders never delete themselves.
-- A scene.blend never goes, except a live stage writer's own, unedited since its mark. Cloth sims (<key>.npz) never.
-- A link to a whole folder protects all of it; `report` names the link. Retired stages go only by name, scene kept.
-- Folders there before the first gate carry no lease: their deletion is Joe's or the coordinator's.
-**Not bounded** (reported by folder only): models' own scene.blend (29 GB), hair_stage*.blend, history (2.3 GB), hair_body /
-likeness / faceparse caches (3 GB together).
-**Dry run on the real home** (2026-12-01, 7 min; GB total / budget / would go): scene_cache 25.9 / 8 / 18.5, stages 12.6 / 8 /
-4.6, image_maps 10.5 / 4 / 0 (all shared by a link), image_orphans 9.2 / 2 / 0 (7.5 shared by that link, 1.7 named), cloth_pre
-2.9 / 1 / 1.9, cloth_jobs 2.9 / 1 / 0.8 (2.1 named in notes). Automatic: 25.9 GB; retired_stages' caches by name: 10.6. The link is
-/mnt/data/hifipushie/render1b/cloth/ws/_images (a whole-folder link): without it up to 6.5 + 7.2 GB more.
-**NEXT**: independent review; Joe reads `bin/disk plan`'s list; `apply`; then `arm`; after the data-disk cleanup
-`bin/disk runs enforce --by joe --budget <GB>`.
+- `approve` and `arm` are Joe's or the coordinator's. --by proves nobody; an agent must not run them.
+- A home deletes nothing until armed, and arming takes an approved and applied list. Arming is of one folder (path, device,
+  inode): a copy is not armed.
+- Content-id images are only counted. Retired stages (`_g3_`: spikes/garrett3/stage.py still writes it) go only by list.
+- A stage goes only if its scene.blend is exactly the one its writer recorded (scene.synced.json). Stages from before the
+  record stay, so the automatic total drops.
+- store.prune_stages is back as main has it, for `_skin_` (look_skin) and the spikes: it bypasses the protections above.
+- A process of ours that cannot be read refuses a sweep, except the desktop daemons in disk_scratch.DAEMONS.
+**Not bounded**: models' own scene.blend, hair_stage*.blend, history, hair_body, denselm, faceid, arrange.
+**Dry run**: the totals of 5e525cc8 (25.9 GB automatic) no longer hold. A new one was started and its result not read.
+**NEXT**: 1. `bin/suite` on the final head (not run). 2. tests/test_images, test_terrain_style, test_cloth_precache (-m ""),
+test_codified, test_skin*, test_surfaceread, test_hair_strands, test_likeness (result not read / not run). 3. disk.plan on
+the real home from Python with every kind; put its totals and its time here. 4. review round 2 of the fix diff only.
+Then Joe reads a `bin/disk plan` list.
