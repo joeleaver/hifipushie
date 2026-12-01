@@ -151,7 +151,7 @@ def test_the_bounds_let_the_real_big_files_be_read():
     from hifipushie import disk_names
     for size, unpacked in ((634 << 20, 634 << 20), (135 << 20, 700 << 20), (3 << 20, 900 << 20), (1400 << 20, 8 << 30)):
         b = disk_names.Budget(size)
-        assert b.bytes > unpacked and b.until - time.monotonic() > unpacked / 20e6
+        assert b.bytes > unpacked and b.cpu - time.process_time() > unpacked / 20e6
 
 
 def test_a_file_over_a_bound_is_named_and_the_index_is_kept(home, tmp_path):
@@ -162,3 +162,47 @@ def test_a_file_over_a_bound_is_named_and_the_index_is_kept(home, tmp_path):
     with pytest.raises(disk_protect.Refused, match="bad.gz"):
         swept(home, "image_maps")
     assert f.exists() and "good.md" in (home / "_cache" / "disk_names.json").read_text()
+
+
+def zip64(name=b"see mk_base_0123456789abcdef.png "):
+    """As torch.save ends its files: a zip64 end record, the pointer to it, then the plain end record."""
+    import io
+    import struct
+    import zipfile
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("data.pkl", name)
+    raw, (n, size, at) = b.getvalue(), (1, 0, 0)
+    size, at = struct.unpack("<LL", raw[-10:-2])
+    rec = struct.pack("<4sQ2H2L4Q", b"PK\6\6", 44, 45, 45, 0, 0, n, n, size, at)
+    loc = struct.pack("<4sLQL", b"PK\6\7", 0, at + size, 1)
+    end = struct.pack("<4s4H2LH", b"PK\5\6", 0, 0, 0xFFFF, 0xFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0)
+    return raw[:-22], rec, loc, end
+
+
+def test_a_zip64_reads_and_what_follows_it_still_refuses(tmp_path):
+    f = tmp_path / "model.pt"
+    f.write_bytes(b"".join(zip64()))
+    assert any("mk_base_0123456789abcdef" in n for n in disk_refs.file_names(str(f)))
+    body, rec, loc, end = zip64()
+    for bad in (body + rec + loc + end + b"PK\3\4more", body + rec + b"x" * 20 + end, body + rec + loc + b"hidden" + end):
+        f.write_bytes(bad)
+        with pytest.raises(disk_protect.Refused):
+            disk_refs.file_names(str(f))
+
+
+def test_a_busy_machine_is_no_reason_to_refuse_a_file(tmp_path, monkeypatch):
+    import time
+    from hifipushie import disk_names
+    now, real = [0.0], time.monotonic
+    monkeypatch.setattr(disk_names.time, "monotonic", lambda: real() + now[0])
+    b = disk_names.Budget(1000)
+    now[0] = 600.0  # (ten minutes of waiting, no work)
+    b.check()
+    b.cpu = time.process_time() - 1
+    with pytest.raises(disk_protect.Refused):
+        b.check()
+    late = disk_names.Budget(1000, until=real() + 1)
+    now[0] = 700.0
+    with pytest.raises(disk_protect.Refused):
+        late.check()

@@ -270,7 +270,7 @@ def _members(f, out: Names, depth: int) -> None:
     if end[5] > INDEX or end[4] > out.budget.members:
         raise Refused("a zip with too large an index")
     size = f.seek(0, os.SEEK_END)
-    _gap(f, end[9] + 22 + len(end[8]), size, out, b"")
+    _gap(f, _zip_end(f, end), size, out, b"")
     with zipfile.ZipFile(f) as z:
         at = 0
         for i in sorted(z.infolist(), key=lambda i: i.header_offset):
@@ -291,6 +291,25 @@ def _members(f, out: Names, depth: int) -> None:
             with z.open(i) as m:
                 scan(_Stream(m, take=lambda b: out.budget.spend(len(b))), out, depth + 1)
         _gap(f, at, z.start_dir, out, b"PK\3\4")
+
+
+def _zip_end(f, end) -> int:
+    """Where the end record ends. A zip64 (every torch.save) has its own before it, and a pointer to it between the two."""
+    at = end[9]
+    if end[0] == b"PK\6\6":
+        f.seek(at)
+        h = read(f, 12)
+        at += 12 + int.from_bytes(h[4:12], "little")
+        f.seek(at)
+        where = read(f, 20)
+        if at > end[9] + 12 + 4096 or where[:4] != b"PK\6\7" or int.from_bytes(where[8:16], "little") != end[9]:
+            raise Refused("a damaged zip64")
+        at += 20
+    f.seek(at)
+    h = read(f, 22)
+    if len(h) < 22 or h[:4] != b"PK\5\6":
+        raise Refused("a damaged zip")
+    return at + 22 + int.from_bytes(h[20:22], "little")
 
 
 def _gap(f, at: int, to: int, out: Names, holds: bytes) -> None:

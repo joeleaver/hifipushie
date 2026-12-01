@@ -70,18 +70,20 @@ WIDE = re.compile(b"|".join(rb"\0{1,3}".join(re.escape(bytes([c])) for c in a) f
 
 class Budget:
     """What reading one file may cost: bytes unpacked (and against its size: a bomb), members, names, time, and what is
-    spooled to disk. Past any of them the file refuses."""
+    spooled to disk. Past any of them the file refuses. Its time is this process' CPU (how busy the machine is says
+    nothing of the file), an hour of the clock at most."""
     MEMBERS, NAMES, SPOOL = 1_000_000, 1_000_000, 1 << 31
 
     def __init__(self, size: int = 0, until: float | None = None):
         self.bytes = min(10**9 + 100 * size, 1 << 38)
-        self.until = time.monotonic() + min(120 + size / 1e6, 3600)
+        self.cpu = time.process_time() + min(120 + size / 1e6, 3600)
+        self.until = time.monotonic() + 3600
         if until is not None:
             self.until = min(self.until, until)
         self.members, self.spool = self.MEMBERS, self.SPOOL
 
     def check(self) -> None:
-        if time.monotonic() > self.until:
+        if time.process_time() > self.cpu or time.monotonic() > self.until:
             raise Refused("reading it takes too long")
 
     def spend(self, n: int) -> None:
