@@ -39,6 +39,13 @@ Total 76.5, would go 33.4. Side effect: workspace/_cache/disk_names.json (36 MB,
 Joe had the 607 links of /mnt/data/hifipushie/render1b/cloth/ws (an October profiling run) removed, targets untouched.
 **Found**: about 9.0 of image_ids' 9.2 GB are copies `images.ingest` made of generated maps (405 of 415 mk_base_). Being
 named and loaded by saved scenes they stay report-only.
-**NEXT**: `bin/suite` passes on 93f1cbd6. The third review (471d5761..93f1cbd6) has open findings: `_drop` checks only the
-renamed path; a partial stage restore puts the mark back; stage names in pickles or with suffixes, and data after a `.npy`
-array, are missed. Joe decides how to go on. Until they are fixed: no merge, no approved list, no arming.
+**Review 3** (10 findings) fixed in a91f7e28 + dd2a1cf6; a fresh review of 93f1cbd6..dd2a1cf6 found no blockers.
+Dry run after the coordinator's 88 GB deletion (dd2a1cf6, read-only, 119 s), GB total/budget/would go: scene_cache 0.54/8/0,
+stages 0.57/8/0, image_maps 3.98/4/0, cloth_pre 1.04/1/0.04, cloth_jobs 1.04/1/0.03, hair_strands 0.74/1/0, face_reads
+1.00/1/0, retired_stages 0.75/0/0.57, image_ids 0.76 (report only). Total 10.43, would go 0.64.
+**Open minors** (all keep, none loses data): a stage's own file holding a longer name (`_g3_tess2.blend`) holds the
+shorter stage, against `disk_refs._count`'s docstring; a mark stays in trash for good if ENTRIES.jsonl was lost (not
+fsynced) or the writer made a new mark, re-reported every sweep; a `*.br` file that is not brotli refuses the whole sweep;
+raw deflate is not unpacked. A Flatpak app (unreadable sandbox) running stops every scratch sweep: right, but sweeps stall.
+**NEXT**: `bin/suite` PASSES on dd2a1cf6 (1839 passed, 12.0 min under load). The coordinator lands it; then Joe approves a
+list, applies, arms. Then the minors above.
