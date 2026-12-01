@@ -1,13 +1,16 @@
 # STATE: disk (what hifipushie leaves behind)
 
-**Current** (2026-12-01, branch claude/disk-budget-8914a6): prevention built, review round 1's 12 findings worked through.
+**Current** (2026-12-01, branch claude/disk-budget-8914a6): prevention built, review rounds 1 (12 findings) and
+2 (N1-N8) worked through; the suite and the dry run below are from before round 2 (the index is rebuilt: VERSION 2).
 Nothing on the real disk was deleted, armed or approved. bin/suite on 37268825: PASS, 1063 passed, 31 skipped (17.2 min beside
 the dry run). Targeted, -m "": 313 passed; test_skin's shader budget fails on the base too (known_failures.txt).
 - `disk.py`: the policy; writers call `disk.wrote(kind)` after a write, `disk.touch(path)` on a hit (False = it is gone).
 - `disk_kinds.py`: KINDS, whitelisted file names only. `disk_refs.py`: every file in the roots read as bytes for names
-  (index: <home>/_cache/disk_names.json). `disk_protect.py`: approved, links, open files; a missing root refuses.
+  (index: <home>/_cache/disk_names.json). `disk_names.py`: what a name is, the budget of one file. `disk_read.py`: the readers. `disk_protect.py`: approved, links, open files; a missing root refuses.
 - `disk_evict.py`: rename into `_disk/trash-*`, survey again, then commit or put back; the per-model flock.
-- `disk_lists.py`: lists, and approvals by the list's hash. `disk_scratch.py`: marked temp folders (boot id, PID namespace).
+  `bin/disk recover`, and every write, puts a killed sweep's trash back unarmed; what its COMMIT names goes only if armed.
+- `disk_lists.py`: lists, and approvals by the list's hash. `disk_scratch.py`: marked temp folders (boot id, PID namespace,
+  and path + device + inode: a copy or a moved one stays; so does one with an older mark).
 - `disk_runs.py`: run folders' leases keyed by device:inode. No code deletes a run folder; `close` only records.
 - `bin/disk` report | plan | approve | apply <list> --delete | arm <list> | disarm | runs [keep | close | enforce].
 **Decisions in force**
@@ -19,6 +22,11 @@ the dry run). Targeted, -m "": 313 passed; test_skin's shader budget fails on th
   record stay, so the automatic total drops.
 - store.prune_stages is back as main has it, for `_skin_` (look_skin) and the spikes: it bypasses the protections above.
 - A process of ours that cannot be read refuses a sweep, except the desktop daemons in disk_scratch.DAEMONS.
+- A file that is damaged, cut short or over its bound refuses the sweep by name: move or delete it, or wait for its writer.
+- A background sweep has its own limits (nice, RLIMIT_AS), not bin/capped: its gate refuses on a full disk. Looking again
+  with files in the trash takes 5 min at most, or all go back. An empty list can't be written, approved, applied or armed on.
+- _diskclean_20261201: its delete.txt, keep.txt, deleted.log and archive_files.txt name nothing, by exact path and SHA-256
+  (disk_refs.RECORDS); of its archive the members' paths don't count, their text does. Everything else there counts.
 **Not bounded**: models' own scene.blend, hair_stage*.blend, history, hair_body, denselm, faceid, arrange.
 **Dry run** (real home, 2026-12-01, every kind; 1186 s the first time, 16 s with the index; GB total / budget / would go):
 scene_cache 25.9/8/18.5, stages 12.6/8/0, image_maps 10.5/4/0, cloth_pre 2.9/1/1.9, cloth_jobs 2.9/1/0, hair_strands 0.7/1/0,
@@ -29,4 +37,4 @@ untouched: image_maps would go 6.5, face_reads 0.3, total 27.2.
 Side effect: workspace/_cache/disk_names.json (68 MB, the index).
 **Found**: about 9.0 of image_ids' 9.2 GB are copies `images.ingest` made of generated maps (405 of 415 mk_base_). Being
 named and loaded by saved scenes they stay report-only.
-**NEXT**: review round 2 of the fix diff only (5e525cc8..HEAD). Then Joe reads a `bin/disk plan` list.
+**NEXT**: the suite and a dry run on this head. Then Joe reads a `bin/disk plan` list.
