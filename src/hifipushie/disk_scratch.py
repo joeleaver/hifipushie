@@ -75,9 +75,22 @@ def pids() -> list:
     return [int(p) for p in os.listdir("/proc") if p.isdigit()]
 
 
+LOOKS, APART_S = 8, 0.03
+
+
 def proc_names(pid: int) -> tuple:
     """(cwd and open files, arguments and environment, maps) of a process. OSError: gone, or another user's;
-    CannotTell: ours and unreadable."""
+    CannotTell: ours and unreadable, and still so when looked at again (one that is just starting is, for a moment)."""
+    for n in range(LOOKS):
+        try:
+            return _proc_names(pid)
+        except CannotTell:
+            if n == LOOKS - 1:
+                raise
+            time.sleep(APART_S)
+
+
+def _proc_names(pid: int) -> tuple:
     p = Path(f"/proc/{pid}")
     try:
         links = [os.readlink(p / "cwd")]

@@ -65,9 +65,9 @@ def test_what_is_swapped_in_after_the_check_stays(tmp_path, monkeypatch, gone):
 def test_a_process_that_enters_it_after_the_check_keeps_it(tmp_path, monkeypatch):
     d = killed(tmp_path, "suite_home_")
     asked = []
-    monkeypatch.setattr(disk_scratch, "users", lambda p: (asked.append(str(p)), [1] if len(asked) > 1 else [])[1])
-    assert disk_scratch.sweep_stale(tmp_path, "suite_home_") == [] and (d / "work").exists()
-    monkeypatch.undo()
+    with monkeypatch.context() as m:  # (undo() would take the fixture's patch off too)
+        m.setattr(disk_scratch, "users", lambda p: (asked.append(str(p)), [1] if len(asked) > 1 else [])[1])
+        assert disk_scratch.sweep_stale(tmp_path, "suite_home_") == [] and (d / "work").exists()
     assert disk_scratch.sweep_stale(tmp_path, "suite_home_") == [str(d)]  # (still known)
 
 
@@ -90,8 +90,28 @@ def test_the_owner_removes_only_the_folder_it_made(tmp_path):
 
 def test_one_killed_while_it_was_removed_goes_at_the_next_sweep(tmp_path, monkeypatch):
     d = killed(tmp_path, "suite_home_")
-    monkeypatch.setattr(disk_scratch.shutil, "rmtree", lambda *a, **kw: None)
-    disk_scratch.sweep_stale(tmp_path, "suite_home_")
-    monkeypatch.undo()
+    with monkeypatch.context() as m:
+        m.setattr(disk_scratch.shutil, "rmtree", lambda *a, **kw: None)
+        disk_scratch.sweep_stale(tmp_path, "suite_home_")
     disk_scratch.sweep_stale(tmp_path, "suite_home_")
     assert not d.exists() and list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("times, told", [(1, True), (disk_scratch.LOOKS - 1, True), (10**6, False)])
+def test_a_process_unreadable_for_a_moment_is_looked_at_again(monkeypatch, times, told):
+    n = []
+
+    def look(pid):
+        n.append(pid)
+        if len(n) <= times:
+            raise disk_scratch.CannotTell("x")
+        return [], b"", ""
+    monkeypatch.setattr(disk_scratch, "APART_S", 0)
+    monkeypatch.setattr(disk_scratch, "_proc_names", look)
+    monkeypatch.setattr(disk_scratch, "pids", lambda: [1])
+    if told:
+        assert disk_scratch.users("/nowhere") == []
+    else:
+        with pytest.raises(disk_scratch.CannotTell):
+            disk_scratch.users("/nowhere")
+        assert len(n) == disk_scratch.LOOKS
