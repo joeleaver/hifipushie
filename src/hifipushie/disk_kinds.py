@@ -26,7 +26,8 @@ H = r"[0-9a-f]{8,40}"
 # lashes_*_atlas.png had a writer once: not here, so they stay.
 SCENE_FILE = re.compile(rf"{H}(_hide_{H})?\.npz|{H}(:{H})?_(in|field|masks)_{H}\.npz|lashes_{H}\.npz"
                         r"|rt/[^/]+\.npz|rt_state\.json|inputs_state\.json|used\.json")
-MAP_FILE = re.compile(r"mk_[a-z]+_[0-9a-f]{16}\.(png|json|npz|npy)")  # (the other derived images come to 0.1 GB)
+# (.<pid>.tmp.png: what a writer killed while saving left)
+MAP_FILE = re.compile(r"mk_[a-z]+_[0-9a-f]{16}(\.\d+\.tmp)?\.(png|json|npz|npy)")  # (the other derived images come to 0.1 GB)
 STRANDS_FILE = re.compile(rf"(groom|tiles)_{H}_{H}\.npz")
 FACE_FILES = {"likeness": re.compile(rf"mp2_{H}\.json"), "faceparse": re.compile(rf"(mediapipe|bisenet)_{H}\.npz"),
               "facenormals": re.compile(rf"sapiens03_{H}\.npz"), "surfaceread": re.compile(rf"moge2_{H}\.npy")}

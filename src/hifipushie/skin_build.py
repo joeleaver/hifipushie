@@ -28,10 +28,20 @@ def layers(spec: dict) -> dict:
                                   default=str).encode()).hexdigest()
     J = skin_zones._joints(spec)
     jk = hashlib.sha1(json.dumps(sorted((k, np.round(v, 5).tolist()) for k, v in J.items())).encode()).hexdigest()
-    if skin._LAYERS.get("key") != (key, jk):
+    if skin._LAYERS.get("key") != (key, jk) or not _drawn_there(skin._LAYERS["layers"]):
         skin._LAYERS.clear()
         skin._LAYERS.update(key=(key, jk), layers=_build(spec, J))
     return copy.deepcopy(skin._LAYERS["layers"])
+
+
+def _drawn_there(layers: dict) -> bool:
+    """Whether every picture the layers load is still in this home's store, marked used (the disk policy may evict one
+    between two uses in a long session: its writer draws it again)."""
+    from . import disk, images
+    from pathlib import Path
+    files = {i["file"] for ly in layers.values() for i in images.layer_images(ly) if "file" in i}
+    files = {f for f in files if images.DRAWN.fullmatch(Path(f).name)}  # (a person's own picture is copied when it is used)
+    return all((p := images.drawn_path(f)) is not None and disk.touch(p) for f in files)
 
 
 def _aperture_keep_out(spec: dict, part: str, out: dict) -> None:

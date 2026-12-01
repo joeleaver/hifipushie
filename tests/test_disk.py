@@ -146,6 +146,13 @@ def test_maps_go_with_their_sidecar(home):
     assert not p.exists() and not j.exists() and other.exists()
 
 
+def test_a_map_a_saved_scene_loads_stays_the_rest_is_freed(home):
+    named, free, left = mk(home, 1), mk(home, 2), put(home / "_images" / "mk_base_0000000000000003.77.tmp.png")
+    put(home / "keep" / "scene.blend", text="//../_images/mk_base_0000000000000001.png")
+    swept(home, "image_maps")
+    assert named.exists() and not free.exists() and not left.exists()
+
+
 def test_cloth_results_dead_by_code_go_sims_never(home):
     c = home / "_cache" / "cloth"
     pre, sim, fine = put(c / "pre_00ff.pkl"), put(c / "0123456789abcdef.npz"), put(c / "0123456789abcdef_fine.npz")

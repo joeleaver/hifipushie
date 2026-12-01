@@ -230,10 +230,5 @@ def _px_m(A):
 
 
 def _save(path, rgb: np.ndarray) -> None:
-    from PIL import Image
-    path.parent.mkdir(parents=True, exist_ok=True)
-    a = np.round(np.clip(rgb, 0, 1) * 255).astype(np.uint8)
-    a = np.dstack([a, np.full(a.shape[:2], 255, np.uint8)])  # opaque: the store bleeds colour under alpha 0
-    tmp = path.with_suffix(".tmp.png")
-    Image.fromarray(a, "RGBA").save(tmp)
-    tmp.replace(path)
+    from . import images
+    images.save_png(np.round(np.clip(rgb, 0, 1) * 255).astype(np.uint8), path, strategy=3)

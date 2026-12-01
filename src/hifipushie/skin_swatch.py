@@ -172,7 +172,7 @@ def crease_image(path_mm, width_mm: float = 0.5, span=(40.0, 30.0), centre=(0.0,
             al = Image.fromarray(np.maximum(np.asarray(al, np.float32), bl).astype(np.uint8))
         im = Image.new("RGBA", (Wp, Hp), tuple(int(round(255 * float(x))) for x in colour) + (0,))
         im.putalpha(al)
-        im.save(out)
+        images.save_png(np.asarray(im), out)
     return out
 
 
@@ -301,10 +301,7 @@ def brow_image(density: float = 0.8, thickness: float = 1.0, length_mm: float = 
             u = np.clip((yy - cy[None, :]) / (0.5 * feather * ppm), 0, 1)
             a = a * (1 - u) + np.maximum(bl, 0) * u
         rgba = np.dstack([np.ones((H, W, 3), np.float32), a])
-        out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_suffix(".tmp.png")
-        Image.fromarray(np.round(rgba * 255).astype(np.uint8), "RGBA").save(tmp)
-        tmp.replace(out)
+        images.save_png(np.round(rgba * 255).astype(np.uint8), out)
     return out, [width_mm, h_mm]
 
 
@@ -318,10 +315,7 @@ def blurred(path, radius_px: float):
     if not out.exists():
         im = Image.open(path)
         a = im.getchannel("A").filter(ImageFilter.GaussianBlur(radius_px))
-        rgba = Image.merge("RGBA", (*im.convert("RGB").split(), a))
-        tmp = out.with_suffix(".tmp.png")
-        rgba.save(tmp)
-        tmp.replace(out)
+        images.save_png(np.asarray(Image.merge("RGBA", (*im.convert("RGB").split(), a))), out)
     return out
 
 
@@ -417,10 +411,7 @@ def eye_image(iris, pupil: float = 0.36, veins: float = 0.4, sclera=(0.92, 0.89,
     img = img * (1 - edge) + col * edge
     pup = np.clip((pupil - r) / 0.035 + 0.5, 0, 1)[..., None]
     img = img * (1 - pup) + pup * np.array([0.012, 0.01, 0.01])
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_suffix(".tmp.png")
-    Image.fromarray(np.round(np.clip(img, 0, 1) * 255).astype(np.uint8), "RGB").save(tmp)
-    tmp.replace(out)
+    images.save_png(np.round(np.clip(img, 0, 1) * 255).astype(np.uint8), out)
     return out
 
 
