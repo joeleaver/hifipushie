@@ -12,6 +12,16 @@ import pytest
 
 from hifipushie import disk_cli, disk_protect, disk_runs, disk_scratch, store
 
+
+@pytest.fixture(autouse=True)
+def since_the_test_began(monkeypatch):
+    """Real processes, but only those started since this test began: one of the desktop's that cannot be read (a
+    Flatpak app, in a sandbox of its own) rightly keeps every folder, and would decide these tests instead of their own
+    processes. Unreadable processes the tests start themselves are still seen."""
+    now = float(Path("/proc/uptime").read_text().split()[0]) * os.sysconf("SC_CLK_TCK")  # (start times count in ticks)
+    pids, t0 = disk_scratch.pids, int(now) - 1
+    monkeypatch.setattr(disk_scratch, "pids", lambda: [p for p in pids() if int(disk_scratch.started(p) or 0) >= t0])
+
 REPO = Path(__file__).resolve().parent.parent
 SCRATCH = REPO / "src" / "hifipushie" / "disk_scratch.py"
 MAIN = """
