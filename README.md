@@ -12,7 +12,7 @@ their own tools, and a finished model exports as a game-ready GLB.
 
 ## Tools
 
-137 tools in 16 domains. A small core is native MCP tools; every other tool runs through
+154 tools in 18 domains. A small core is native MCP tools; every other tool runs through
 `call_tool(name, args)`. An agent does not need this table: `guide` is the playbook (read first),
 `find_tool("<the job in plain words>")` names the tool for a job with an example call, and
 `guide(topic="<tool>")` gives any tool's full parameters. `guide(topic="example")` returns two whole models to
@@ -27,6 +27,7 @@ start from.
 | features | Sculpt from reference pictures: read a picture's views, patches and form lines, name its features as marks on it (the feature map), build the masses from their marks, measure a model feature by feature | `read_reference`, `look_beside`, `mark_features`, `build_masses`, `build_forms`, `feature_report`, `review_part`, `study_part` |
 | scene | The Blender scene (sync, pull) and the heavy-job queue | `sync`, `pull`, `heavy_status`, `heavy_queue` |
 | export | OBJ export, game-ready assets (GLB/FBX, PBR maps), the export rig, judging a GLB | `export`, `export_asset`, `rig`, `judge_asset` |
+| texrepaint | Redo a generated texture (concept -> point cloud -> retopo bakes) like a texture artist: regions and materials, the concept as authority, 4K maps, graphics redrawn as decals | `texrepaint_start`, `texrepaint_regions`, `texrepaint_paint`, `texrepaint_look`, `texrepaint_face`, `texrepaint_decal`, `texrepaint_render` |
 | human | Realistic humans: the base body, the artist block-in of a head from pictures (the default), measurements, fits, skin | `human`, `measure_human`, `fit_human`, `nudge_human`, `human_reference`, `block_in_start`, `block_in_look`, `block_in_step`, `block_in_solve`, `block_in_expression`, `set_expression`, `lid_read`, `eye_ruler`, `face_ruler`, `lip_read`, `gnm_controls` |
 | skin | A human's skin: description, measured from the reference pictures, close looks beside them | `skin`, `skin_from_reference`, `brow_read`, `look_skin`, `skin_reference`, `skin_project` |
 | likeness | Matching a real person's face and look from reference pictures | `likeness`, `fit_likeness`, `likeness_points`, `character_read`, `project_reference`, `texture_from_reference`, `reference_brief`, `check_references` |
@@ -34,6 +35,7 @@ start from.
 | cloth | Garments: design, the toile (with a collar the lapels and collar one turned flap), its marks and the cut flat pattern (drape first), the pattern and its gate, alterations, the chain build, references | `garment_plan`, `body_tape`, `garment_toile`, `garment_mark`, `garment_cut`, `draft_pattern`, `pattern_parts`, `pattern_check`, `chain_garment`, `garment_details`, `look_chain`, `garment_appearance`, `export_garment`, `garment_record` |
 | terrain | Terrain and game levels (height fields in a level designer's words) | `set_terrain`, `check_terrain`, `look_terrain`, `export_terrain`, `terrain_history` |
 | plants | Trees and plants (grown, measured, exported), stands of them, wind | `grow_plant`, `edit_plant`, `get_plant`, `look_plant`, `look_plants`, `plant_form`, `plant_reference`, `export_plant`, `wind_plant`, `sync_plant`, `plant_history`, `grow_stand`, `look_stand`, `export_stand` |
+| hardsurf | Hard surface from a fused concept sculpt (oxidegen make_point_cloud): clean parts fitted to it (turned, swept, tubes, boxes, radial arrays), colour baked from the point cloud's renders, rigid joints with numeric tests | `hardsurf_start`, `hardsurf_frame`, `hardsurf_look`, `hardsurf_vote`, `hardsurf_fit`, `hardsurf_build`, `hardsurf_check`, `hardsurf_bake`, `hardsurf_rig`, `hardsurf_disagree` |
 | retopo | Artist-style retopology of a fused concept sculpt (oxidegen make_point_cloud): your own cage of loops, pressed, baked, rigged and range-of-motion checked | `retopo_start`, `retopo_look`, `retopo_slices`, `retopo_measure`, `retopo_check`, `retopo_fit`, `retopo_fit_cylinder`, `retopo_primitives`, `retopo_cage`, `retopo_press`, `retopo_bake`, `retopo_fill`, `retopo_assemble`, `retopo_compare`, `retopo_armature`, `retopo_rom`, `retopo_lod`, `retopo_report` |
 | clutter | Ground clutter kits (rocks, logs, leaves ...) for terrain | `make_clutter`, `look_clutter`, `clutter_kit` |
 
