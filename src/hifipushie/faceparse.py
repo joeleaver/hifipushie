@@ -88,7 +88,7 @@ def _cache_dir() -> Path:
 def parse(img, box=None, model: str | None = None) -> dict:
     """Class probabilities of a picture's square crop box (x0, y0, x1, y1; default the whole picture): {"p": (C, n, n)
     float32 0..1, "names", "box", "model"}. The crop is what the net sees: frame the head (head_box)."""
-    from . import assets, likeness
+    from . import assets, disk, likeness
     model = model or MODEL
     if model not in SIZE:
         raise ValueError(f"faceparse: model = one of {sorted(SIZE)}")
@@ -109,6 +109,9 @@ def parse(img, box=None, model: str | None = None) -> dict:
             if not os.path.exists(p + ".npz"):
                 raise RuntimeError(f"faceparse ({model}) failed: {r.stderr[-600:]}")
             os.replace(p + ".npz", f)
+        disk.wrote("face_reads")
+    else:
+        disk.touch(f)
     return {"p": np.load(f)["p"].astype(np.float32) / 255.0, "names": NAMES[model], "box": box, "model": model}
 
 

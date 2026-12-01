@@ -31,8 +31,7 @@ def head_mesh(spec: dict, part: str, J: dict, voxel: float = 0.0015):
         return skin_marks._MESH[key]
     from . import disk
     f = store.HOME / "_images" / f"mk_mesh_{key}.npz"
-    if f.exists():
-        disk.touch(f)
+    if f.exists() and disk.touch(f):
         z = np.load(f)
         out = (z["V"], z["N"], z["F"])
     else:
@@ -54,7 +53,7 @@ def head_mesh(spec: dict, part: str, J: dict, voxel: float = 0.0015):
         N = _unit(N)
         f.parent.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(f, V=V.astype(np.float32), N=N.astype(np.float32), F=F.astype(np.int32))
-        disk.wrote("image_maps", keep=[f])
+        disk.wrote("image_maps")
         out = (V.astype(np.float32), N.astype(np.float32), F.astype(np.int32))
     if len(skin_marks._MESH) > 4:
         skin_marks._MESH.pop(next(iter(skin_marks._MESH)))
@@ -75,8 +74,7 @@ def head_curvature(spec: dict, part: str, J: dict, h: float = 0.01):
                                    skin_marks.VERSION]).encode()).hexdigest()[:16]
     from . import disk
     f = store.HOME / "_images" / f"mk_curv_{key}.npy"
-    if f.exists():
-        disk.touch(f)
+    if f.exists() and disk.touch(f):
         return np.load(f)
     P = V.astype(np.float64)
     lap = -6.0 * sdf.field_at(prims, P)
@@ -86,6 +84,7 @@ def head_curvature(spec: dict, part: str, J: dict, h: float = 0.01):
         lap = lap + sdf.field_at(prims, P + e) + sdf.field_at(prims, P - e)
     k = (0.5 * lap / (h * h) * interocular(J)).astype(np.float32)
     np.save(f, k)
+    disk.wrote("image_maps")
     return k
 
 

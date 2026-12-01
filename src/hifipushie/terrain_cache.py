@@ -153,10 +153,10 @@ def prune(cap: float | None = None) -> int:
             if time.time() - t.stat().st_mtime > 3600:
                 t.unlink(missing_ok=True)
     es = entries()
-    rows = [disk.Entry(p, [p], *disk._stat(p)) for p in es]
+    rows = [disk.Entry(p, [p], p.stat().st_size, p.stat().st_mtime) for p in es]
     go, _ = disk.choose(rows, cap * 1e9, lambda e: None, keep=es[-1:])  # (the newest entry always stays)
     for e in go:
-        disk.remove(e)
+        e.path.unlink(missing_ok=True)
     return len(go)
 
 

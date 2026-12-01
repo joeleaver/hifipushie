@@ -48,13 +48,15 @@ def stage(name: str, spec: dict | None = None, log=print) -> str:
     d.mkdir(parents=True, exist_ok=True)
     mark = d / "sr_stage.key"
     (d / "spec.json").write_text(json.dumps(stylesheet.strip(st) if hasattr(stylesheet, "strip") else st))
-    if mark.exists() and mark.read_text() == key and scene.blend_path(sn).exists():
-        disk.touch(mark)  # (its last use)
-        return sn
-    t = time.time()
-    scene_sync.sync(sn, resolution=256)
-    mark.write_text(key)
-    disk.wrote("stages", keep=[d])
+    with disk.using(sn):
+        if mark.exists() and mark.read_text() == key and scene.blend_path(sn).exists() and disk.touch(mark):  # (its last use)
+            return sn
+        t = time.time()
+        clean = disk.stage_clean(d, scene.live_session(sn))
+        scene_sync.sync(sn, resolution=256)
+        mark.write_text(key)
+        disk.stage_synced(d, clean and not scene.live_session(sn))
+    disk.wrote("stages")
     log(f"skin_read: stage {sn} synced in {time.time() - t:.0f} s")
     return sn
 

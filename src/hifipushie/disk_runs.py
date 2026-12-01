@@ -8,7 +8,10 @@ bin/capped (bin/slot goes through it; every job passes one of them) runs `gate`;
 - Less than FLOOR_GB free on the data disk or the working directory's: refused (exit 3). Under WARN_GB: said.
 - Folders are measured at most once a day, by a detached process. Their total past the data budget is said with the
   expired leases, biggest first; once enforced (`bin/disk runs enforce`, Joe or the coordinator) it is refused.
-Nothing here deletes: `bin/disk runs close` does, one named folder, its list written first.
+- An entry is a folder (device and inode), its name only data: a renamed folder keeps its entry, one that goes leaves
+  a tombstone and has its entry again when it, or a folder of its name, returns.
+Nothing deletes a run folder: `bin/disk runs close` records that its owner is finished with it ("may be deleted");
+Joe or the coordinator deletes by hand.
 
 Stdlib only and no package imports: the shell gate runs it as a script."""
 
@@ -32,6 +35,7 @@ BUDGET_GB = 60.0
 FLOOR_GB = 15.0
 WARN_GB = 40.0
 REFUSED = 3
+LOCK_S = 10.0
 PERMANENT = {"assets", "bin", "refs", "gpulock", "offload", "facerefs_venv", "normals_venv", "audits", "handover",
              "standards", "deadcode", ".disk"}
 
@@ -44,13 +48,25 @@ def root() -> Path:
     return Path(os.environ.get("HIFIPUSHIE_DATA") or "/mnt/data/hifipushie")
 
 
+def _lock(fh) -> None:
+    """Waits LOCK_S at most: a stuck holder must not stop every job on the machine."""
+    end = time.monotonic() + LOCK_S
+    while True:
+        try:
+            return fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if time.monotonic() > end:
+                raise OSError(f"its lock has been held for {LOCK_S:g} s") from None
+            time.sleep(0.05)
+
+
 @contextlib.contextmanager
 def ledger():
     """The ledger, locked; saved on leaving when it changed (not when the block raised)."""
     d = root() / ".disk"
     d.mkdir(exist_ok=True)
     with open(d / "lock", "w") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
+        _lock(fh)
         f = d / "runs.json"
         text = f.read_text() if f.exists() else "{}"
         data = json.loads(text)
@@ -82,25 +98,57 @@ def folders() -> list:
         return []
 
 
+def _key(name: str) -> str | None:
+    try:
+        st = os.stat(root() / name, follow_symlinks=False)
+    except OSError:
+        return None
+    return f"{st.st_dev}:{st.st_ino}"
+
+
+def here(data: dict) -> dict:
+    """{name: entry} of the folders that are there now."""
+    return {r["name"]: r for r in data["runs"].values() if not r.get("gone")}
+
+
+def _by_name(data: dict) -> None:
+    """A ledger from before entries were keyed by folder."""
+    for n in [k for k, r in data["runs"].items() if "name" not in r]:
+        r = data["runs"].pop(n)
+        data["runs"][_key(n) or f"gone:{n}"] = {**r, "name": n}
+
+
 def register(data: dict) -> list:
-    """Lease the folders the ledger doesn't know (the first time: enter them as before leases). Returns the new."""
+    """Lease the folders the ledger doesn't know (the first time: enter them as before leases). Returns the new names."""
     first = "begun" not in data
     if first:
         data["begun"] = time.time()
-    runs, here = data["runs"], folders()
-    new = [n for n in here if n not in runs]
+    _by_name(data)
+    runs, now = data["runs"], {k: n for n in folders() if (k := _key(n))}
+    for k, n in now.items():
+        if k in runs:
+            if runs[k].pop("gone", None):  # (back; or another folder with a reused inode, which nobody has closed)
+                runs[k].pop("closed", None)
+            runs[k]["name"] = n
+    for k, r in runs.items():
+        if k not in now:
+            r.setdefault("gone", time.time())
+    new = [k for k in now if k not in runs]
     who = owner() if new and not first else None
-    for n in new:
-        runs[n] = {"created": time.time(), "before_leases": True} if first else \
-            {"created": time.time(), "owner": who, "until": time.time() + LEASE_DAYS * DAY}
-    for n in set(runs) - set(here):  # (deleted or moved since)
-        del runs[n]
-    return [] if first else new
+    for k in new:
+        runs[k] = {"name": now[k], "created": time.time(), "before_leases": True} if first else \
+            {"name": now[k], "created": time.time(), "owner": who, "until": time.time() + LEASE_DAYS * DAY}
+        # a folder that went and came back as a copy: what protected its name still does
+        was = max((r for r in runs.values() if r.get("gone") and r["name"] == now[k]), key=lambda r: r["gone"], default={})
+        for f in ("before_leases", "kept_by", "owner", "until"):
+            if f in was and (f != "until" or was["until"] > runs[k].get("until", 0)):
+                runs[k][f] = was[f]
+    return [] if first else [now[k] for k in new]
 
 
 def expired(run: dict, now: float | None = None) -> bool:
     return not run.get("before_leases") and \
-        (now or time.time()) > max(run["until"], run.get("written", 0) + LEASE_DAYS * DAY)
+        (now or time.time()) > max(run.get("until", 0), run.get("written", 0) + LEASE_DAYS * DAY)
 
 
 def measure() -> None:
@@ -122,19 +170,18 @@ def measure() -> None:
         got[n] = {"bytes": size, "written": last}
     with ledger() as d:
         register(d)
-        for n, v in got.items():
-            if n in d["runs"]:
-                d["runs"][n].update(v)
+        for n, r in here(d).items():
+            r.update(got.get(n, {}))
         d["measured"] = time.time()
 
 
 def total(data: dict) -> int:
-    return sum(r.get("bytes", 0) for r in data["runs"].values())
+    return sum(r.get("bytes", 0) for r in here(data).values())
 
 
 def due(data: dict) -> list:
-    """(name, run) of the expired leases, biggest first."""
-    return sorted(((n, r) for n, r in data["runs"].items() if expired(r)), key=lambda x: -x[1].get("bytes", 0))
+    """(name, run) of the expired leases and the closed runs, biggest first."""
+    return sorted(((n, r) for n, r in here(data).items() if expired(r) or r.get("closed")), key=lambda x: -x[1].get("bytes", 0))
 
 
 def floor(paths=None) -> list:
@@ -165,7 +212,10 @@ def gate(log) -> None:
         return
     with ledger() as d:
         for n in register(d):
-            log(f"disk: {root() / n} is leased to this session ({d['runs'][n]['owner']['branch'] or 'no branch'}) until "
+            r = here(d)[n]
+            if r.get("before_leases"):
+                continue
+            log(f"disk: {root() / n} is leased to this session ({(r.get('owner') or {}).get('branch') or 'no branch'}) until "
                 f"{LEASE_DAYS} days after its last write; bin/disk runs keep | close {n}")
         stale = time.time() - d.get("measured", 0) > DAY and time.time() - d.get("measuring", 0) > 3600
         if stale:
@@ -188,19 +238,42 @@ def gate(log) -> None:
         log(text)
 
 
+def _run(data: dict, name: str) -> dict:
+    r = here(data).get(name)
+    if r is None:
+        raise DiskRefused(f"no run folder {name!r} in {root()} (permanent ones have no lease)")
+    return r
+
+
+def close(name: str, by: str) -> None:
+    """Record that a run is finished and may be deleted: its owner's word (the session that leased it), or Joe's or the
+    coordinator's. Nothing is deleted."""
+    with ledger() as d:
+        register(d)
+        r = _run(d, name)
+        if by not in APPROVERS:
+            if r.get("before_leases") or r.get("kept_by") in APPROVERS:
+                raise DiskRefused(f"{name} is " + ("from before leases" if r.get("before_leases") else f"kept by {r['kept_by']}")
+                                  + ": Joe's or the coordinator's to close")
+            mine, own = owner()["session"], (r.get("owner") or {}).get("session")
+            if not mine or mine != own:
+                raise DiskRefused(f"{name} is leased to session {own}, not to this one ({mine}): its own, Joe's or the "
+                                  "coordinator's to close")
+        r["closed"] = {"by": by, "session": owner()["session"], "when": time.strftime("%Y-%m-%d %H:%M")}
+
+
 def keep(name: str, by: str, days: float) -> None:
     if by not in APPROVERS and days > KEEP_MAX_DAYS:
         raise DiskRefused(f"{by} may keep a run {KEEP_MAX_DAYS} days at most; longer is Joe's or the coordinator's")
     with ledger() as d:
         register(d)
-        if name not in d["runs"]:
-            raise DiskRefused(f"no run folder {name!r} in {root()}")
-        r = d["runs"][name]
+        r = _run(d, name)
         if r.get("kept_by") in APPROVERS and by not in APPROVERS:
             raise DiskRefused(f"{name} is kept by {r['kept_by']}")
         if r.get("before_leases") and by not in APPROVERS:
             raise DiskRefused(f"{name} is from before leases: Joe's or the coordinator's to decide")
         r.pop("before_leases", None)
+        r.pop("closed", None)
         r.setdefault("owner", owner())
         r.update(until=time.time() + days * DAY, kept_by=by)
 

@@ -231,8 +231,7 @@ def stubble_map(spec: dict, part: str, J: dict, o: dict) -> tuple[str, dict, dic
     from . import disk
     path = store.HOME / "_images" / f"mk_stubble_{key}.png"
     stats_f = path.with_suffix(".json")
-    if path.exists() and stats_f.exists():
-        disk.touch(path)
+    if path.exists() and stats_f.exists() and disk.touch(path):
         return str(path), sp["img"], json.loads(stats_f.read_text())
     rng = np.random.default_rng(900 + int(o.get("seed", 0)))
     dens = beard_density(J, o, curvature_at(spec, part, J))
@@ -336,4 +335,5 @@ def stubble_map(spec: dict, part: str, J: dict, o: dict) -> tuple[str, dict, dic
     _save(path, np.dstack([R, G, Bs]))
     stats = {"hairs": int(n), "px_mm": round(pm * 1000, 4), "size": [W, H], "white": round(float(np.mean(white)) if n else 0.0, 3)}
     stats_f.write_text(json.dumps(stats))
+    disk.wrote("image_maps")
     return str(path), sp["img"], stats

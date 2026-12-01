@@ -60,13 +60,13 @@ def _cache_dir() -> Path:
 
 def normals(images: list) -> list[np.ndarray]:
     """Unit normals of each picture (PIL images, RGB), (h, w, 3): x right, y up, z towards the viewer."""
-    from . import resources
+    from . import disk, resources
     keys, todo = [], {}
     for im in images:
         a = np.asarray(im.convert("RGB"))
         k = hashlib.sha1(a.tobytes() + str(a.shape).encode()).hexdigest()[:20]
         keys.append(k)
-        if not (_cache_dir() / f"moge2_{k}.npy").exists():
+        if not (_cache_dir() / f"moge2_{k}.npy").exists() or not disk.touch(_cache_dir() / f"moge2_{k}.npy"):
             todo[k] = im
     if todo:
         py = Path(ROOT) / "venv" / "bin" / "python"
@@ -90,6 +90,7 @@ def normals(images: list) -> list[np.ndarray]:
                 if not os.path.exists(dst):
                     raise RuntimeError(f"surfaceread failed: {r.stderr[-800:]}")
                 os.replace(dst, _cache_dir() / f"moge2_{k}.npy")
+        disk.wrote("face_reads")
     return [np.load(_cache_dir() / f"moge2_{k}.npy").astype(np.float32) for k in keys]
 
 

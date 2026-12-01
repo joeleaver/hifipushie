@@ -146,15 +146,19 @@ def ensure(name: str, region: str, log: list, voxel: float | None = None) -> str
     code = hashlib.sha1(b"".join((Path(__file__).parent / f).read_bytes() for f in moved.files(  # (each with its split modules)
         "skin", "skin_features", "skin_makeup", "skin_marks", "skin_swatch", "paint", "paintnodes", "blender_scene", "base",
         "headfit", "skin_look"))).hexdigest()[:12]
-    if mark.exists() and mark.read_text() == key + code and scene.blend_path(sn).exists():
-        disk.touch(mark)  # (its last use)
-        return sn
-    t = time.time()
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "spec.json").write_text(json.dumps(stylesheet.strip(st) if hasattr(stylesheet, "strip") else st))
-    r = scene_sync.sync(sn, resolution=256)
-    mark.write_text(key + code)
-    disk.wrote("stages", keep=[d])
+    with disk.using(sn):
+        if mark.exists() and mark.read_text() == key + code and scene.blend_path(sn).exists():
+            mark.touch()  # last use, for store.prune_stages and the disk policy
+            return sn
+        t = time.time()
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "spec.json").write_text(json.dumps(stylesheet.strip(st) if hasattr(stylesheet, "strip") else st))
+        clean = disk.stage_clean(d, scene.live_session(sn))
+        r = scene_sync.sync(sn, resolution=256)
+        mark.write_text(key + code)
+        disk.stage_synced(d, clean and not scene.live_session(sn))
+    store.prune_stages("_skin_", "skin_look.key", keep=sn)
+    disk.wrote("stages")
     log.append(f"{region}: synced in {time.time() - t:.0f} s ({', '.join(f'{k} {v}' for k, v in r['seconds'].items())})")
     return sn
 

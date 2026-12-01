@@ -134,7 +134,6 @@ def ingest(path) -> str:
         if not alt.is_file():
             raise SpecError(f"image file {str(path)!r} not found")
         p = alt
-    from . import disk
     raw = p.read_bytes()
     iid = hashlib.sha1(raw).hexdigest()[:16]
     out = id_path(iid)
@@ -149,9 +148,6 @@ def ingest(path) -> str:
         tmp = out.with_suffix(".tmp.png")
         Image.fromarray(_bleed(a)).save(tmp)
         tmp.replace(out)
-        disk.wrote("image_orphans", keep=[out])
-    else:
-        disk.touch(out)  # (nothing may name it until the caller's spec is saved)
     return iid
 
 

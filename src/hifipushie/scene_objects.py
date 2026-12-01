@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import scene
+from . import disk, scene
 from . import sdf, store
 from . import asset_split
 from .scene import _hash
@@ -259,9 +259,9 @@ def _live_grid(name: str, key: str, fr) -> dict:
     return st
 
 
+@disk.holds_model
 def objects(name: str, resolution: int = 256, log: list | None = None) -> tuple[list, list]:
     """The scene's objects (meshed or from the cache) and instances, from the current spec."""
-    from . import disk
     log = [] if log is None else log
     spec = store.load(name)
     ctx = asset_split.split(spec, resolution, True, log, min_share=1)  # every instance its own movable object
@@ -368,7 +368,7 @@ def objects(name: str, resolution: int = 256, log: list | None = None) -> tuple[
     if st.exists():  # the field and mask files of the last full measuring run: the next edit reuses them
         used |= set(json.loads(st.read_text()).get("files", []))
     freed = prune_cache(cache, used)
-    disk.wrote("scene_cache", keep=[cache], log=log.append)
+    disk.wrote("scene_cache", log=log.append)
     if freed:
         log.append(f"scene cache: {freed / 1e9:.2f} GB of files no recent sync used deleted")
     return objs, insts, prog

@@ -70,6 +70,58 @@ def test_a_dead_owners_folder_still_in_use_stays(tmp_path):
     assert disk_scratch.sweep_stale(tmp_path, "suite_home_") == [str(d)]
 
 
+MARKED = {"pid": 4194304, "started": "1", "made": 0}  # (above pid_max: no such process)
+
+
+@pytest.mark.parametrize("change, stays", [({}, False), ({"ns": "pid:[1]"}, True), ({"ns": ""}, True), ({"ns": None}, True),
+                                           ({"boot": "another"}, False), ({"boot": ""}, True),
+                                           ({"boot": "another", "ns": "pid:[1]"}, False)])
+def test_only_an_owner_that_can_be_seen_can_be_gone(tmp_path, change, stays):
+    d = tmp_path / "suite_home_x"
+    d.mkdir()
+    (d / disk_scratch.MARK).write_text(json.dumps({**MARKED, "boot": disk_scratch._boot(), "ns": disk_scratch.namespace(), **change}))
+    disk_scratch.sweep_stale(tmp_path, "suite_home_")
+    assert d.exists() is stays
+
+
+@pytest.mark.parametrize("how", [["--mount-proc"], []])
+def test_another_namespaces_sweep_leaves_a_live_owners_folder(tmp_path, how):
+    un = ["unshare", "--user", "--map-root-user", "--pid", "--fork", *how]
+    if subprocess.run([*un, "true"], capture_output=True).returncode:
+        pytest.skip("no user namespaces here")
+    p, d = start(tmp_path, 60)
+    try:
+        subprocess.run([*un, sys.executable, "-c", MAIN, str(SCRATCH), str(tmp_path), "0", "raise"], check=True, capture_output=True)
+        assert d.is_dir()
+        q = subprocess.Popen([*un, sys.executable, "-c", MAIN, str(SCRATCH), str(tmp_path), "60", "raise"], stdout=subprocess.PIPE, text=True)
+        inner = Path(q.stdout.readline().strip())
+        disk_scratch.sweep_stale(tmp_path, "suite_home_")
+        assert inner.is_dir()
+    finally:
+        p.kill()
+        p.wait()
+        subprocess.run(["pkill", "-KILL", "-P", str(q.pid)]) if "q" in locals() else None
+        q.wait(30) if "q" in locals() else None
+
+
+def test_a_process_of_ours_that_cannot_be_read_may_be_using_it(tmp_path, monkeypatch):
+    d = tmp_path / "suite_home_x"
+    d.mkdir()
+    (d / disk_scratch.MARK).write_text(json.dumps({**MARKED, "boot": disk_scratch._boot(), "ns": disk_scratch.namespace()}))
+    code = "import ctypes, time; ctypes.CDLL(None).prctl(4, 0, 0, 0, 0); print(1, flush=True); time.sleep(60)"  # (not dumpable)
+    p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE)
+    try:
+        p.stdout.readline()
+        with pytest.raises(disk_scratch.CannotTell):
+            disk_scratch.users(d)
+        with pytest.raises(disk_protect.Refused):
+            disk_protect.open_paths()
+        assert disk_scratch.sweep_stale(tmp_path, "suite_home_") == [] and d.is_dir()
+    finally:
+        p.kill()
+        p.wait()
+
+
 def test_unmarked_folders_are_never_swept(tmp_path):
     d = tmp_path / "suite_home_old"
     d.mkdir()
@@ -117,7 +169,7 @@ def data(tmp_path, monkeypatch):
 
 def runs():
     with disk_runs.ledger() as led:
-        return json.loads(json.dumps(led["runs"]))
+        return json.loads(json.dumps(disk_runs.here(led)))
 
 
 def put(f: Path, n=10):
@@ -201,34 +253,73 @@ def test_keep_is_bounded_for_agents(data):
         disk_runs.keep("new", "garments", 1)
 
 
-def test_close_lists_first_and_deletes_only_when_told(data):
+def test_close_only_records_and_only_for_the_owner(data, monkeypatch):
     f = put(data / "new" / "a" / "f")
+    monkeypatch.setenv("CLAUDE_CODE_HOST_SESSION_ID", "session-a")
     disk_runs.gate(lambda s: None)
-    assert disk_cli.main(["runs", "close", "new"]) == 0 and f.exists()
-    assert str(f) in next((data / ".disk").glob("close-new-*.txt")).read_text()
-    assert disk_cli.main(["runs", "close", "new", "--delete"]) == 0 and not (data / "new").exists()
+    monkeypatch.setenv("CLAUDE_CODE_HOST_SESSION_ID", "session-b")
+    assert disk_cli.main(["runs", "close", "new"]) == 2 and "closed" not in runs()["new"]
+    with pytest.raises(SystemExit):
+        disk_cli.main(["runs", "close", "new", "--delete"])  # (there is no such thing)
+    monkeypatch.setenv("CLAUDE_CODE_HOST_SESSION_ID", "session-a")
+    assert disk_cli.main(["runs", "close", "new"]) == 0
+    assert runs()["new"]["closed"]["session"] == "session-a" and f.exists()
 
 
-@pytest.mark.parametrize("why", ["old", "permanent", "git", "linked", "approved", "used", "kept"])
-def test_close_refuses(data, tmp_path, why):
-    name = {"old": "october", "permanent": "assets"}.get(why, "new")
-    f = put(data / name / "f")
+@pytest.mark.parametrize("name, kept", [("october", False), ("new", True), ("assets", False)])
+def test_close_refuses(data, name, kept):
+    put(data / name / "f")
     disk_runs.gate(lambda s: None)
-    p = None
-    if why == "git":
-        put(data / name / "wt" / ".git")
-    elif why == "linked":
-        (data / "other").mkdir()
-        (data / "other" / "ln").symlink_to(f)
-    elif why == "approved":
-        (tmp_path / "ws" / "approved.json").write_text(json.dumps({"approved": {"a/b": {"model": str(f)}}}))
-    elif why == "used":
-        p = subprocess.Popen(["sleep", "60"], cwd=data / name)
-    elif why == "kept":
+    if kept:
         disk_runs.keep(name, "joe", 5)
-    try:
-        assert disk_cli.main(["runs", "close", name, "--delete"]) == 2 and f.exists()
-    finally:
-        if p:
-            p.kill()
-            p.wait()
+    assert disk_cli.main(["runs", "close", name]) == 2
+    assert disk_cli.main(["runs", "close", name, "--by", "joe"]) == (2 if name == "assets" else 0)
+
+
+def test_a_renamed_folder_keeps_its_entry(data):
+    (data / "october").rename(data / "november")
+    disk_runs.gate(lambda s: None)
+    assert runs()["november"]["before_leases"] and "october" not in runs()
+
+
+def test_a_folder_that_goes_and_comes_back_is_as_protected_as_before(data, tmp_path):
+    put(data / "new" / "f")
+    disk_runs.keep("new", "joe", 5)
+    (data / "new").rename(tmp_path / "away")
+    (data / "october").rename(tmp_path / "away2")
+    disk_runs.gate(lambda s: None)
+    assert not runs()
+    (tmp_path / "away").rename(data / "new")
+    (data / "october").mkdir()  # (a copy: another inode)
+    disk_runs.gate(lambda s: None)
+    assert runs()["new"]["kept_by"] == "joe" and runs()["october"]["before_leases"]
+
+
+def test_a_closed_folders_tombstone_never_closes_another(data):
+    put(data / "new" / "f")
+    disk_runs.gate(lambda s: None)
+    disk_runs.close("new", "joe")
+    with disk_runs.ledger() as led:
+        for r in led["runs"].values():
+            if r["name"] == "new":
+                r["gone"] = 1.0
+    disk_runs.gate(lambda s: None)
+    assert "closed" not in runs()["new"]
+
+
+def test_a_ledger_keyed_by_name_is_read(data):
+    (data / ".disk" / "runs.json").write_text(json.dumps({"begun": 1, "measured": time.time(), "runs": {
+        "october": {"created": 1, "before_leases": True}, "lost": {"created": 1, "before_leases": True}}}))
+    disk_runs.gate(lambda s: None)
+    (data / "lost").mkdir()
+    disk_runs.gate(lambda s: None)
+    assert runs()["october"]["before_leases"] and runs()["lost"]["before_leases"]
+
+
+def test_a_stuck_ledger_lock_does_not_stop_jobs(data, monkeypatch, capsys):
+    import fcntl
+    monkeypatch.setattr(disk_runs, "LOCK_S", 0.2)
+    with open(data / ".disk" / "lock", "w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        assert disk_runs.main(["gate"]) == 0
+    assert "not checked" in capsys.readouterr().err

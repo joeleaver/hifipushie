@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import likeness
+from . import disk, likeness
 
 def detector_available() -> bool:
     return (Path(likeness.VENV) / "bin" / "python").exists() and (Path(likeness.VENV) / "face_landmarker.task").exists()
@@ -34,6 +34,7 @@ def detect_info(images: list) -> list:
         keys.append(k)
         f = _cache_dir() / f"mp2_{k}.json"
         if f.exists():
+            disk.touch(f)
             out[i] = json.loads(f.read_text())
         else:
             todo.append(i)
@@ -53,6 +54,7 @@ def detect_info(images: list) -> list:
         for i, v in zip(todo, got):
             (_cache_dir() / f"mp2_{keys[i]}.json").write_text(json.dumps(v))
             out[i] = v
+        disk.wrote("face_reads")
     for v in out:
         if v is not None:
             v["P"] = np.asarray(v["P"], float)

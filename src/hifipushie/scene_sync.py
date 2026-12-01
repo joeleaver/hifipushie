@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import assemble, render, sdf, store
+from . import assemble, disk, render, sdf, store
 from . import sdf_shapes
 from . import assemble_expand
 from . import asset_split
@@ -315,6 +315,7 @@ def _pull_painted(spec: dict, painted: dict, log: list) -> dict:
     return changes
 
 
+@disk.holds_model  # (no sweep takes what Blender is about to read)
 def sync(name: str, resolution: int = 256) -> dict:
     """Pull a person's edits, then bring scene.blend in line with the spec. Returns timings and the log.
     Moving a prop re-measures at most that prop (nothing depends on where props stand)."""

@@ -1,36 +1,29 @@
 """What the disk policy (disk.py) may never delete, whatever its age or budget.
 
-- A model named in approved.json, its stages, and any path named there.
+- A model named in approved.json (the home's and the main checkout's), its stages, and any path named there.
 - specs, history, references: KEEP_NAMES / KEEP_SUFFIXES, in any folder, and everything that is not a regular file.
-- scene.blend (and any .blend) outside a stage whose writer still exists: the old garment routes are gone and a
-  person may have edited it (docs/notes/codified.md). disk.py's entries never list one.
+- scene.blend (and any .blend), but for a live stage writer's own exactly as it saved it (disk_kinds.stage_synced).
 - Anything a symlink resolves to or into (other homes share this one's caches by links), and everything under a link's
   target when the target is a folder. Links are looked for in the home, the data root and the checkouts.
 - Files a live process has open, mapped, or names on its command line; a folder that is its working directory.
-- Names (image ids, map files, job folders) any spec, history entry, note, script or saved .blend mentions.
+- What any file in the roots names (disk_refs: every file, read as bytes).
 
-Anything unreadable on the way (approved.json, a link root) refuses the sweep: not knowing is not a permission."""
+Not knowing is not a permission: a missing root (an unmounted data disk), a missing or unreadable approved.json, an
+unreadable folder, file or process of ours refuses the sweep."""
 
 from __future__ import annotations
 
-import gzip
-import io
 import json
 import os
 import re
-import subprocess
 from pathlib import Path
+
+from . import disk_scratch
 
 KEEP_NAMES = {"spec.json", "approved.json", "approved.yaml", "human_refs.json", "blockin_rows.json"}
 KEEP_DIRS = {"history", "refs", "_templates", "assets"}
 KEEP_SUFFIXES = {".blend", ".pt", ".pt2", ".onnx", ".task", ".safetensors", ".ckpt", ".pth"}  # (scenes, weights)
-TEXT = {".json", ".md", ".txt", ".py", ".toml", ".yaml", ".yml", ".sh", ".log", ".html", ".mjs", ".csv", ".jsonl"}
-TOKEN = re.compile(rb"job_[0-9a-f]{8,}|mk_[a-z]+_[0-9a-f]{8,}|(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])")
-BLEND_TOKEN = re.compile(rb"_images[/\\]([\w.\-]{1,160})")
-SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", "target"}
-
-
-SELF = ("_cache/cloth", "_images", "_disk")  # (job folders and map sidecars naming themselves, and the lists of what to delete)
+SKIP_DIRS = {".git", "node_modules"}  # (and Python venvs: a pyvenv.cfg in it)
 DATA = Path("/mnt/data/hifipushie")
 
 
@@ -50,7 +43,7 @@ def data_root() -> Path:
 
 
 def checkouts() -> list:
-    """The repo's main checkout and worktrees (their docs, examples and scripts name models and images)."""
+    """The repo's main checkout (first) and worktrees (their docs, examples and scripts name models and images)."""
     here = Path(__file__).resolve().parent.parent.parent
     main = here
     git = here / ".git"
@@ -62,8 +55,13 @@ def checkouts() -> list:
     if wt.is_dir():
         for d in wt.iterdir():
             f = d / "gitdir"
-            if f.exists() and Path(f.read_text().strip()).parent.is_dir():
-                out.append(Path(f.read_text().strip()).parent)
+            if not f.exists():
+                continue
+            at = Path(f.read_text().strip()).parent
+            if at.is_dir():
+                out.append(at)
+            elif not at.parent.is_dir():  # (a removed worktree leaves its parent folder: this may be an unmounted disk)
+                raise Refused(f"the worktree {at} is not there: mount its disk, or git worktree prune")
     return out
 
 
@@ -73,7 +71,9 @@ def roots(home: Path) -> list:
     out = []
     for r in [home, data_root(), DATA, *checkouts()]:
         r = Path(os.path.realpath(r))
-        if r.is_dir() and not any(r == o or o in r.parents for o in out):
+        if not r.is_dir() or not any(os.scandir(r)):  # (an empty one: a mount point with nothing mounted)
+            raise Refused(f"{r} is missing or empty (not mounted?): what links or names the caches there cannot be seen")
+        if not any(r == o or o in r.parents for o in out):
             out = [o for o in out if r not in o.parents] + [r]
     return out
 
@@ -85,10 +85,12 @@ def walk(root, files: bool = True):
         top = stack.pop()
         try:
             it = list(os.scandir(top))
-        except FileNotFoundError:
+        except (FileNotFoundError, NotADirectoryError):
             continue
-        except PermissionError as e:
+        except OSError as e:
             raise Refused(f"unreadable folder {e.filename}: cannot tell what links or names the caches") from e
+        if any(e.name == "pyvenv.cfg" for e in it):
+            continue
         for e in it:
             if e.is_symlink():
                 yield e, True
@@ -99,28 +101,16 @@ def walk(root, files: bool = True):
                 yield e, False
 
 
-def links(home: Path) -> dict:
-    """{real target: one link naming it} of every symlink in the roots that resolves into the home. Links inside
-    the home count: they say something still points there."""
-    home = os.path.realpath(home)
-    out = {}
-    for r in roots(Path(home)):
-        for e, is_link in walk(r, files=False):
-            if not is_link:
-                continue
-            t = os.path.realpath(e.path)
-            if t == home or not (t.startswith(home + "/") or home.startswith(t.rstrip("/") + "/")):
-                continue  # (a link to the whole home is the same home under another name)
-            if t.startswith(home + "/"):
-                out.setdefault(t, e.path)
-    return out
-
-
 def approved(home: Path) -> set:
-    """Every string in approved.json's entries: model names and paths ($HIFIPUSHIE_APPROVED, else the home's)."""
+    """Every string in the entries of approved.json: the home's, the main checkout's workspace's, $HIFIPUSHIE_APPROVED.
+    The last two must be there."""
     out: set = set()
-    for f in {Path(home) / "approved.json", Path(os.environ.get("HIFIPUSHIE_APPROVED") or Path(home) / "approved.json")}:
+    env = os.environ.get("HIFIPUSHIE_APPROVED")
+    need = {checkouts()[0] / "workspace" / "approved.json", *([Path(env)] if env else [])}
+    for f in {Path(home) / "approved.json"} | need:
         if not f.exists():
+            if f in need or os.path.islink(f):
+                raise Refused(f"no {f}: what is approved cannot be told")
             continue
         try:
             d = json.loads(f.read_text())
@@ -141,103 +131,38 @@ def approved(home: Path) -> set:
 def open_paths() -> set:
     """Real paths live processes have open, mapped, as their cwd, or name on their command lines."""
     out: set = set()
-    for p in Path("/proc").iterdir():
-        if not p.name.isdigit():
-            continue
+    for pid in disk_scratch.pids():
         try:
-            out.add(os.readlink(p / "cwd"))
-            for f in os.listdir(p / "fd"):
-                out.add(os.readlink(p / "fd" / f))
-            for ln in (p / "maps").read_text(errors="replace").splitlines():
-                i = ln.find("/")
-                if i > 0:
-                    out.add(ln[i:])
-            for a in (p / "cmdline").read_bytes().split(b"\0"):
-                if a[:1] == b"/":
-                    out.add(os.path.realpath(os.fsdecode(a)))
-        except OSError:
+            links, text, maps = disk_scratch.proc_names(pid)
+        except disk_scratch.CannotTell as e:
+            raise Refused(str(e)) from e
+        except OSError:  # (gone, or another user's: this home is ours alone)
             continue
+        out.update(links)
+        for ln in maps.splitlines():
+            i = ln.find("/")
+            if i > 0:
+                out.add(ln[i:])
+        for x in text.split(b"\0"):
+            if x[:1] == b"/":
+                out.add(os.path.realpath(os.fsdecode(x)))
     out.discard("/")
     return out
 
 
-def _blend_names(path: str) -> set:
-    """Image file names a saved scene loads from an _images store (Blender saves our scenes uncompressed)."""
-    out, tail = set(), b""
-    with open(path, "rb") as f:
-        magic = f.read(7)
-    if magic == b"BLENDER":
-        f = open(path, "rb")
-    elif magic[:2] == b"\x1f\x8b":
-        f = gzip.open(path, "rb")
-    elif magic[:4] == b"\x28\xb5\x2f\xfd":  # (zstd: what Blender itself writes when asked to compress)
-        try:
-            p = subprocess.run(["zstd", "-dcq", path], capture_output=True, check=True)
-        except (OSError, subprocess.CalledProcessError) as e:
-            raise Refused(f"{path}: a compressed .blend, and zstd could not read which images it loads ({e})") from e
-        f = io.BytesIO(p.stdout)
-    else:  # (empty, cut short or not a scene: it loads nothing)
-        return out
-    with f:
-        while True:
-            b = f.read(1 << 24)
-            if not b:
-                return out
-            buf = tail + b
-            out |= {os.fsdecode(m) for m in BLEND_TOKEN.findall(buf)}
-            tail = buf[-256:]
-
-
-def references(home: Path, skip=frozenset()) -> set:
-    """Every id, map name and job folder that a spec, history entry, json, note, script or saved .blend in the roots
-    mentions: bytes are scanned, so a file's format is no matter. Minutes on the real home the first time; the
-    blends' answer is kept by size and mtime (<home>/_cache/disk_blends.json). skip: folders whose mention doesn't count (a job folder naming itself)."""
-    cache_f = Path(home) / "_cache" / "disk_blends.json"
-    try:
-        known = json.loads(cache_f.read_text())
-    except (OSError, ValueError):
-        known = {}
-    seen, out = {}, set()
-    skip = [os.path.realpath(s) + "/" for s in skip]
-    for r in roots(home):
-        for e, is_link in walk(r):
-            ext = os.path.splitext(e.name)[1]
-            if is_link or (ext not in TEXT and ext != ".blend") or any(e.path.startswith(s) for s in skip) \
-                    or e.name == cache_f.name:
-                continue
-            try:
-                if ext == ".blend":
-                    st = e.stat()
-                    k = f"{st.st_size}:{st.st_mtime_ns}"
-                    old = known.get(e.path)
-                    names = old[1] if old and old[0] == k else sorted(_blend_names(e.path))
-                    seen[e.path] = [k, names]
-                    out |= {os.path.splitext(n)[0] for n in names}
-                else:
-                    out |= {m.decode() for m in TOKEN.findall(Path(e.path).read_bytes())}
-            except FileNotFoundError:
-                continue
-            except PermissionError as err:
-                raise Refused(f"unreadable {e.path}: cannot tell what it names") from err
-    if seen and cache_f.parent.is_dir():
-        tmp = cache_f.with_name(f"{cache_f.name}.{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(seen))
-        os.replace(tmp, cache_f)
-    return out
-
-
 class Guard:
-    """One sweep's answer to "may this go?" (`why(entry)`: None, or the reason it stays)."""
+    """One sweep's answer to "may this go?" (`why(path)`: None, or the reason it stays)."""
 
-    def __init__(self, home, refs: bool = False):
+    def __init__(self, home):
         self.home = Path(os.path.realpath(home))
-        self.approved = approved(self.home)
-        self.links = links(self.home)
-        self.refs = references(self.home, skip=[self.home / d for d in SELF]) if refs else None
-        self.open = open_paths()
+        self.look()
 
-    def recheck(self) -> None:
-        """The live processes again, just before deleting (the scan of references takes a while)."""
+    def look(self) -> None:
+        """Everything, now: again after what is to go has been moved aside (the first survey takes minutes)."""
+        from . import disk_refs
+        approved(self.home)  # (refuses at once where it would after the survey)
+        self.links, self.refs = disk_refs.survey(self.home)  # (first: it is the long one)
+        self.approved = approved(self.home)
         self.open = open_paths()
 
     def why(self, path) -> str | None:
@@ -265,6 +190,7 @@ class Guard:
             return "open in a live process"
         return None
 
-    def stage_approved(self, prefix: str, name: str) -> bool:
-        rest = name[len(prefix):]
+    def stage_approved(self, name: str) -> bool:
+        """The stage of an approved model: `_<stage>_<model>` or `_<stage>_<model>_<variant>`."""
+        rest = name.split("_", 2)[2] if name.startswith("_") and name.count("_") >= 2 else name
         return any(rest == a or rest.startswith(a + "_") for a in self.approved)

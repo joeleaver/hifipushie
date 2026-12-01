@@ -18,13 +18,17 @@ import time
 from pathlib import Path
 
 MARK = ".hp_scratch.json"
-_OWN: dict = {}  # path -> the pid that made it (a forked child inherits the dict, and must not delete its parent's)
+_OWN: dict = {}  # path -> the process that made it (a forked child inherits the dict, and must not delete its parent's)
 _HOOKED: set = set()
 _PROCESS: dict = {}
 _LOCK = threading.Lock()
 
 
-def started(pid: int) -> str | None:
+class CannotTell(Exception):
+    """A process of ours that cannot be read: it may be using anything."""
+
+
+def started(pid: int | str) -> str | None:
     """The process' start time in ticks (a reused pid has another); None when there is no such process."""
     try:
         return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
@@ -39,28 +43,76 @@ def _boot() -> str:
         return ""
 
 
+def namespace() -> str:
+    """This process' PID namespace; "" when /proc shows another one's pids (then no pid read there can be trusted)."""
+    try:
+        return os.readlink("/proc/self/ns/pid") if os.readlink("/proc/self") == str(os.getpid()) else ""
+    except OSError:
+        return ""
+
+
 def alive(mark: dict) -> bool:
-    return mark["boot"] == _boot() and started(mark["pid"]) == mark["started"]  # (a KeyError: not a mark of ours)
+    """False only when its owner is surely gone: the machine was restarted since, or it ran in this PID namespace and
+    no such process is there. Another namespace's pids can't be seen from here. (A KeyError: not a mark of ours.)"""
+    now, here = _boot(), namespace()
+    if not now or not mark["boot"]:
+        return True
+    if mark["boot"] != now:
+        return False
+    if not here or mark.get("ns") != here:
+        return True
+    return started(mark["pid"]) == mark["started"]
+
+
+# The desktop session's own daemons, which no one may read (not dumpable). None works in our folders; any other
+# unreadable process of ours may.
+DAEMONS = {"systemd", "(sd-pam)", "ssh-agent", "gpg-agent", "kwin_wayland", "kwin_x11", "polkit-kde-auth", "org_kde_powerde",
+           "ksgrd_network_h", "sunshine", "gnome-keyring-d", "kwalletd5", "kwalletd6", "dumpcap"}
+
+
+def pids() -> list:
+    return [int(p) for p in os.listdir("/proc") if p.isdigit()]
+
+
+def proc_names(pid: int) -> tuple:
+    """(cwd and open files, arguments and environment, maps) of a process. OSError: gone, or another user's;
+    CannotTell: ours and unreadable."""
+    p = Path(f"/proc/{pid}")
+    try:
+        links = [os.readlink(p / "cwd")]
+        for f in os.listdir(p / "fd"):
+            try:
+                links.append(os.readlink(p / "fd" / f))
+            except FileNotFoundError:  # (closed meanwhile)
+                continue
+        return links, (p / "cmdline").read_bytes() + b"\0" + (p / "environ").read_bytes(), \
+            (p / "maps").read_text(errors="replace")
+    except PermissionError:
+        st = dict(ln.split(":", 1) for ln in (p / "status").read_text().splitlines() if ":" in ln)
+        if str(os.getuid()) in st["Uid"].split() and not st["State"].strip().startswith("Z") \
+                and st["Name"].strip() not in DAEMONS:
+            raise CannotTell(f"process {pid} ({st['Name'].strip()}) is ours and cannot be read: it may be using "
+                             "anything") from None
+        raise
 
 
 def users(path) -> list:
     """Pids working in `path`: their cwd, an open file, a mapped file, an argument or an environment value is inside
-    it (a suite's pytest outlives a killed suite and has the home in its environment, not always open)."""
+    it (a suite's pytest outlives a killed suite and has the home in its environment, not always open). CannotTell:
+    a process of ours that can't be read."""
     root = os.path.realpath(path)
     names = {str(path), root}
     out = []
-    for p in Path("/proc").iterdir():
-        if not p.name.isdigit() or int(p.name) == os.getpid():
+    for pid in pids():
+        if pid == os.getpid():
             continue
         try:
-            links = [os.readlink(p / "cwd")] + [os.readlink(p / "fd" / f) for f in os.listdir(p / "fd")]
-            text = (p / "cmdline").read_bytes() + b"\0" + (p / "environ").read_bytes()
-            maps = (p / "maps").read_text(errors="replace")
+            links, text, maps = proc_names(pid)
         except OSError:
             continue
         if any(x == n or x.startswith(n + "/") for n in names for x in links) or \
                 any(n.encode() in text or n + "/" in maps for n in names):
-            out.append(int(p.name))
+            out.append(pid)
     return out
 
 
@@ -74,7 +126,7 @@ def sweep_stale(root, prefix: str = "") -> list:
             mark = json.loads((d / MARK).read_text())
             if alive(mark) or users(d):
                 continue
-        except (OSError, ValueError, KeyError, TypeError):
+        except (CannotTell, OSError, ValueError, KeyError, TypeError):
             continue
         shutil.rmtree(d, ignore_errors=True)
         gone.append(str(d))
@@ -82,7 +134,7 @@ def sweep_stale(root, prefix: str = "") -> list:
 
 
 def remove(path) -> None:
-    if _OWN.get(str(path)) == os.getpid():
+    if _OWN.get(str(path)) == (os.getpid(), started("self")):
         shutil.rmtree(path, ignore_errors=True)
         _OWN.pop(str(path), None)
 
@@ -109,9 +161,9 @@ def scratch(prefix: str, root=None, signals: str = "") -> str:
     root = Path(root or tempfile.gettempdir())
     sweep_stale(root, prefix)
     d = tempfile.mkdtemp(prefix=prefix, dir=root)
-    _OWN[d] = os.getpid()
-    (Path(d) / MARK).write_text(json.dumps({"pid": os.getpid(), "started": started(os.getpid()), "boot": _boot(),
-                                            "made": time.time()}))
+    _OWN[d] = (os.getpid(), started("self"))
+    (Path(d) / MARK).write_text(json.dumps({"pid": os.getpid(), "started": started("self"), "boot": _boot(),
+                                            "ns": namespace(), "made": time.time()}))
     if "exit" not in _HOOKED:
         _HOOKED.add("exit")
         atexit.register(_remove_all)
