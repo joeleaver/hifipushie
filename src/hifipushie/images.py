@@ -72,6 +72,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 
@@ -93,6 +94,11 @@ PLACE_KEYS = {"id", "file", "text", "at", "dir", "up", "size", "rotate", "offset
 UNROLLS = ("auto", "cone", "arc")
 TAPER = 0.02  # |d radius / d height| over a cylinder wrap's label above which "auto" unrolls it as a cone
 TEXT_KEYS = {"string", "font", "size", "color", "background", "align", "margin", "line", "px_per_m"}
+# Pictures this code draws from a spec into the store under a name of their own (skin_marks_*, skin_folds_map, skin_swatch):
+# read in place, never copied to a content id (two copies of every skin map were 9 of a home's 20 GB). Only such whose
+# pixels `_bleed` leaves as they are: opaque, or one colour under any alpha. The disk policy evicts the mk_ ones, and a
+# scene that loads one names it.
+DRAWN = re.compile(r"mk_(base|stubble|freckles|folds)_[0-9a-f]{16}\.png|(eye|brow|crease)_[0-9a-f]{12}(_b\d+)?\.png")
 CHANNELS = ("alpha", "luma", "r", "g", "b", "coverage")
 FONT_DIRS = ["/usr/share/fonts/truetype/dejavu", "/usr/share/fonts/dejavu", "/usr/share/fonts/TTF",
              "/Library/Fonts", "C:/Windows/Fonts"]
@@ -124,16 +130,44 @@ def _bleed(a: np.ndarray) -> np.ndarray:
     return out
 
 
-def ingest(path) -> str:
-    """Copy an image file into the content store (as an RGBA PNG) and return its id (a hash of the file's bytes)."""
-    from PIL import Image
+def _find(path) -> Path:
+    """An image file as a spec names it: a path, or one relative to the home."""
     p = Path(path).expanduser()
     if not p.is_file():
         from . import store
-        alt = store.HOME / str(path)
-        if not alt.is_file():
+        p = store.HOME / str(path)
+        if not p.is_file():
             raise SpecError(f"image file {str(path)!r} not found")
-        p = alt
+    return p
+
+
+def drawn_path(path) -> Path | None:
+    """The store's own path of a picture drawn into it (DRAWN); None for any other file, also one of that name elsewhere."""
+    p = Path(path).expanduser()
+    out = store_dir() / p.name
+    return out if DRAWN.fullmatch(p.name) and p.is_absolute() and p.parent.resolve() == out.parent.resolve() else None
+
+
+def save_png(a: np.ndarray, path: Path, strategy: int | None = None) -> None:
+    """RGB or RGBA uint8 pixels as a PNG, the file appearing whole. An alpha of 255 throughout is left out: every reader
+    gives it back, and it was 8-15 % of a map. strategy: zlib's (3, run lengths: a noise map as small as with the default
+    and written in a fifth of the time)."""
+    from PIL import Image
+    if a.shape[2] == 4 and (a[..., 3] == 255).all():
+        a = a[..., :3]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".{os.getpid()}.tmp.png")
+    try:
+        Image.fromarray(np.ascontiguousarray(a)).save(tmp, **({} if strategy is None else {"compress_type": strategy}))
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def ingest(path) -> str:
+    """Copy an image file into the content store (as a PNG) and return its id (a hash of the file's bytes)."""
+    from PIL import Image
+    p = _find(path)
     raw = p.read_bytes()
     iid = hashlib.sha1(raw).hexdigest()[:16]
     out = id_path(iid)
@@ -144,10 +178,7 @@ def ingest(path) -> str:
         except Exception as e:
             raise SpecError(f"image file {str(path)!r} isn't an image PIL can read ({e})") from e
         a = np.asarray(im.convert("RGBA"))
-        out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_suffix(".tmp.png")
-        Image.fromarray(_bleed(a)).save(tmp)
-        tmp.replace(out)
+        save_png(_bleed(a), out)
     return iid
 
 
@@ -288,7 +319,7 @@ def text_path(t: dict, w: float, h) -> Path:
 
 # ---- sources ------------------------------------------------------------------------------------------------------
 def source_path(img: dict) -> Path:
-    """The PNG an image dict shows (a stored image, or its text rendered)."""
+    """The PNG an image dict shows (a stored image, its text rendered, or a drawn picture where it is)."""
     if "text" in img:
         sz = img.get("size")
         if not (isinstance(sz, list) and len(sz) == 2 and sz[0]):
@@ -300,7 +331,13 @@ def source_path(img: dict) -> Path:
             raise SpecError(f"image {img['id']!r} is missing from the store ({p})")
         return p
     if "file" in img:  # not saved yet (a spec handed straight to the code): store it now
-        return id_path(ingest(img["file"]))
+        own = drawn_path(img["file"])
+        if own is None:
+            return id_path(ingest(img["file"]))
+        from . import disk
+        if not disk.touch(own):  # (in use: the disk policy evicts the least recently used)
+            raise SpecError(f"image file {str(own)!r} not found")
+        return own
     raise SpecError("image needs \"file\", \"id\" or \"text\"")
 
 
@@ -341,10 +378,7 @@ def styled_path(path: Path, st: dict) -> Path:
         hsv[..., 1] = np.clip(hsv[..., 1] * sat, 0, 255)
         hsv[..., 2] = np.clip(hsv[..., 2] * val, 0, 255)
         rgb = np.asarray(Image.fromarray(np.round(hsv).astype(np.uint8), "HSV").convert("RGB"))
-        tmp = out.with_suffix(".tmp.png")
-        out.parent.mkdir(parents=True, exist_ok=True)
-        Image.fromarray(np.dstack([rgb, rgba[..., 3]])).save(tmp)
-        tmp.replace(out)
+        save_png(np.dstack([rgb, rgba[..., 3]]), out)
     return out
 
 
