@@ -149,6 +149,18 @@ def test_a_map_drawn_again_is_read_again(home):
     assert old[..., :3].any() and not images.pixels(f)[..., :3].any()
 
 
+def test_a_persons_own_picture_in_a_skin_layer_does_not_rebuild_it(home, tmp_path, monkeypatch):
+    layers = {"skin:a": {"mask": [{"image": {"file": str(tmp_path / "pic.png")}}]}}
+    assert skin_build._drawn_there(layers)
+    f = drawn(home)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(store, "HOME", Path("ws"))  # (HIFIPUSHIE_HOME may be relative)
+    layers["skin:b"] = {"image": {"file": f"ws/_images/{BASE}"}}
+    assert skin_build._drawn_there(layers)
+    f.unlink()
+    assert not skin_build._drawn_there(layers)
+
+
 def test_the_generators_names_are_drawn(home):
     src = Path(images.__file__).parent
     got = {m for f in src.glob("skin_*.py") for m in re.findall(r'f"(mk_\w+?_)\{key\}\.png"', f.read_text())}

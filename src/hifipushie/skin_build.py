@@ -38,7 +38,9 @@ def _drawn_there(layers: dict) -> bool:
     """Whether every picture the layers load is still in this home's store, marked used (the disk policy may evict one
     between two uses in a long session: its writer draws it again)."""
     from . import disk, images
+    from pathlib import Path
     files = {i["file"] for ly in layers.values() for i in images.layer_images(ly) if "file" in i}
+    files = {f for f in files if images.DRAWN.fullmatch(Path(f).name)}  # (a person's own picture is copied when it is used)
     return all((p := images.drawn_path(f)) is not None and disk.touch(p) for f in files)
 
 

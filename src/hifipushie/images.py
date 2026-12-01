@@ -145,7 +145,7 @@ def drawn_path(path) -> Path | None:
     """The store's own path of a picture drawn into it (DRAWN); None for any other file, also one of that name elsewhere."""
     p = Path(path).expanduser()
     out = store_dir() / p.name
-    return out if DRAWN.fullmatch(p.name) and p.is_absolute() and p.parent.resolve() == out.parent.resolve() else None
+    return out if DRAWN.fullmatch(p.name) and p.parent.resolve() == out.parent.resolve() else None
 
 
 def save_png(a: np.ndarray, path: Path, strategy: int | None = None) -> None:
@@ -160,6 +160,7 @@ def save_png(a: np.ndarray, path: Path, strategy: int | None = None) -> None:
     try:
         Image.fromarray(np.ascontiguousarray(a)).save(tmp, **({} if strategy is None else {"compress_type": strategy}))
         tmp.replace(path)
+        _PIX.pop(str(path), None)  # (a drawn picture drawn again keeps its name)
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -346,8 +347,7 @@ _PIX: dict = {}
 
 def pixels(path: Path) -> np.ndarray:
     """(H, W, 4) float32 0..1, sRGB as stored, rows top first."""
-    st = os.stat(path)
-    key = (str(path), st.st_ino, st.st_size)  # (a drawn picture drawn again is a new file under the old name)
+    key = str(path)
     if key not in _PIX:
         from PIL import Image
         if len(_PIX) > 16:
