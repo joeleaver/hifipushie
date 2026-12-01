@@ -36,4 +36,6 @@ Total 76.5, would go 33.4. Side effect: workspace/_cache/disk_names.json (36 MB,
 Joe had the 607 links of /mnt/data/hifipushie/render1b/cloth/ws (an October profiling run) removed, targets untouched.
 **Found**: about 9.0 of image_ids' 9.2 GB are copies `images.ingest` made of generated maps (405 of 415 mk_base_). Being
 named and loaded by saved scenes they stay report-only.
-**NEXT**: the suite's result on the final head; a review of 88b01624..HEAD only. Then Joe reads a `bin/disk plan` list.
+**NEXT**: `bin/suite` passes on 93f1cbd6. The third review (471d5761..93f1cbd6) has open findings: `_drop` checks only the
+renamed path; a partial stage restore puts the mark back; stage names in pickles or with suffixes, and data after a `.npy`
+array, are missed. Joe decides how to go on. Until they are fixed: no merge, no approved list, no arming.
