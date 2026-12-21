@@ -314,4 +314,4 @@ def test_all_pinned_part_keeps_its_designed_shape(blob, tmp_path):
     p = S.press(str(d), part="strip", after=0)
     assert "relax_skipped" in p
     V = Mesh.load(d / "part_strip_low.ply").V
-    assert V[:, 1].max() - V[:, 1].min() > 0.19            # relaxed, the strip shrank well inside its 0.2 width
+    assert V[:, 1].max() - V[:, 1].min() > 0.19            # kept its 0.2 width (relaxed, it shrank to ~0.15)
