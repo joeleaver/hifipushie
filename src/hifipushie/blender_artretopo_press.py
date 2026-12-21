@@ -66,6 +66,10 @@ def press(o, nearest=False):
 
 
 press(low, nearest=J.get("mode") == "nearest")
+if pin and len(pin) == len(cage.data.vertices):
+    # a designed part (a flat ribbon, a strap): nothing is pressed, so relax has nothing to settle and would only
+    # smooth the designed outline away (it rounded a swallowtail notch into a curve)
+    RELAX = 0; out["relax_skipped"] = "every cage vertex is pinned: the designed shape is kept"
 for _ in range(RELAX):          # relax along the surface: smooth, then back onto the sculpt
     sm = low.modifiers.new("sm", "SMOOTH"); sm.factor = 0.5; sm.iterations = 2
     if "freeze" in low.vertex_groups:

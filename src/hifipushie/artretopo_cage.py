@@ -77,7 +77,10 @@ class Cage:
         return self.s.extreme(lo_box, hi_box, direction)
 
     def centre_of(self, z, pick=(0.0, 0.0)):
-        return self.body.centre_of(z, pick)
+        """a body ring's centre (0, y) at height z, read on the WHOLE sculpt: rings are cut from the whole sculpt
+        (_region), so their centres must be too. Read on the cut body, a height where a soft part was cut away
+        (a ribbon, a strap) had no slice or a shifted one, and the ring missed its own contour."""
+        return self.s.centre_of(z, pick)
 
     # ---- contours
     def _region(self, origin, normal, u, v, pick2d):

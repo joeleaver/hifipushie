@@ -281,3 +281,37 @@ def test_beak_split_bag_and_small_tip(blob):
     r = [c.add(p) for p in ((0.01, 0, 0.6), (0, 0.01, 0.6), (-0.01, 0, 0.6), (0, -0.01, 0.6))]
     end = c.close_small(r, tip)
     assert len(end) == 4 and c.F[-1] == end
+
+
+def test_centre_of_reads_the_whole_sculpt_not_the_cut_body(blob):
+    """rings are cut from the whole sculpt, so their centres are too: a height where a part was cut off the body
+    (here the capsule's whole top) still has a centre"""
+    whole = Sculpt(blob); m = whole.m
+    keep = m.V[m.F][:, :, 2].max(axis=1) < 0.4
+    body = Sculpt(Mesh(m.V, m.F[keep], weld=False))
+    c = Cage(whole, body)
+    with pytest.raises(ValueError):
+        body.centre_of(0.6)
+    x, y = c.centre_of(0.6)
+    assert x == 0.0 and abs(y) < 0.01
+
+
+def test_all_pinned_part_keeps_its_designed_shape(blob, tmp_path):
+    """a designed part (every cage vertex pinned: a flat ribbon) is not relaxed, which would round its outline away"""
+    from hifipushie import artretopo_steps as S
+    d = tmp_path / "ch"; R.start(str(d), str(blob))
+    code = ("rings = []\n"
+            "for z in (0.2, 0.0, -0.2):\n"
+            "    pts = [(0.32, -0.1, z), (0.32, 0.0, z + (0.05 if z < 0 else 0)), (0.32, 0.1, z),\n"
+            "           (0.31, 0.1, z), (0.31, 0.0, z + (0.05 if z < 0 else 0)), (0.31, -0.1, z)]\n"
+            "    r = [c.add(p) for p in pts]; c.pin(r); rings.append(r)\n"
+            "for a, b in zip(rings, rings[1:]): c.bridge(a, b)\n"
+            "for r in (rings[0], rings[-1]):\n"
+            "    c.quad(r[0], r[1], r[4], r[5]); c.quad(r[1], r[2], r[3], r[4])\n"
+            "c.seam(rings[0]); c.seam(rings[-1]); c.seam([r[0] for r in rings], closed=False)\n")
+    R.props(str(d), parts=[{"name": "strip", "cut": [{"type": "sphere", "c": [0, 0, 0.8], "R": 0.1}], "bone": "Head"}])
+    R.cage(str(d), code, part="strip")
+    p = S.press(str(d), part="strip", after=0)
+    assert "relax_skipped" in p
+    V = Mesh.load(d / "part_strip_low.ply").V
+    assert V[:, 1].max() - V[:, 1].min() > 0.19            # relaxed, the strip shrank well inside its 0.2 width
