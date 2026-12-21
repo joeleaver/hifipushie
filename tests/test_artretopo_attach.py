@@ -166,11 +166,14 @@ def test_a_third_closed_cage_waits_for_the_attachment_test(blob, tmp_path):
     assert R.cage(str(d), _CAGE)["faults"] == [] and R.cage(str(d), _CAGE)["faults"] == []
     with pytest.raises(ValueError, match="attach"):
         R.cage(str(d), _CAGE)
-    (d / "rom.json").write_text("{}")
+    rom = {"poses": {"arms_up_150": {}, "knee_up_100": {}}}; (d / "rom.json").write_text(json.dumps(rom))
     stale = time.time() - 3600; os.utime(d / "rom.json", (stale, stale))
     with pytest.raises(ValueError, match="attach"):           # a rom from before these cages doesn't count
         R.cage(str(d), _CAGE)
-    os.utime(d / "rom.json", None)
+    (d / "rom.json").write_text(json.dumps({"poses": {"mouth_open_20": {}}}))      # nor one that moved no limb
+    with pytest.raises(ValueError, match="attach"):
+        R.cage(str(d), _CAGE)
+    (d / "rom.json").write_text(json.dumps(rom))
     assert R.cage(str(d), _CAGE)["version"] == 4                # refused calls keep no version
     assert R.cage(str(d), "repose_seen = repose\n" + _CAGE)["faults"] == []
 
@@ -193,10 +196,12 @@ def test_an_early_rig_never_ships(tmp_path):
 
 def test_a_new_sculpt_forgets_the_old_repose_and_clean(blob, tmp_path):
     d = tmp_path / "ch"; R.start(str(d), str(blob), align=False)
-    for f in ("high_rest.ply", "repose.json", "high_raw.ply", "clean.json"):
+    old = ("high_rest.ply", "repose.json", "high_raw.ply", "clean.json", "props.json", "high_body.ply",
+           "cage_passed.json", "rom.json")
+    for f in old:
         (d / f).write_text("{}")
     R.start(str(d), str(blob), align=False)
-    assert not any((d / f).exists() for f in ("high_rest.ply", "repose.json", "high_raw.ply", "clean.json"))
+    assert not any((d / f).exists() for f in old)
 
 
 def test_clean_mirrors_colour_and_smooths(tmp_path):
@@ -215,7 +220,7 @@ def test_clean_mirrors_colour_and_smooths(tmp_path):
     assert np.abs(after.C[after.V[:, 0] > 0.02, :3].astype(int) - 200).max() <= 1      # the clean side's colour
     r0 = np.linalg.norm(V, axis=1); r1 = np.linalg.norm(after.V, axis=1)
     far = np.linalg.norm(after.V - keep["c"], axis=1) > 0.07
-    assert r1[far].std() < 0.5 * r0.std() and abs(r1.mean() - r0.mean()) < 0.001        # smoother, no shrinking
+    assert r1[far].std() < 0.7 * r0.std() and abs(r1.mean() - r0.mean()) < 0.001        # smoother, no shrinking
     inside = np.linalg.norm(after.V - keep["c"], axis=1) < 0.05
     assert inside.any()
     raw = Mesh.load(d / "high_raw.ply")
@@ -223,13 +228,20 @@ def test_clean_mirrors_colour_and_smooths(tmp_path):
     assert cKDTree(raw.V).query(after.V[inside])[0].max() < 1e-6                        # keep: untouched
     again = K.clean(str(d), colour_from="right", smooth=10, keep=[keep])                # from high_raw, not twice
     assert again["moved_mm"] == rep["moved_mm"]
-    (d / "repose.json").write_text("{}")
-    with pytest.raises(ValueError, match="before retopo_repose"):
-        K.clean(str(d), smooth=1)
-    for kw in ({"colour_from": "up"}, {"smooth": 500}, {"keep": [{"c": [0, 0]}]}):
-        (d / "repose.json").unlink(missing_ok=True)
-        with pytest.raises(ValueError):
+    # after a repose: starts from the sculpt as it came, never the reposed one, and undoes the repose
+    (d / "high_raw.ply").unlink(); write_ply(d / "high_rest.ply", V, m.F, C)
+    write_ply(d / "high.ply", V + [5, 0, 0], m.F, C); (d / "repose.json").write_text("{}")
+    rep = K.clean(str(d), colour_from="right")
+    assert "repose_undone" in rep and not (d / "repose.json").exists() and not (d / "high_rest.ply").exists()
+    assert np.abs(Mesh.load(d / "high.ply").V).max() < 1
+    for kw, msg in (({"colour_from": "up"}, "colour_from"), ({"smooth": 5000}, "smooth"), ({"keep": [{"c": [0, 0]}]}, "keep")):
+        with pytest.raises(ValueError, match=msg):
             K.clean(str(d), **kw)
+    with pytest.raises(ValueError, match="nothing on that side"):
+        K.mirror_colour(np.array([[1.0, 0, 0]]), np.zeros((1, 4), np.uint8), "right")
+    (d / "props.json").write_text("{}")
+    with pytest.raises(ValueError, match="before retopo_primitives"):
+        K.clean(str(d), smooth=1)
 
 
 def test_rig_source_prefers_a_bake_only_when_newer(tmp_path):
@@ -246,16 +258,18 @@ def test_rig_source_prefers_a_bake_only_when_newer(tmp_path):
 
 # ---- Blender
 def _jittered_figure(path, n=160):
-    """the figure with every vertex moved up to 0.2 of a grid cell: the cut's rim comes out ragged and pinched, as on a
-    real fused sculpt (a smooth figure's never does)"""
-    m = Mesh.load(_sdf_ply(path, _figure, L=0.6, n=n))
-    write_ply(path, m.V + np.random.default_rng(1).uniform(-0.2, 0.2, m.V.shape) * 1.2 / n, m.F, m.C)
+    """the figure with every vertex moved up to 0.35 of a grid cell: the cut's rim comes out ragged, as on a real
+    fused sculpt (a smooth figure's never does); the skin round the join stained dark, as by its shade"""
+    m = Mesh.load(_sdf_ply(path, _figure, L=0.6, n=n)); C = m.C.copy()
+    C[(np.hypot(np.abs(m.V[:, 0]) - 0.25, m.V[:, 1]) < 0.08) & (m.V[:, 2] > 0.05), :3] = 40
+    write_ply(path, m.V + np.random.default_rng(1).uniform(-0.35, 0.35, m.V.shape) * 1.2 / n, m.F, C)
 
 
-def _open_or_shared_edges(path):
+def _open_or_shared_edges(path, shared=False):
     T = np.asarray(Mesh.load(path).F)[:, :3]
     E = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), axis=1)
-    return int((np.unique(E, axis=0, return_counts=True)[1] != 2).sum())
+    n = np.unique(E, axis=0, return_counts=True)[1]
+    return int((n > 2).sum() if shared else (n != 2).sum())
 
 
 @pytest.mark.slow
@@ -264,16 +278,53 @@ def test_repose_turns_the_arms_out_and_rebuilds_the_side(tmp_path):
     _jittered_figure(d / "src.ply")
     R.start(str(d), str(d / "src.ply"), align=False)
     rest = Mesh.load(d / "high.ply").V
-    rep = RP.repose(str(d), pivot=[0.28, 0.0, 0.28], gap=[0.255, 0.275], floor=-0.3, armpit=0.1, top=[0.40, 0.33])
+    write_ply(d / "high_rest.ply", rest[:3], np.array([[0, 1, 2]]), None)     # a failed call's leftover: not started from
+    (d / "cage_passed.json").write_text("[1, 2]")
+    rep = RP.repose(str(d), pivot=[0.28, 0.0, 0.28], gap=[0.255, 0.275], floor=-0.3, armpit=-0.06, top=[0.40, 0.33])
     assert rep["parts"] == 3 and rep["holes_filled"] >= 2 and rep["moved_vertices"] > 100
     assert (d / "high_rest.ply").exists() and json.loads((d / "repose.json").read_text())["theta"] == 65
-    now = Mesh.load(d / "high.ply").V
+    assert rep["rim_teeth"] > 0 and not (d / "cage_passed.json").exists()
+    m = Mesh.load(d / "high.ply"); now = m.V
     assert now[:, 0].max() > rest[:, 0].max() + 0.15 and now[:, 0].min() < rest[:, 0].min() - 0.15   # the hands came out
     torso = now[(np.abs(now[:, 0]) < 0.3) & (np.abs(now[:, 2]) < 0.15)]
     assert np.abs(torso[:, 0]).max() < 0.27                     # the torso's side is the torso's again, no arm left on it
     assert _open_or_shared_edges(d / "high.ply") == 0           # each hole closed once, no fill folded over another
-    again = RP.repose(str(d), pivot=[0.28, 0.0, 0.28], gap=[0.255, 0.275], floor=-0.3, armpit=0.1, top=[0.40, 0.33])
+    from scipy.spatial import cKDTree
+    face = rest[(np.abs(rest[:, 0]) < 0.12) & (np.abs(rest[:, 2]) < 0.35)]
+    assert cKDTree(now).query(face)[0].max() < 1e-5             # front and back keep their skin exactly
+    side = (np.abs(now[:, 0]) > 0.23) & (np.abs(now[:, 0]) < 0.262) & (now[:, 2] > 0.06) & (now[:, 2] < 0.2) & (np.abs(now[:, 1]) < 0.05)
+    assert side.sum() > 100 and np.median(m.C[side, 0]) > 180   # the join's stain is off the rebuilt side
+    again = RP.repose(str(d), pivot=[0.28, 0.0, 0.28], gap=[0.255, 0.275], floor=-0.3, armpit=-0.06, top=[0.40, 0.33])
     assert again["moved_vertices"] == rep["moved_vertices"]      # a rerun starts from the sculpt as it came
+
+
+def _belly_figure(x, y, z):
+    """a round belly wider than the cut under arms that hang clear of it"""
+    d = np.minimum(_capsule(x, y, z, (0, 0, -0.25), (0, 0, 0.25), 0.25), np.sqrt(x ** 2 + y ** 2 + (z + 0.16) ** 2) - 0.28)
+    for sd in (1, -1):
+        d = np.minimum(d, _capsule(x, y, z, (sd * 0.27, 0, 0.30), (sd * 0.40, 0, -0.10), 0.06))
+    return d
+
+
+@pytest.mark.slow
+def test_repose_keeps_a_belly_wider_than_the_cut_and_ends_on_an_open_sculpt(tmp_path):
+    d = tmp_path / "fig"; d.mkdir(); num = dict(pivot=[0.28, 0.0, 0.28], gap=[0.255, 0.275], floor=-0.3, top=[0.40, 0.33])
+    src = _sdf_ply(d / "src.ply", _belly_figure, L=0.6, n=110); R.start(str(d), str(src), align=False)
+    rest = Mesh.load(d / "high.ply").V
+    rep = RP.repose(str(d), armpit=0.05, **num)
+    assert rep["parts"] == 3 and "warning" not in rep and _open_or_shared_edges(d / "high.ply") == 0
+    from scipy.spatial import cKDTree
+    belly = rest[(np.abs(rest[:, 0]) > 0.262) & (np.abs(rest[:, 0]) < 0.29) & (rest[:, 2] < -0.13) & (rest[:, 2] > -0.2)]
+    assert len(belly) > 20 and cKDTree(Mesh.load(d / "high.ply").V).query(belly)[0].max() < 1e-5
+    with pytest.raises(RuntimeError, match="still joined there"):
+        RP.repose(str(d), armpit=0.25, **num)
+    # the sculpt's own ragged holes beside the cut: the fill still ends
+    m = Mesh.load(src); c = m.V[m.F].mean(1); near = np.linalg.norm(np.abs(c) - [0.26, 0.05, 0.25], axis=1) < 0.06
+    F = m.F[~(near & (np.random.default_rng(2).random(len(c)) < 0.3))]
+    write_ply(d / "open.ply", m.V, F, m.C); R.start(str(d), str(d / "open.ply"), align=False)
+    rep = RP.repose(str(d), armpit=0.05, **num)
+    assert rep["holes_filled"] >= 2 and rep["rim_pinches"] > 0  # two rims met in a vertex: cleaned, or the walk is lost
+    assert _open_or_shared_edges(d / "high.ply", shared=True) == 0
 
 
 @pytest.mark.slow

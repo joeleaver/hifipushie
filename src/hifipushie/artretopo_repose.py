@@ -61,9 +61,11 @@ def repose(name: str, pivot, gap, floor: float, theta: float = THETA, top=None, 
     the cut band: x_in = the torso's own half width under the arm, x_out a couple of cm out, where the arm alone
     starts; floor: nothing below it moves (the hips and legs); top [z_still, z_turned]: the shoulder top's band, nothing
     above z_still moves (the neck, the head), the arm turns whole below z_turned (default pivot z + 0.09 / + 0.04).
-    armpit: below this height arm and torso are apart (the slices show two regions): a hard split at gap[0], nothing
-    cut there (a round belly wider than gap[0] under a hanging arm keeps its skin; Puddles). reach: how far from the
-    cut the torso's skin is rebuilt on the fit (full within reach / 3). Refused after retopo_primitives (repose first: props are cut from the reposed sculpt)."""
+    armpit: below this height arm and torso are apart (the slices show two regions): there the arm is told by its own
+    skin (the regions that never come near the middle), whatever its x, and nothing is cut, so a round belly wider than
+    gap[0] under a hanging arm keeps its skin (Puddles); refused when no such region exists (still fused: lower it). reach: how far from the
+    cut the torso's skin is rebuilt on the fit (full within reach / 3).
+    Refused after retopo_primitives (repose first: props are cut from the reposed sculpt)."""
     from .artretopo_run import folder, need
     from .artretopo_steps import blender
     d = folder(name); need(d, "high.ply")
@@ -82,8 +84,8 @@ def repose(name: str, pivot, gap, floor: float, theta: float = THETA, top=None, 
         raise ValueError("reach: metres from the cut, 0.005-0.2")
     if not (top[0] > top[1] > floor):
         raise ValueError("top = [z_still, z_turned] with z_still > z_turned > floor")
-    if not (d / "high_rest.ply").exists():
-        shutil.copy(d / "high.ply", d / "high_rest.ply")
+    if not (d / "repose.json").exists():      # high.ply is the sculpt as it came or as cleaned: a high_rest.ply without
+        shutil.copy(d / "high.ply", d / "high_rest.ply")     # its repose.json is a failed call's, maybe older than the clean
     job = {"dir": str(d), "src": "high_rest.ply", "dst": "high.ply", "theta": theta, "pivot": pivot, "gap": gap,
            "top": top, "floor": float(floor), "armpit": None if armpit is None else float(armpit), "reach": float(reach)}
     blender("repose", job, GB)
@@ -92,8 +94,10 @@ def repose(name: str, pivot, gap, floor: float, theta: float = THETA, top=None, 
     for f in ("cage.ply", "low.ply"):         # a cage or press of the old pose no longer fits: say so, keep the files
         if (d / f).exists():
             rec.setdefault("stale", []).append(f)
+    for f in ("cage_passed.json", "rom.json"):               # the attachment gate counts cages of THIS pose
+        (d / f).unlink(missing_ok=True)
     if rep["parts"] != 3:
         rec["warning"] = (f"{rep['parts']} parts, expected 3 (the torso and two arms): an arm still joined to the torso "
-                          "(gap / top too narrow) or a hand left behind below floor; look, then call again")
+                          "(gap / top too narrow, armpit too high) or a hand left behind below floor; look, then call again")
     (d / "repose.json").write_text(json.dumps(rec, indent=1))
     return rec

@@ -7,8 +7,8 @@ bake turns into the colour map, its surface is what the bake turns into the norm
     the +x flank, arm and leg, a white +x ear top). A symmetric character takes its colour from the clean side,
     mirrored, blended across the middle so no seam shows;
   - PITTING: high-frequency dents over the whole clay (a fused field's noise, not sculpted detail) that bake into the
-    normal map as pocked skin. Taubin smoothing (a shrink step, then an inflate step: no volume loss) removes them; a
-    few rounds take noise of 1-3 mm and keep forms of a centimetre. `keep` spheres (eyes, nostrils, a mouth's rim)
+    normal map as pocked skin. Taubin smoothing (a shrink step, then an inflate step: no volume loss) removes them; 400
+    rounds cleared Puddles' pits (1 cm wide, 0.5-1 mm deep, 3 mm mesh), snout, nostrils, ears and hooves kept. `keep` spheres (eyes, nostrils, a mouth's rim)
     are left exactly as they are, fading back in over `fade` metres.
 Fur, drips and wool are not pitting: leave smooth=0 on those (Taubin flattened Scraps' fur clumps: a dead end).
 Writes high.ply, keeps high_raw.ply (once: the sculpt as retopo_start left it; a rerun starts from it), clean.json."""
@@ -23,7 +23,8 @@ from scipy.spatial import cKDTree
 
 from .artretopo_mesh import Mesh, write_ply
 
-LAMBDA, MU = 0.5, -0.53
+LAMBDA, MU = 0.5, -0.502       # the pass band ends near a 3-4 cm wavelength on a ~3 mm mesh: at the textbook -0.53 the
+#                              pits (1 cm wide, 0.5-1 mm deep) sit INSIDE it and 80 rounds left them (Puddles)
 
 
 def mirror_colour(V, C, source: str, band: float = 0.012) -> tuple[np.ndarray, int]:
@@ -31,6 +32,8 @@ def mirror_colour(V, C, source: str, band: float = 0.012) -> tuple[np.ndarray, i
     x = 0 (nearest source vertex to each mirrored point), blended over |x| < band. Returns (colours, vertices changed)"""
     sd = 1.0 if source == "left" else -1.0
     src = V[:, 0] * sd >= 0
+    if not src.any():
+        raise ValueError(f"colour_from {source!r}: the sculpt has nothing on that side of x = 0")
     tree = cKDTree(V[src]); idx = np.flatnonzero(src)
     tgt = np.flatnonzero(V[:, 0] * sd < 0)
     _, j = tree.query(V[tgt] * [-1, 1, 1])
@@ -62,23 +65,24 @@ def taubin(V, F, rounds: int, keep=(), fade: float = 0.01) -> np.ndarray:
 def clean(name: str, colour_from: str | None = None, smooth: int = 0, keep=None, fade: float = 0.01,
           band: float = 0.012) -> dict:
     """colour_from "left" (+x) | "right" (-x) | None: the clean side whose colours both sides take; smooth: Taubin
-    rounds against pitting (0 = none; 3-8 for 1-3 mm noise); keep: [{"c": [x, y, z], "R": r}] left untouched.
-    Before retopo_repose and retopo_primitives (refused after: they are built on the sculpt as it is)."""
+    rounds against pitting (0 = none, 150 light, 400 clears it); keep: [{"c": [x, y, z], "R": r}] left untouched.
+    Before retopo_repose (a repose is undone: call it again) and retopo_primitives (refused after)."""
     from .artretopo_run import folder, need
     d = folder(name); need(d, "high.ply")
-    for f, step in (("repose.json", "retopo_repose"), ("props.json", "retopo_primitives")):
-        if (d / f).exists():
-            raise ValueError(f"clean before {step}: it was built on the sculpt as it was (delete {f} to start over)")
+    if (d / "props.json").exists():
+        raise ValueError("clean before retopo_primitives: the props are cut from the cleaned sculpt (delete props.json and "
+                         "high_body.ply, clean, then cut them again)")
     if colour_from not in (None, "left", "right"):
         raise ValueError('colour_from: "left" (+x), "right" (-x) or None')
-    if not 0 <= int(smooth) <= 200:
-        raise ValueError("smooth: Taubin rounds, 0-200")
+    if not 0 <= int(smooth) <= 1000:
+        raise ValueError("smooth: Taubin rounds, 0-1000 (400 clears pitting on a 3 mm mesh)")
     keep = list(keep or [])
     for k in keep:
         if set(k) != {"c", "R"} or len(k["c"]) != 3 or not float(k["R"]) > 0:
             raise ValueError('keep: [{"c": [x, y, z], "R": radius > 0}, ...]')
+    undone = (d / "repose.json").exists()     # cleaning starts from the sculpt as it came, so it undoes a repose
     if not (d / "high_raw.ply").exists():
-        shutil.copy(d / "high.ply", d / "high_raw.ply")
+        shutil.copy(d / ("high_rest.ply" if undone else "high.ply"), d / "high_raw.ply")
     m = Mesh.load(d / "high_raw.ply"); V, C = m.V, m.C
     rep = {"colour_from": colour_from, "smooth": int(smooth), "keep": keep, "vertices": len(V)}
     if colour_from:
@@ -93,10 +97,14 @@ def clean(name: str, colour_from: str | None = None, smooth: int = 0, keep=None,
                            "max": round(float(mv.max()) * 1000, 2)}
         V = P
     write_ply(d / "high.ply", V, m.F, C)
-    (d / "clean.json").write_text(json.dumps(rep, indent=1))
+    for f in ("repose.json", "high_rest.ply", "cage_passed.json", "rom.json"):
+        (d / f).unlink(missing_ok=True)
+    if undone:
+        rep["repose_undone"] = "the arms are back as they came: call retopo_repose again with its numbers"
     for f in ("cage.ply", "low.ply"):
         if (d / f).exists():
             rep.setdefault("stale", []).append(f)
+    (d / "clean.json").write_text(json.dumps(rep, indent=1))
     return rep
 
 

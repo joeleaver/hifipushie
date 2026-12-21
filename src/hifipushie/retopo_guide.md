@@ -40,7 +40,7 @@ Horizontal ring directions: `az(deg)`, 0 = front (-y), 90 = +x side, 180 = back,
 2. Study: `retopo_slices` (horizontal and vertical cuts with numbers), `retopo_look` (gridded views of any part,
    `centre` + `scale` to frame a head or a hand), `retopo_measure` (a tip's extreme vertex, ray hits, a part's
    thickness, the colour at a point). Write down the numbers you will use (see "Study").
-2a. `retopo_clean(name, colour_from="left"|"right", smooth=40)`: one side lit differently in the point cloud (a grey
+2a. `retopo_clean(name, colour_from="left"|"right", smooth=400)`: one side lit differently in the point cloud (a grey
    band down a flank, a white ear top) takes the clean side's colours, mirrored; pitting is smoothed (not fur).
 2b. `retopo_repose(name, pivot, gap, floor, armpit=...)`: ARMS INTO THE BIND A-POSE (65 deg out) before anything is
    cut or caged, whenever the arms hang down or are fused to the torso (see "Bind in an A-pose").
@@ -114,8 +114,9 @@ number off `retopo_slices` first:
   shoulder's height);
 - gap: the cut band in |x|: x_in just past the torso's own half width under the arm, x_out a cm or two further, where
   the arm alone starts. The band is deleted (and filled): the arm's inner skin and the armhole are DESIGNED in the cage;
-- floor: nothing below it moves (hips, legs); armpit: below it the slices show arm and torso apart: a hard split at
-  x_in there, nothing cut (a round belly wider than x_in under a hanging arm keeps its skin: Puddles);
+- floor: nothing below it moves (hips, legs); armpit: below it the slices show arm and torso apart: the
+  arm is told by its own skin there, nothing cut (a round belly wider than x_in keeps its skin: Puddles); refused when
+  they are still joined there;
 - top: the shoulder top's band: nothing above z_still moves (neck, chin), the arm turns whole below z_turned. Keep
   z_still under the chin crease, or the rebuilt torso side reaches into the jowls.
 It keeps high_rest.ply (a rerun starts from it), rebuilds the torso's side near the cut on a robust fitted surface
@@ -463,11 +464,12 @@ low.ply (clay); views [{name, view: [dx, dy, dz] (from the target toward the cam
 head frames the standard head view.
 
 ### `retopo_clean`
-`retopo_clean(name, colour_from=None, smooth=0, keep=None, fade=0.01)`: before retopo_repose and retopo_primitives
-(refused after). Seconds. Colour: each vertex on the other side takes the colour of the source side's vertex nearest
-its mirror point, blended over 1.2 cm at the middle (clean.json: the mean RGB difference between the sides before
-and after). Smooth: Taubin (no volume loss) removes noise a few edges wide; lumps of 4 cm and more stay (they are
-the fused field's, smoothing them melts ears and snouts). Writes high.ply, keeps high_raw.ply (a rerun starts from it).
+`retopo_clean(name, colour_from=None, smooth=0, keep=None, fade=0.01)`: before retopo_repose (a repose is undone:
+call it again) and retopo_primitives (refused after). Seconds. Colour: each vertex on the other side takes the colour of
+the source side's vertex nearest its mirror point, blended over 1.2 cm at the middle (clean.json: the mean RGB
+difference between the sides before and after). Smooth: Taubin (no volume loss): 400 rounds clear pits of about 1 cm on
+a 3 mm mesh and keep snouts, ears and hooves; small raised eyes and nail grooves soften: put `keep` spheres on them.
+Writes high.ply, keeps high_raw.ply (a rerun starts from it).
 
 ### `retopo_repose`
 `retopo_repose(name, pivot, gap, floor, theta=65, top=None, armpit=None, reach=0.05)`: see "Bind in an A-pose". Before

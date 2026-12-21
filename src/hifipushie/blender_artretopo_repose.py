@@ -35,10 +35,29 @@ V = np.array([v.co[:] for v in bm.verts]); OLD_V = V.copy()
 
 # 1. weights: 1 = arm (turned rigidly), 0 = torso / legs / head, between = the band that is cut
 W = np.zeros(len(V))
+low = None
+if ARMPIT is not None:                        # below the armpit the arm is its own skin: the connected regions of the
+    low = (V[:, 2] < ARMPIT) & (V[:, 2] > FLOOR)             # sculpt between floor and armpit that stay off the middle
+    lab = -np.ones(len(V), int); arm = np.zeros(len(V), bool); found = set()
+    for v in bm.verts:
+        if not low[v.index] or lab[v.index] >= 0:
+            continue
+        st = [v]; lab[v.index] = v.index; ids = [v.index]
+        while st:
+            for e in st.pop().link_edges:
+                for o in e.verts:
+                    if low[o.index] and lab[o.index] < 0:
+                        lab[o.index] = v.index; st.append(o); ids.append(o.index)
+        if np.abs(V[ids, 0]).min() > G0 / 2 and len(ids) > 20:
+            arm[ids] = True; found.add(bool(V[ids, 0].mean() > 0))
+    if len(found) < 2:
+        raise SystemExit(f"armpit {ARMPIT:.3f}: arm and torso are still joined there on "
+                         f"{'both sides' if not found else 'the left' if True not in found else 'the right'}: lower armpit "
+                         "(retopo_slices shows where two regions begin), or leave it out to cut the whole band")
 for sd in (1, -1):
     w = sm(G0, G1, V[:, 0] * sd) * sm(TOPF, TOPN, V[:, 2]) * (V[:, 2] > FLOOR)
-    if ARMPIT is not None:                    # below the armpit arm and torso are apart: a hard split, nothing cut
-        w = np.where(V[:, 2] < ARMPIT, (V[:, 0] * sd > G0) * (V[:, 2] > FLOOR) * 1.0, w)
+    if low is not None:                       # a hard split, nothing cut
+        w = np.where(V[:, 2] < ARMPIT, (arm & (V[:, 0] * sd > 0)) * 1.0, w)
     W = np.where(w > 0, w, W)
 moved = 0
 for sd in (1, -1):
@@ -65,10 +84,17 @@ def rim_edges(v):
     return [e for e in v.link_edges if e.is_boundary]
 
 
+teeth = pinches = 0
 while True:                                   # teeth (a face on the rim by two edges) and pinches (a vertex two rims
-    rim = {v for v in rim if v.is_valid}      # share) go, until every rim is one simple loop: no fill can fold over it
-    bad = {f for v in rim for f in v.link_faces if sum(e.is_boundary for e in f.edges) > 1}
-    bad |= {f for v in rim if len(rim_edges(v)) > 2 for f in v.link_faces}
+    st = [v for v in rim if v.is_valid]; rim = set(st)       # share) go, until every rim is one simple loop: no fill can
+    while st:                                                # fold over it. A rim that runs on into the sculpt's own
+        for e in rim_edges(st.pop()):                        # open edge is followed there, so every walk below closes
+            for o in e.verts:
+                if o not in rim:
+                    rim.add(o); st.append(o)
+    bad = {f for v in rim for f in v.link_faces if sum(e.is_boundary for e in f.edges) > 1}; teeth += len(bad)
+    pin = [v for v in rim if len(rim_edges(v)) not in (0, 2)]; pinches += len(pin)
+    bad |= {f for v in pin for f in v.link_faces}
     if not bad:
         break
     rim |= {v for f in bad for v in f.verts}; cut += len(bad)
@@ -84,6 +110,8 @@ for v0 in sorted((v for v in rim if rim_edges(v)), key=lambda v: v.co[:]):      
         o = e.other_vert(loop[-1])
         if o is v0:
             break
+        if o in seen:
+            raise SystemExit("the cut's rim is not a simple loop: the sculpt has non-manifold edges near the arm; clean it")
         loop.append(o); seen.add(o); e = next(x for x in rim_edges(o) if x is not e)
     e0 = bm.edges.get((loop[0], loop[1])); lp = e0.link_loops[0]
     if lp.vert is loop[0]:                    # the fill runs the other way round the edge than the sculpt's face
@@ -146,11 +174,13 @@ for v in bm.verts:
                 comp[o.index] = cid; st.append(o)
     cid += 1
 sizes = np.bincount(comp); keep = sizes >= 0.005 * len(comp)
+cut_comp = {comp[v.index] for f in bm.faces if f[isfill] for v in f.verts}
+keep |= ~np.isin(np.arange(cid), list(cut_comp))              # a small part the cut never touched is the sculpt's own
 dropped = int((~keep).sum())
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if not keep[comp[v.index]]], context="VERTS")
 comp = np.array([comp[v.index] for v in bm.verts])
 bm.verts.ensure_lookup_table(); bm.verts.index_update()
-body = comp == sizes.argmax(); cid = int(keep.sum())
+body = comp == sizes.argmax(); cid = int((sizes >= 0.005 * sizes.sum()).sum())
 fset = {v.index for f in bm.faces if f[isfill] for v in f.verts}
 P = np.array([v.co[:] for v in bm.verts])
 
@@ -225,7 +255,7 @@ if OLD_C is not None and len(me.color_attributes):
 C.select_only(ob, active=ob)
 bpy.ops.wm.ply_export(filepath=f"{D}/{J['dst']}", export_selected_objects=True, export_colors="SRGB", export_normals=False,
                       export_uv=False, ascii_format=False, export_triangulated_mesh=True)
-json.dump({"moved_vertices": moved, "cut_faces": cut, "holes_filled": holes, "parts": cid, "debris_dropped": dropped,
+json.dump({"moved_vertices": moved, "cut_faces": cut, "holes_filled": holes, "parts": cid, "debris_dropped": dropped, "rim_teeth": teeth, "rim_pinches": pinches,
            "torso_fit_sigma_mm": round(float(sig) * 1000, 2), "vertices": len(me.vertices)},
           open(f"{D}/repose_report.json", "w"), indent=1)
 print("REPOSED")

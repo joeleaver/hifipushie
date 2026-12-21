@@ -42,6 +42,14 @@ def need(d: Path, *files):
 
 
 # ---- start
+def attachments_tested(d: Path, passed: list) -> bool:
+    """a range of motion that lifted the arms and a knee, run since the first of these cages"""
+    f, first = d / "rom.json", d / f"cage_v{passed[0]}.py"
+    if not f.exists() or not first.exists() or f.stat().st_mtime < first.stat().st_mtime:
+        return False
+    return {"arms_up_150", "knee_up_100"} <= set(json.loads(f.read_text()).get("poses", {}))
+
+
 def start(name: str, mesh: str, concept: str | None = None, align: bool = True) -> dict:
     """copy the fused mesh (PLY; a GLB/OBJ is refused: give oxidegen's mesh_ply) and the concept into the folder;
     check the input. align: when the sculpt isn't mirror-symmetric about x = 0 (oxidegen turns it by the concept
@@ -53,7 +61,8 @@ def start(name: str, mesh: str, concept: str | None = None, align: bool = True) 
         raise ValueError("mesh: give the fused sculpt as PLY (oxidegen make_point_cloud's mesh_ply file)")
     if src.resolve() != (d / "high.ply").resolve():
         shutil.copy(src, d / "high.ply")
-        for f in ("high_rest.ply", "repose.json", "high_raw.ply", "clean.json"):    # an older sculpt's: never reused
+        for f in ("high_rest.ply", "repose.json", "high_raw.ply", "clean.json", "props.json", "high_body.ply",
+                  "cage_passed.json", "rom.json"):                                  # an older sculpt's: never reused
             (d / f).unlink(missing_ok=True)
     if concept:
         c = Path(concept); shutil.copy(c, d / ("concept" + c.suffix.lower()))
@@ -153,10 +162,7 @@ def cage(name: str, code: str, part: str | None = None) -> dict:
     P = json.loads((d / "props.json").read_text()) if (d / "props.json").exists() else {"eyes": [], "props": []}
     n = 1 + max([int(p.stem[len(stem) + 2:]) for p in d.glob(f"{stem}_v*.py") if p.stem[len(stem) + 2:].isdigit()] or [0])
     passed = json.loads((d / "cage_passed.json").read_text()) if (d / "cage_passed.json").exists() else []
-    first = d / f"cage_v{passed[0]}.py" if passed else None
-    tested = (d / "rom.json").exists() and first is not None and first.exists() and \
-        (d / "rom.json").stat().st_mtime >= first.stat().st_mtime
-    if not part and len(passed) >= UNTESTED_CAGES and not tested:
+    if not part and len(passed) >= UNTESTED_CAGES and not attachments_tested(d, passed):
         raise ValueError(f"cage v{n} refused: {len(passed)} closed body cages (v{', v'.join(map(str, passed))}) and the "
                          "attachments never moved. Press one, rig it "
                          "(retopo_armature works on the pressed cage, no bake) and run retopo_rom poses=[\"attach\"] "

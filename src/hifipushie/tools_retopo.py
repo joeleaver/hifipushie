@@ -148,8 +148,9 @@ def retopo_clean(name: str, colour_from: str | None = None, smooth: int = 0, kee
                  fade: float = 0.01):
     """Clean the fused sculpt before anything is built on it: colour_from "left" (+x) | "right" (-x) gives both sides
     the clean side's colours, mirrored (one side lit differently by the point cloud's views: a grey band, a white ear
-    top); smooth = Taubin rounds against pitting (20-60 on a dense fused mesh; 0 on fur, drips, wool); keep = spheres
-    [{c, R}] left untouched (eyes, nostrils). Keeps high_raw.ply; refused after retopo_repose / retopo_primitives.
+    top); smooth = Taubin rounds against pitting (400 clears it on a 3 mm mesh; 0 on fur, drips, wool); keep = spheres
+    [{c, R}] left untouched (eyes, nostrils). Keeps high_raw.ply; undoes a retopo_repose (call it again after);
+    refused after retopo_primitives.
     Details: guide(topic="retopo_clean")."""
     from . import artretopo_clean as K, artretopo_study as St
     rep = K.clean(name, colour_from, smooth, keep, fade)
