@@ -220,6 +220,8 @@ pressed level-1 mesh (~2.3k quads, the same loops). Pressing is along normals bo
 touching parts keep their own side. Folds = faces whose normal disagrees with the sculpt's there: on fur ~100 of 9k
 are the clumps the form doesn't follow (fine); a cluster on a limb or face is a cage fault (a ring crossing itself, a
 hole with twisted order). Look: `retopo_look(mesh="low", style="wire", centre=..., scale=...)`.
+A cage whose every vertex is pinned (a designed part) is not relaxed: its outline is kept exactly, and press.json
+says `relax_skipped`; give such a part `after=0` too.
 
 ## Bake (`retopo_bake`)
 - extrusion / reach: a smooth sculpt 0.012 / 0.03; fur, drips, a lumpy coat 0.02 / 0.04.

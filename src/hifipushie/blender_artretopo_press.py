@@ -10,6 +10,8 @@ Pressing is ALONG each vertex's normal, both ways (shrinkwrap PROJECT, limit 3 c
 their own side; nearest-point folds thin cupped ears and touching armpits. (mode "nearest" presses
 to the nearest point instead: only for a test.) Pinned cage vertices (cage_pinned.json: invented
 surfaces) carry press weight 0 (subdivision interpolates them); the `freeze` group (the designed mouth) isn't relaxed.
+A cage with EVERY vertex pinned (a designed part, or a wholly designed body) is not relaxed: press.json gets
+relax_skipped.
 Fold check: a face whose normal disagrees with the nearest sculpt normal (dot < 0.2), invented faces skipped."""
 import json
 import os
@@ -66,6 +68,10 @@ def press(o, nearest=False):
 
 
 press(low, nearest=J.get("mode") == "nearest")
+if pin and len(pin) == len(cage.data.vertices):
+    # a designed cage (a flat ribbon, a strap; any cage wholly pinned): nothing is pressed, so relax has nothing to settle and would only
+    # smooth the designed outline away (it rounded a swallowtail notch into a curve)
+    RELAX = 0; out["relax_skipped"] = "every cage vertex is pinned: the designed shape is kept"
 for _ in range(RELAX):          # relax along the surface: smooth, then back onto the sculpt
     sm = low.modifiers.new("sm", "SMOOTH"); sm.factor = 0.5; sm.iterations = 2
     if "freeze" in low.vertex_groups:

@@ -51,7 +51,8 @@ def retopo_look(name: str, mesh: str = "high", views: list[str] | None = None, c
     """Gridded orthographic views of a retopo mesh (high, body, cage, low, lod1, final, rigged, or a file
     name) to read positions off. views front|back|side|side_r|top|below|3q|3qr; centre + scale frame a part; style
     colour (vertex colours / textures) | flat (textures unlit) | clay | wire; over="cage" draws the cage in red;
-    folds=True paints the press's folded faces red (mesh low). Details: guide(topic="retopo_look")."""
+    folds=True paints the press's folded faces red (mesh low); step=0 leaves the grid off. Details:
+    guide(topic="retopo_look")."""
     from . import artretopo_study as St
     p, txt = St.views(name, mesh, tuple(views or ("front", "side", "top")), centre, scale, step, style, over, folds=folds)
     return [_img(p), txt]
