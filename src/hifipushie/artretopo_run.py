@@ -16,7 +16,6 @@ ever overwritten, is artretopo_state's docstring. Everything below lies in the C
 Every Blender step runs headless under resources.heavy (one job per step; renders take the GPU lock)."""
 from __future__ import annotations
 
-import ast
 import json
 import math
 from pathlib import Path
@@ -130,6 +129,18 @@ CAGE_SCOPE_DOC = ("c (Cage), s (the body sculpt), full (the whole sculpt), low (
 UNTESTED_CAGES = 2     # closed body cages allowed before the attachment poses have been tried (retopo_rom)
 
 
+def _watched(f: Path) -> tuple[Sculpt, list]:
+    """a Sculpt and a list that fills as soon as anything of it is read, by whatever code (exec from a file, eval, a
+    helper it is handed to): reading the cage code for its name misses those, and takes a variable called alike for it"""
+    seen = []
+
+    class Watched(Sculpt):
+        def __getattribute__(self, k):
+            seen.append(k) if not seen else None
+            return super().__getattribute__(k)
+    s = Watched(f); seen.clear(); return s, seen
+
+
 def cage(name: str, code: str, part: str | None = None) -> dict:
     """run the artist's cage code (Python; in scope: CAGE_SCOPE_DOC) and save the cage; refuse a broken one.
     part: a separate part's own cage (part_<name>_cage.ply; rings and rays on the WHOLE sculpt; `low` is the pressed
@@ -154,14 +165,13 @@ def cage(name: str, code: str, part: str | None = None) -> dict:
                          "(arms up 30 deg off vertical, arms down, arms forward, knee up, crouch, head turn) first: the "
                          "shoulder and hip roots decide the cage, and every round spent on a cage they will tear is lost.")
     (d / f"{stem}_v{n}.py").write_text(code)
-    low = Sculpt(d / "low.ply") if not made.fault(d, "low") else None
+    low, read = _watched(d / "low.ply") if not made.fault(d, "low") else (None, [])
     from . import artretopo_repose as RP
     scope = {"c": c, "s": body, "full": full, "low": low, "props": P, "az": az, "X": X, "Y": Y, "Z": Z, "np": np,
              "math": math, "fit_sphere": fit_sphere, "repose": RP.scope(r.entry)}
     exec(compile(code, str(d / f"{stem}_v{n}.py"), "exec"), scope)
     step = f"cage:{part}" if part else "cage"
-    clipped = part and low and any(isinstance(x, ast.Name) and x.id == "low" for x in ast.walk(ast.parse(code)))
-    of = made.begin(d, step, *(["props"] if P0 else []), *(["low"] if clipped else []))
+    of = made.begin(d, step, *(["props"] if P0 else []), *(["low"] if part and read else []))      # read: clipped to the body
     (d / f"{stem}.py").write_text(code)              # only now: code that raised made no cage
     V, F = c.save(str(d / f"{stem}.ply"))
     rep = check.check_cage(V, F)

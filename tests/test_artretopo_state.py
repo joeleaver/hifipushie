@@ -360,7 +360,7 @@ def test_the_early_rig_takes_only_parts_cut_now(ch, steps, monkeypatch):
 
 
 def test_a_part_clipped_to_another_body_is_refused(ch, steps, monkeypatch):
-    monkeypatch.setattr(R, "UNTESTED_CAGES", 99); clip = "assert low is not None\n" + _CAGE
+    monkeypatch.setattr(R, "UNTESTED_CAGES", 99); clip = "top = low.top(0, 0)\n" + _CAGE
     R.props(ch, parts=CREST); R.cage(ch, _CAGE); S.press(ch); R.cage(ch, clip, part="crest"); S.press(ch, part="crest"); S.bake(ch)
     R.cage(ch, WIDE); S.press(ch)
     for call in (S.bake, lambda d: S.rig(d, JOINTS), lambda d: S.press(d, part="crest")):
@@ -369,6 +369,28 @@ def test_a_part_clipped_to_another_body_is_refused(ch, steps, monkeypatch):
     R.cage(ch, clip, part="crest"); S.press(ch, part="crest"); S.bake(ch); S.rig(ch, JOINTS)
     R.cage(ch, _CAGE, part="crest"); S.press(ch, part="crest")                            # one that never looked at the body ...
     R.cage(ch, _CAGE); S.press(ch); S.bake(ch)                                           # ... fits any
+
+
+def test_a_part_is_tied_to_the_body_when_its_code_reads_it_however_it_runs(ch, steps, tmp_path):
+    f = tmp_path / "part.py"; f.write_text("def under(x, y):\n    return low.top(x, y)[2] - 0.008\nz = under(0, 0)\n")
+    R.props(ch, parts=CREST); R.cage(ch, _CAGE); S.press(ch)
+    for code, tied in ((f"exec(open({str(f)!r}).read())\n", True), ("z = eval('low.top(0, 0)[2]')\n", True),
+                       ("z = globals()['low'].hi[2]\n", True), ("def f(b):\n    return b.top(0, 0)\nz = f(low)\n", True),
+                       ("low = [0.1, 0.2]\nz = low[0]\n", False), ("low = s\nz = low.top(0, 0)\n", False), ("", False)):
+        R.cage(ch, code + _CAGE, part="crest"); S.press(ch, part="crest"); m = made.read(work(ch))["steps"]
+        assert ("low" in m["cage:crest"]["of"], "low" in m["low:crest"]["of"]) == (tied, tied), code
+
+
+def test_a_part_waits_for_a_body_whose_press_was_killed(ch, steps, monkeypatch):
+    clip = "top = low.top(0, 0)\n" + _CAGE; R.props(ch, parts=CREST); R.cage(ch, _CAGE); S.press(ch)
+    R.cage(ch, clip, part="crest"); S.press(ch, part="crest")
+    with monkeypatch.context() as mp:
+        mp.setattr(S, "blender", lambda *a, **k: (_ for _ in ()).throw(Killed()))
+        with pytest.raises(Killed):
+            S.press(ch)
+    with pytest.raises(ValueError, match="low.ply .*not finished.*: run retopo_press$"):
+        S.press(ch, part="crest")                                                        # the body first; the part may still fit
+    S.press(ch); S.press(ch, part="crest"); S.bake(ch)
 
 
 def test_a_part_whose_press_was_killed_is_not_left_out(ch, steps, monkeypatch):
@@ -390,7 +412,8 @@ def test_a_fill_killed_anywhere_is_run_again_not_assembled(tmp_path, plys, steps
     with pytest.raises(ValueError, match="run retopo_fill"):
         S.assemble(b)                                                                    # never the raw maps
     S.fill(b); S.assemble(b); raw = {f.name: f.read_bytes() for f in work(b).glob("*.png")}
-    good = {f.name: f.read_bytes() for f in (work(b) / "filled").iterdir()}
+    good = {f.name: f.read_bytes() for f in (work(b) / "filled").iterdir()}; glb = (work(b) / "final.glb").read_text()
+    assert str(good["color.png"]) in glb and str(raw["color.png"]) not in glb            # the repaired maps went in
     assert set(good) == {"color.png", "normal.png", "crest_color.png", "crest_normal.png"} and good["color.png"] != raw["color.png"]
     for n in range(1, 60):
         d = str(tmp_path / str(n)); shutil.copytree(b, d)

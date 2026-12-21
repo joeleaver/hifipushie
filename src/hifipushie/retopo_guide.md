@@ -501,15 +501,16 @@ front / side / top sheet. The rebuilt skin takes its colour from the rim round i
 the sides if the character is patterned there (a soft shade of the old join can stay).
 
 ### `retopo_armature`
-`retopo_armature(name, joints, helpers=["Arm","ForeArm"])`: see Rig. ~1 minute. Rigs final.glb, else low_uv.glb, when
-made from the low.ply there now; else the pressed cage itself (low.ply, its pressed parts and lod1.ply: the EARLY rig for the
+`retopo_armature(name, joints, helpers=["Arm","ForeArm"])`: see Rig. ~1 minute. Rigs final.glb, else low_uv.glb
+(the raw bake: a trial only, with a `warning`; retopo_lod and retopo_report refuse it), when made from the low.ply there
+now; else the pressed cage itself (low.ply, its pressed parts and lod1.ply: the EARLY rig for the
 attachment test, no UVs). Writes rigged.glb, rigged.blend, rig.json (bones, helpers, jaw vertices, which bone holds
 each prop, LOD1 weights, the repose bind, `early`).
 
 ### `retopo_rom`
 `retopo_rom(name, poses=None, clavicle=0.3, close=None, close_ups=True)`: see Range of motion; `"attach"` in poses
 expands to the attachment test; clavicle is the share for your own upper-limb poses given as a TURN (aimed ones take none). On an
-early rig the answer says `early_rig`; retopo_lod and retopo_report refuse an early rig or one of another final.glb;
+early rig the answer says `early_rig`; retopo_lod and retopo_report refuse an early rig, a rig of the raw bake (low_uv.glb) or one of another final.glb;
 retopo_rom refuses a rig of an older press. ~2-4 minutes. Returns
 the ROM sheet (every pose, front + 3/4), the standard close-ups, the mouth close-ups, your close-ups, the numbers.
 

@@ -79,7 +79,9 @@ def fault(w: Path, step: str, strict: bool = False) -> str | None:
     for src, i in m[step]["of"].items():
         if src.startswith("cage") and not strict:        # a newer cage, not pressed yet, takes nothing from the last press
             continue
-        if src == "low" and ":" in step and (src not in m or m[src]["id"] != i):
+        if src == "low" and src not in m:                                        # the body's press was killed or is due
+            return fault(w, src, strict)
+        if src == "low" and ":" in step and m[src]["id"] != i:
             p = step.partition(":")[2]
             return (f"the part {p} was clipped to another body than the low.ply here now: run retopo_cage(part=\"{p}\") and "
                     f"retopo_press(part=\"{p}\") again")
