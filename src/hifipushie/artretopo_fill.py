@@ -11,7 +11,8 @@ Per tag ("low", "lod1", every prop):
                     shadow into it) refilled from the part's own colour. Only for cut parts: an eye's pupil is dark
                     on purpose
   margins        -> every island's colours pushed out over the gutter (no seams at mip levels)
-Writes the maps in place (color.png, normal.png / <tag>_color.png, <tag>_normal.png)."""
+Reads the raw maps and masks (color.png, normal.png / <tag>_color.png, <tag>_normal.png ...) and writes the repaired ones
+under the same names into another folder; the raw ones stay."""
 from __future__ import annotations
 
 import os
@@ -61,7 +62,7 @@ def inpaint(rgb, mask, passes=6):
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
-def repair(D: str, tag: str, part: bool = False) -> dict:
+def repair(D: str, tag: str, out_dir: str, part: bool = False) -> dict:
     j = lambda f: os.path.join(D, f)
     cpath = j("color.png") if tag == "low" else j(f"{tag}_color.png")
     npath = j("normal.png") if tag == "low" else j(f"{tag}_normal.png")
@@ -104,11 +105,11 @@ def repair(D: str, tag: str, part: bool = False) -> dict:
         g = nd.grey_dilation(arr, size=(5, 5, 1)); arr[~island] = g[~island]
     for arr, pth, orig in ((rgb_c, cpath, col), (rgb_n, npath, nor)):
         out = np.dstack([arr, orig[..., 3]]) if orig.ndim == 3 and orig.shape[2] == 4 else arr
-        Image.fromarray(out).save(pth)
+        Image.fromarray(out).save(os.path.join(out_dir, os.path.basename(pth)))
     return {"tag": tag, "misses": int(miss.sum()), "invented": int(invented.sum()), "shadow": shadow}
 
 
-def repair_all(D: str) -> list[dict]:
+def repair_all(D: str, out_dir: str) -> list[dict]:
     """every baked tag in the folder"""
     tags = ["low"] + (["lod1"] if os.path.exists(os.path.join(D, "lod1_cover.png")) else [])
     tags += sorted(f[:-10] for f in os.listdir(D) if f.endswith("_cover.png") and f[:-10] not in ("low", "lod1")
@@ -116,4 +117,4 @@ def repair_all(D: str) -> list[dict]:
     import json
     pj = os.path.join(D, "props.json")
     parts = {c["name"] for c in json.load(open(pj)).get("cut_parts", [])} if os.path.exists(pj) else set()
-    return [repair(D, t, part=t in parts) for t in tags]
+    return [repair(D, t, out_dir, part=t in parts) for t in tags]

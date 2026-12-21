@@ -17,8 +17,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from .artretopo_run import folder, need
 from .artretopo_sculpt import Sculpt
+from .artretopo_state import need, work
 
 AXES = {"front": (0, 2, 1, False), "back": (0, 2, -1, True), "side_r": (1, 2, 1, True), "side": (1, 2, 1, False),
         "top": (0, 1, 1, False)}       # view: (horizontal axis, vertical axis, -, horizontal flipped?)
@@ -33,10 +33,16 @@ def _mesh_path(d: Path, mesh: str) -> Path:
     need(d, f); return d / f
 
 
-def views(name: str, mesh: str = "high", views=("front", "side", "top"), centre=None, scale=None, step: float = 0.05,
-          style: str = "colour", over: str | None = None, res: int = 768, folds: bool = False) -> tuple[Path, str]:
+def views(name: str, *a, **k) -> tuple[Path, str]:
+    """`views_in` on a character's current sculpt"""
+    return views_in(work(name), *a, **k)
+
+
+def views_in(d: Path, mesh: str = "high", views=("front", "side", "top"), centre=None, scale=None, step: float = 0.05,
+             style: str = "colour", over: str | None = None, res: int = 768, folds: bool = False) -> tuple[Path, str]:
+    """any folder with a high.ply (a hard-surface object's: tools_hardsurf; it has no record of sculpts)"""
     from .artretopo_steps import GB, blender, framing
-    d = folder(name); src = _mesh_path(d, mesh)
+    src = _mesh_path(d, mesh)
     fr = framing(d)
     centre = list(centre) if centre is not None else fr["centre"]; scale = float(scale or fr["scale"])
     out = d / "study" / f"{mesh}_{style}"; out.parent.mkdir(exist_ok=True)
@@ -83,7 +89,7 @@ PLANES = {"z": ((0, 0, 1), (1, 0, 0), (0, 1, 0), "x", "y"), "x": ((1, 0, 0), (0,
 
 
 def slices(name: str, axis: str = "z", at=(0.0,), mesh: str = "high", step: float = 0.05, res: int = 700) -> tuple[Path, str]:
-    d = folder(name); S_ = Sculpt(_mesh_path(d, mesh))
+    d = work(name); S_ = Sculpt(_mesh_path(d, mesh))
     nrm, u, v, un, vn = PLANES[axis]
     k = "xyz".index(axis)
     rows, polys = [], []

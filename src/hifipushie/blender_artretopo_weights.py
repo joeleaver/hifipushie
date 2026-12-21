@@ -276,7 +276,7 @@ def run(J, D, body, rig, BONES, PFX):
     """every pass in order; returns the numbers for rig.json"""
     JT = J["joints"]
     HELP = {j: {"Arm": "Shoulder", "ForeArm": "Arm", "UpLeg": None, "Leg": "UpLeg"}[j]
-            for j in J.get("helpers", ["Arm", "ForeArm", "Leg"])}
+            for j in J.get("helpers", ["Arm", "ForeArm"])}
     info = {"helpers": list(HELP)}
     if HELP:
         helpers(body, rig, BONES, HELP, PFX, J.get("helper_smooth", 6))

@@ -1,9 +1,9 @@
 """Artist retopo, the range-of-motion pass (imported by blender_artretopo_posecheck.py inside Blender).
 
-Each pose is [(bone, world axis, degrees)], [(bone, "lx", degrees)] (about the bone's own x: a finger's curl) or
-[(bone, "aim", direction)] (resolved from the bone's CURRENT direction), applied parent-first about each joint.
-The director's limits (2026-11-17): arms "up" = each arm AIMED 30 deg off vertical, out to the side (straighter clips
-the head; it is not a pose these characters need); past 60 deg of arm lift about an axis the clavicle takes a share
+The poses are artretopo_poses.POSES (every arm pose AIMED, so an A-pose bind and an arms-down bind get the same
+motion; arms_down from the rig's bind). Each is [(bone, world axis, degrees)], [(bone, "lx", degrees)] (about the
+bone's own x: a finger's curl) or [(bone, "aim", direction)] (resolved from the bone's CURRENT direction), applied
+parent-first about each joint. Past 60 deg of arm lift about an axis the clavicle takes a share
 (0.3), never for an aimed arm; a helper bone turns half as far as its joint (half the aim, for an aim). Measured per pose on the body: folds (faces whose normal opposes their
 neighbours' mean), squashed edges (< 0.5 x rest length), stretched (> 1.8 x), min / max ratio. mouth_open_20's
 stretched edges are the mouth bag opening (expected), not a fault."""
@@ -15,27 +15,7 @@ from mathutils import Matrix, Quaternion, Vector
 
 import blender_artretopo_common as C
 
-S30 = math.sin(math.radians(30)); C30 = math.cos(math.radians(30))
-POSES = {
-    "rest": [],
-    "arms_side_80": [("LeftArm", (0, 1, 0), -80), ("RightArm", (0, 1, 0), 80)],
-    "arms_up_150": [("LeftArm", "aim", (S30, 0, C30)), ("RightArm", "aim", (-S30, 0, C30))],
-    "arms_forward_90": [("LeftArm", (1, 0, 0), -90), ("RightArm", (1, 0, 0), -90)],
-    "arms_back_40": [("LeftArm", (1, 0, 0), 40), ("RightArm", (1, 0, 0), 40)],
-    "elbows_120": [("LeftArm", (1, 0, 0), -30), ("RightArm", (1, 0, 0), -30), ("LeftForeArm", (1, 0, 0), -120), ("RightForeArm", (1, 0, 0), -120)],
-    "leg_forward_80": [("LeftUpLeg", (1, 0, 0), -80)],
-    "knee_up_100": [("LeftUpLeg", (1, 0, 0), -90), ("LeftLeg", (1, 0, 0), 100)],
-    "leg_back_35": [("LeftUpLeg", (1, 0, 0), 35)],
-    "leg_side_40": [("LeftUpLeg", (0, 1, 0), -40)],
-    "crouch": [("LeftUpLeg", (1, 0, 0), -70), ("RightUpLeg", (1, 0, 0), -70), ("LeftLeg", (1, 0, 0), 110), ("RightLeg", (1, 0, 0), 110),
-               ("LeftFoot", (1, 0, 0), -40), ("RightFoot", (1, 0, 0), -40)],
-    "spine_forward_40": [("Spine", (1, 0, 0), 15), ("Spine1", (1, 0, 0), 15), ("Spine2", (1, 0, 0), 10)],
-    "spine_side_30": [("Spine", (0, 1, 0), 10), ("Spine1", (0, 1, 0), 10), ("Spine2", (0, 1, 0), 10)],
-    "spine_twist_45": [("Spine", (0, 0, 1), 15), ("Spine1", (0, 0, 1), 15), ("Spine2", (0, 0, 1), 15)],
-    "head_turn_60": [("Neck", (0, 0, 1), 25), ("Head", (0, 0, 1), 35)],
-    "head_down_up": [("Neck", (1, 0, 0), 20), ("Head", (1, 0, 0), 20)],
-    "mouth_open_20": [("Jaw", (1, 0, 0), 20)],
-}
+from artretopo_poses import POSES, S30, C30  # noqa: E402,F401 (the table: plain Python, tested without Blender)
 
 
 def expand(spec, J, rig, HELP, PFX):
