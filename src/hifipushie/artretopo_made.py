@@ -1,14 +1,14 @@
 """Artist retopo: what was made from what, inside one sculpt's folder (artretopo_state), by content.
 
 made.json, always replaced whole: {"steps": {step: {"id": hash of its files, "of": {step it was made from: that id}}},
-  "passed": [[version, cage id], ...]     closed body cages, in order
-  "attached": [cage id, ...]}             cages whose rig lifted the arms and a knee (retopo_rom)
-Steps: props; cage -> low (press) -> bake -> final (assemble) -> rig (of final, bake, or low: the early rig) -> rom, lod;
-part cages the same way (cage:<part> -> low:<part>).
+  "passed": [version, ...]                closed body cages, in order
+  "attached": true | false}               a rig of one of them has lifted the arms and a knee (retopo_rom)
+Steps: props; cage -> low (press) -> bake -> fill -> final (assemble) -> rig (of final, bake, or low: the early rig) ->
+rom, lod; part cages the same way (cage:<part> -> low:<part>), both also of the body (low) when the cage was clipped to it.
 
 A step first drops its own mark (`begin`), writes its files, then sets the mark (`done`). Killed in between, its files
-have no mark and whoever needs them is told to run it again: half-written files are never taken for finished ones. The
-passes are not a step's files: they stay, and count only for the cage id they name. `require` refuses a step whose files
+have no mark and whoever needs them is told to run it again: half-written files are never taken for finished ones (a
+step also writes files FILES does not list, a prop's maps: only the missing mark tells of those). `require` refuses a step whose files
 changed since or whose source was made again. (No dates anywhere: a copied or touched file is what its content is.)"""
 from __future__ import annotations
 
@@ -20,13 +20,14 @@ from .artretopo_state import locked, write_json
 
 FILES = {"props": ("props.json", "high_body.ply"), "cage": ("cage.ply", "cage_pinned.json", "cage_seams.json", "cage_groups.json"),
          "low": ("low.ply", "low_seams.json", "low_groups.json", "low_invented.json", "lod1.ply", "lod1_seams.json"),
-         "bake": ("low_uv.glb",), "final": ("final.glb",), "rig": ("rigged.blend", "rigged.glb", "rig.json"),
+         "bake": ("low_uv.glb", "color.png", "normal.png"), "fill": ("filled/",), "final": ("final.glb",), "rig": ("rigged.blend", "rigged.glb", "rig.json"),
          "rom": ("rom.json",), "lod": ("lod1_rigged.glb",)}
 TOOL = {"props": "retopo_primitives", "cage": "retopo_cage", "low": "retopo_press", "bake": "retopo_bake",
-        "final": "retopo_fill and retopo_assemble", "rig": "retopo_armature", "rom": "retopo_rom", "lod": "retopo_lod"}
+        "fill": "retopo_fill", "final": "retopo_assemble", "rig": "retopo_armature", "rom": "retopo_rom", "lod": "retopo_lod"}
 
 
 def files(step: str) -> tuple:
+    """a step's files; "x/" stands for every file in x"""
     kind, _, part = step.partition(":")
     if not part:
         return FILES[kind]
@@ -36,14 +37,15 @@ def files(step: str) -> tuple:
 
 def read(w: Path) -> dict:
     f = w / "made.json"
-    return json.loads(f.read_text()) if f.exists() else {"steps": {}, "passed": [], "attached": []}
+    return json.loads(f.read_text()) if f.exists() else {"steps": {}, "passed": [], "attached": False}
 
 
 def ident(w: Path, step: str) -> str:
     h = hashlib.sha256()
     for f in files(step):
-        if (w / f).exists():
-            h.update(f.encode() + b"\0" + hashlib.sha256((w / f).read_bytes()).digest())
+        for p in sorted((w / f).glob("*")) if f.endswith("/") else [w / f]:
+            if p.exists():
+                h.update(str(p.relative_to(w)).encode() + b"\0" + hashlib.sha256(p.read_bytes()).digest())
     return h.hexdigest()[:16]
 
 
@@ -63,7 +65,7 @@ def done(w: Path, step: str, of: dict, passed: int | None = None):
     with locked(w):
         m = read(w); m["steps"][step] = {"id": i, "of": of}
         if passed is not None:
-            m["passed"].append([passed, i])
+            m["passed"].append(passed)
         write_json(w / "made.json", m)
 
 
@@ -77,6 +79,10 @@ def fault(w: Path, step: str, strict: bool = False) -> str | None:
     for src, i in m[step]["of"].items():
         if src.startswith("cage") and not strict:        # a newer cage, not pressed yet, takes nothing from the last press
             continue
+        if src == "low" and ":" in step and (src not in m or m[src]["id"] != i):
+            p = step.partition(":")[2]
+            return (f"the part {p} was clipped to another body than the low.ply here now: run retopo_cage(part=\"{p}\") and "
+                    f"retopo_press(part=\"{p}\") again")
         if src not in m or m[src]["id"] != i:
             return f"{files(step)[0]} was made from another {files(src)[0]} than the one here now: run {tool} again"
         why = fault(w, src, strict)
@@ -99,22 +105,12 @@ def props(w: Path) -> dict | None:
     require(w, "props"); return json.loads((w / "props.json").read_text())
 
 
-def cage_of(w: Path, step: str) -> str:
-    """the id of the body cage a step goes back to"""
-    m = read(w)["steps"]
-    while "cage" not in m[step]["of"]:
-        step = next(iter(m[step]["of"]))
-    return m[step]["of"]["cage"]
-
-
-def attached(w: Path, cage: str):
+def attached(w: Path):
     with locked(w):
-        m = read(w)
-        if cage not in m["attached"]:
-            m["attached"].append(cage); write_json(w / "made.json", m)
+        m = read(w); m["attached"] = True; write_json(w / "made.json", m)
 
 
 def gate_shut(w: Path, limit: int) -> list:
-    """the versions of the closed body cages when there are `limit` or more and none of them has moved; else []"""
+    """the versions of the closed body cages when there are `limit` or more and no rig of one has moved yet; else []"""
     m = read(w)
-    return [v for v, _ in m["passed"]] if len(m["passed"]) >= limit and not {i for _, i in m["passed"]} & set(m["attached"]) else []
+    return m["passed"] if len(m["passed"]) >= limit and not m["attached"] else []

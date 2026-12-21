@@ -16,7 +16,7 @@ RULES
   state, and at most a folder no record names. Killed after: the new one. There is nothing in between.
 - What was made from a sculpt lies in that sculpt's folder, so it cannot carry over to another; going back to a
   sculpt (retopo_start with its file, or the same call again: the same content is the same id) finds its props, cages
-  and passes as they were. Inside a folder, `made.json` (artretopo_made) ties cage -> press -> bake -> rig -> rom.
+  and passes as they were. Inside a folder, `made.json` (artretopo_made) ties cage -> press -> bake -> fill -> rig -> rom.
 - What a sculpt IS is read from the record, never worked out from which files exist. A high.ply whose content is no
   longer its id's is refused (Run.open).
 - A clean starts from the sculpt as it came (`origin`), a repose from the sculpt its last repose started from
@@ -138,8 +138,9 @@ class Run:
 
     def switch(self, entries: dict, current: str, concept: str | None = None):
         """record `entries` {id: entry} and make `current` current, in one atomic write. Refused when another call
-        switched since this one read the record. A sculpt already known keeps its entry, unless it was only known as
-        given (by start) and now has a history"""
+        switched since this one read the record. A sculpt already known keeps its entry, unless the same step made it
+        again from the same sculpt (other numbers, the same mesh: the last call's count), or it was only known as given
+        (by start) and now has a history"""
         with locked(self.d):
             st = _read(self.d)
             if st["current"] != self.cur:
@@ -147,7 +148,8 @@ class Run:
                                  "switched. Look (retopo_look), then call again if you still want this")
             known = st["sculpts"]
             for i, e in entries.items():
-                if i not in known or (known[i]["by"] == "start" and e["by"] != "start" and i not in _line(known, e["from"])):
+                again = i in known and (known[i]["by"], known[i]["from"]) == (e["by"], e["from"])
+                if i not in known or again or (known[i]["by"] == "start" and e["by"] != "start" and i not in _line(known, e["from"])):
                     known[i] = e
             st["current"] = current; st["concept"] = concept or st["concept"]
             write_json(self.d / "state.json", st)
@@ -185,4 +187,4 @@ def work(name: str) -> Path:
 def need(d: Path, *files):
     for f in files:
         if not (d / f).exists():
-            raise ValueError(f"{d.parent.name}: {f} is missing; run the step that makes it first (guide(topic=\"retopo\"))")
+            raise ValueError(f"{d}: {f} is missing; run the step that makes it first (guide(topic=\"retopo\"))")

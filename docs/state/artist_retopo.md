@@ -56,5 +56,5 @@ mouth builder shared (Cage.mouth); cage refused if open / non-manifold.
 ## 2026-12-21: told, not guessed; nothing overwritten (branch puddles-retopo-lessons)
 - retopo_repose: the caller marks each hand and a loop round the arm's root (artretopo_arm, artretopo_patch); no Blender.
 - start / clean / repose each make a new sculpt; state.json says which is current (artretopo_state); made.json ties cage
-  -> press -> bake -> rig -> rom by content (artretopo_made). Old run folders are refused.
+  -> press -> bake -> fill -> rig -> rom by content (artretopo_made). Old run folders are refused.
 NEXT: Puddles' cage on the reposed sculpt (attachment test first); port the regression kit (run.py: the old layout).

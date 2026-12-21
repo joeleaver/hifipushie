@@ -219,7 +219,7 @@ def retopo_bake(name: str, res: int = 2048, extrusion: float = 0.012, reach: flo
 
 @mcp.tool(structured_output=False)
 def retopo_fill(name: str) -> str:
-    """Repair every bake in place: thin parts from the short bake, rays that found nothing from their neighbours,
+    """Repair every bake (into filled/; raw maps stay): thin parts from the short bake, rays that found nothing from their neighbours,
     invented skin from the surface-diffused colour with flat normals, the mouth inside dark; colours pushed over the
     UV gutters. Details: guide(topic="retopo_fill")."""
     from . import artretopo_steps as S

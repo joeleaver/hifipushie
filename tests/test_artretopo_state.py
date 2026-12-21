@@ -3,11 +3,14 @@ the sculpt and the cage it came from, and a call killed between any two writes l
 Blender is faked (each step's files are written, their content its inputs')."""
 import json
 import os
+import resource
 import shutil
+import signal
 from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from hifipushie import artretopo_clean as K
 from hifipushie import artretopo_made as made
@@ -37,6 +40,14 @@ def ch(tmp_path, plys):
     d = str(tmp_path / "ch"); R.start(d, str(plys[0]), align=False); return d
 
 
+def _maps(d, tag, grey):
+    """a bake's maps of one tag: 8 x 8 texels of one grey, one of them missed by the rays"""
+    im = np.full((8, 8, 3), grey, np.uint8); cover = np.full((8, 8), 255, np.uint8); cover[3, 3] = 0; im[3, 3] = 0
+    pre = "" if tag == "low" else f"{tag}_"
+    for f, a in ((f"{pre}color", im), (f"{pre}normal", im), (f"{tag}_cover", cover), (f"{tag}_island", np.full((8, 8), 255, np.uint8))):
+        Image.fromarray(a).save(d / f"{f}.png")
+
+
 @pytest.fixture
 def steps(monkeypatch):
     """Blender's steps, faked: each writes its files from its inputs' content, so another input gives other files"""
@@ -49,9 +60,11 @@ def steps(monkeypatch):
                 w(f"{job['out']}_{e}.json", "[]" if e != "groups" else "{}")
             w("press.json" if job["out"] == "low" else f"{job['out']}_press.json", "{}")
         elif step == "bake":
+            for tag in ["low"] + job["parts"]:
+                _maps(d, tag, 1 + sum((rd("low.ply") + rd(f"part_{tag}_low.ply")).encode()) % 200 + (job["res"] == 512))
             w("low_uv.glb", "uv" + rd("low.ply")); w("bake.json", "{}")
         elif step == "assemble":
-            w("final.glb", "final" + rd("low_uv.glb"))
+            w("final.glb", "final" + rd("low_uv.glb") + str((Path(job["maps"]) / "color.png").read_bytes()))
         elif step == "rig":
             for f in ("rigged.blend", "rigged.glb"):
                 w(f, f + rd(job["source"]))
@@ -193,7 +206,7 @@ def _kill_after(mp, n):
         mp.setattr(owner, name, g)
     for name in ("unlink", "replace", "write_text", "write_bytes", "chmod", "mkdir"):
         wrap(Path, name)
-    wrap(shutil, "copyfile"); wrap(os, "fsync")
+    wrap(shutil, "copyfile"); wrap(os, "fsync"); wrap(Image.Image, "save"); wrap(shutil, "rmtree")
     for mod in (K, R, RP):
         wrap(mod, "write_ply")
 
@@ -293,11 +306,11 @@ def test_a_rom_of_an_old_rig_does_not_open_the_gate(ch, plys, steps):
 
 def test_the_rig_takes_the_bake_only_when_it_is_of_this_press(ch, steps):
     R.cage(ch, _CAGE); S.press(ch); w = work(ch); assert S.rig_source(w) == "low"
-    S.bake(ch); assert S.rig_source(w) == "bake"; S.assemble(ch); assert S.rig_source(w) == "final"
+    S.bake(ch); assert S.rig_source(w) == "bake"; S.fill(ch); S.assemble(ch); assert S.rig_source(w) == "final"
     R.cage(ch, _CAGE.replace("(-0.4, 0.0, 0.4)", "(-0.3, 0.0, 0.3)")); S.press(ch)
     os.utime(w / "final.glb"); assert S.rig_source(w) == "low"                           # a bake of an older cage is never rigged
     with pytest.raises(ValueError, match="retopo_bake again"):
-        S.assemble(ch)
+        S.fill(ch)
 
 
 def test_a_derived_file_changed_by_hand_is_not_used(ch, steps):
@@ -318,7 +331,10 @@ def test_only_one_whole_character_is_reported(ch, steps):
     R.cage(ch, _CAGE); _early(ch); log = "x" * 300
     with pytest.raises(ValueError, match="again after"):
         S.lod(ch)                                                                        # an early rig never ships
-    S.bake(ch); S.assemble(ch)
+    S.bake(ch); assert "raw bake" in S.rig(ch, JOINTS)["warning"]
+    with pytest.raises(ValueError, match="again after"):
+        S.lod(ch)                                                                        # nor a rig of the raw maps
+    S.fill(ch); S.assemble(ch)
     with pytest.raises(ValueError, match="again after"):
         S.lod(ch)                                                                        # nor one from before the assemble
     S.rig(ch, JOINTS); S.rom(ch, poses=ATTACH); S.lod(ch); w = work(ch)
@@ -331,10 +347,129 @@ def test_only_one_whole_character_is_reported(ch, steps):
         REP.write(ch, log)                                                               # its cage is no longer the one here
 
 
+CREST = [{"name": "crest", "cut": [{"type": "sphere", "c": [0, 0, 0.45], "R": 0.1}], "bone": "Head"}]
+WIDE = _CAGE.replace("(-0.4, 0.0, 0.4)", "(-0.3, 0.0, 0.3)")
+
+
 def test_the_early_rig_takes_only_parts_cut_now(ch, steps, monkeypatch):
-    part = [{"name": "crest", "cut": [{"type": "sphere", "c": [0, 0, 0.45], "R": 0.1}], "bone": "Head"}]
-    R.props(ch, parts=part); R.cage(ch, _CAGE); S.press(ch); R.cage(ch, _CAGE, part="crest"); S.press(ch, part="crest")
+    R.props(ch, parts=CREST); R.cage(ch, _CAGE); S.press(ch); R.cage(ch, _CAGE, part="crest"); S.press(ch, part="crest")
     jobs = []; real = S.blender; monkeypatch.setattr(S, "blender", lambda s, j, gb, **k: (jobs.append(j), real(s, j, gb, **k)))
     S.rig(ch, JOINTS); assert jobs[-1]["parts"] == ["part_crest_low.ply"]
     R.props(ch, eyes=EYE); R.cage(ch, _CAGE); S.press(ch); S.rig(ch, JOINTS)
     assert jobs[-1]["parts"] == [] and (work(ch) / "part_crest_low.ply").exists()        # the file stays, the rig leaves it
+
+
+def test_a_part_clipped_to_another_body_is_refused(ch, steps, monkeypatch):
+    monkeypatch.setattr(R, "UNTESTED_CAGES", 99); clip = "assert low is not None\n" + _CAGE
+    R.props(ch, parts=CREST); R.cage(ch, _CAGE); S.press(ch); R.cage(ch, clip, part="crest"); S.press(ch, part="crest"); S.bake(ch)
+    R.cage(ch, WIDE); S.press(ch)
+    for call in (S.bake, lambda d: S.rig(d, JOINTS), lambda d: S.press(d, part="crest")):
+        with pytest.raises(ValueError, match=r"crest was clipped to another body.*retopo_cage\(part=.crest"):
+            call(ch)
+    R.cage(ch, clip, part="crest"); S.press(ch, part="crest"); S.bake(ch); S.rig(ch, JOINTS)
+    R.cage(ch, _CAGE, part="crest"); S.press(ch, part="crest")                            # one that never looked at the body ...
+    R.cage(ch, _CAGE); S.press(ch); S.bake(ch)                                           # ... fits any
+
+
+def test_a_part_whose_press_was_killed_is_not_left_out(ch, steps, monkeypatch):
+    R.props(ch, parts=CREST); R.cage(ch, _CAGE); S.press(ch)
+    assert "crest" in S.bake(ch)["warning"]                                              # cut out, no cage yet: said
+    R.cage(ch, _CAGE, part="crest"); S.press(ch, part="crest"); assert "warning" not in S.bake(ch)
+    with monkeypatch.context() as mp:
+        mp.setattr(S, "blender", lambda *a, **k: (_ for _ in ()).throw(Killed()))
+        with pytest.raises(Killed):
+            S.press(ch, part="crest")
+    with pytest.raises(ValueError, match="part_crest_low.ply .*not finished"):
+        S.bake(ch)
+
+
+# ---- the maps
+def test_a_fill_killed_anywhere_is_run_again_not_assembled(tmp_path, plys, steps):
+    b = str(tmp_path / "base"); R.start(b, str(plys[0]), align=False); R.props(b, parts=CREST); R.cage(b, _CAGE); S.press(b)
+    R.cage(b, _CAGE, part="crest"); S.press(b, part="crest"); S.bake(b)
+    with pytest.raises(ValueError, match="run retopo_fill"):
+        S.assemble(b)                                                                    # never the raw maps
+    S.fill(b); S.assemble(b); raw = {f.name: f.read_bytes() for f in work(b).glob("*.png")}
+    good = {f.name: f.read_bytes() for f in (work(b) / "filled").iterdir()}
+    assert set(good) == {"color.png", "normal.png", "crest_color.png", "crest_normal.png"} and good["color.png"] != raw["color.png"]
+    for n in range(1, 60):
+        d = str(tmp_path / str(n)); shutil.copytree(b, d)
+        with pytest.MonkeyPatch.context() as mp:
+            _kill_after(mp, n)
+            try:
+                S.fill(d); died = False
+            except Killed:
+                died = True
+        w = work(d); assert {f.name: f.read_bytes() for f in w.glob("*.png")} == raw       # the bake's own maps stay
+        if made.fault(w, "fill"):
+            for call in (S.assemble, S.lod, lambda c: REP.write(c, "x" * 300)):
+                with pytest.raises(ValueError):
+                    call(d)
+        else:
+            assert {f.name: f.read_bytes() for f in (w / "filled").iterdir()} == good
+        S.fill(d); S.assemble(d); assert {f.name: f.read_bytes() for f in (w / "filled").iterdir()} == good      # not repaired twice
+        if not died:
+            assert n > 6
+            return
+    raise AssertionError("the fill never finished")
+
+
+def test_a_bake_killed_after_a_parts_map_is_not_filled(ch, steps, monkeypatch):
+    """the maps of a part are not among the files the bake is known by: only its dropped mark tells"""
+    R.props(ch, parts=CREST); R.cage(ch, _CAGE); S.press(ch); R.cage(ch, _CAGE, part="crest"); S.press(ch, part="crest"); S.bake(ch)
+    monkeypatch.setattr(S, "_drop_maps", lambda d: None)
+
+    def dies(step, job, gb, **k):
+        _maps(Path(job["dir"]), "crest", 9); raise Killed()
+    monkeypatch.setattr(S, "blender", dies)
+    with pytest.raises(Killed):
+        S.bake(ch, res=512)
+    with pytest.raises(ValueError, match="run retopo_bake"):
+        S.fill(ch)
+
+
+def test_a_new_bake_leaves_no_map_of_the_last_one(ch, steps):
+    R.cage(ch, _CAGE); S.press(ch); S.bake(ch); w = work(ch); (w / "close_mouth.png").write_text("a picture")
+    for f in ("low_mouth.png", "eye_0_cover.png", "eye_0_color.png", "eye_0_island.png", "color_thinbake.png"):
+        shutil.copy(w / "low_cover.png", w / f)
+    S.bake(ch); S.fill(ch)
+    assert {f.name for f in w.glob("*.png")} == {"color.png", "normal.png", "low_cover.png", "low_island.png", "close_mouth.png"}
+    assert {f.name for f in (w / "filled").iterdir()} == {"color.png", "normal.png"}
+
+
+# ---- the record
+def test_cage_py_is_the_code_the_cage_is_from(ch, steps):
+    R.cage(ch, _CAGE)
+    with pytest.raises(ZeroDivisionError):
+        R.cage(ch, _CAGE + "1 / 0\n")
+    w = work(ch); assert (w / "cage.py").read_text() == _CAGE and "1 / 0" in (w / "cage_v2.py").read_text()
+    assert made.fault(w, "cage") is None
+
+
+def test_the_last_calls_numbers_count_when_the_mesh_is_the_same(ch, plys):
+    RP.repose(ch, **plys[2]); one = Run.open(ch).cur; x, _, z = plys[2]["pivot"]
+    RP.repose(ch, **{**plys[2], "pivot": [x, 0.05, z]}); r = Run.open(ch)
+    assert r.cur == one and r.entry["how"]["pivot"] == [x, 0.05, z] and RP.scope(r.entry).pivot == (x, 0.05, z)
+
+
+def test_a_sculpt_known_as_given_learns_its_history_but_never_a_circle(ch, plys, tmp_path):
+    a = Run.open(ch).cur; K.clean(ch, smooth=2); c = Run.open(ch).cur; ply = Path(ch) / c / "high.ply"
+    d = str(tmp_path / "other"); R.start(d, str(ply), align=False); assert Run.open(d).entry["by"] == "start"
+    R.start(d, str(plys[0]), align=False); K.clean(d, smooth=2); r = Run.open(d)          # made here now: it has a history
+    assert r.cur == c and (r.entry["by"], r.entry["from"], r.origin()) == ("clean", a, a)
+    # a step on it that gives back the sculpt it began with must not make that one its own ancestor
+    r.switch({a: {"by": "clean", "from": c, "how": {}, "report": {}}}, a); r = Run.open(d)
+    assert r.entry["by"] == "start" and r.origin() == a
+
+
+def test_a_record_torn_while_it_is_written_leaves_the_old_one(ch):
+    """the disk stops taking the new record halfway"""
+    r = Run.open(ch); old = (Path(ch) / "state.json").read_bytes(); lim = resource.getrlimit(resource.RLIMIT_FSIZE)
+    was = signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+    try:
+        resource.setrlimit(resource.RLIMIT_FSIZE, (len(old) // 2, lim[1]))
+        with pytest.raises(OSError):
+            r.switch({r.cur: r.entry}, r.cur)
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, lim); signal.signal(signal.SIGXFSZ, was)
+    assert (Path(ch) / "state.json").read_bytes() == old and Run.open(ch).cur == r.cur

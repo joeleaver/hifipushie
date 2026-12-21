@@ -127,10 +127,11 @@ which skin is the arm; the tool never guesses, and turns nothing you did not mar
 - radius: the farthest the arm's skin lies from the straight line pivot - hand (half its thickest section, plus the
   elbow's bend). What was reached beyond it is refused: a cape, a wing or a belly that hangs on the arm;
 - reach (3 cm): how far past the cut the torso's skin still flares up to the arm. That skin is rebuilt: too small
-  leaves a rim round the old arm, too big flattens the side or runs into the chin.
+  leaves a rim round the old arm, too big flattens the side or runs into the chin (one that would cut something loose
+  from the body is refused).
 A refusal says which point and what to change (a point off the skin, the skin running on to the body and where, a loose
-piece marked instead of the arm). A loose button or fleck wholly on an arm goes with it (`carried`); one across the cut
-stays on the body with a `warning`; a closed void inside the arm is dropped. The answer says per side how many vertices
+piece marked instead of the arm). A loose button or fleck wholly on an arm goes with it (`carried`); one across the cut,
+off the arm's skin or reaching past `radius` stays on the body with a `warning`; a closed void inside the arm is dropped. The answer says per side how many vertices
 moved and their box: check both. The torso closes as the skin round the hole bends, and the arm's stump as a dome: the
 arm is then a part of its own that only touches the torso, and the CAGE joins them, so never press the armhole from
 there. Look close up from the front, the flank, the back and above before any cage; a loop that ran beside the crease
@@ -250,7 +251,8 @@ horn's top when it rises and sweeps back. Close to the extreme vertex along the 
    body, is in scope). Clip its base UNDER THE BODY's own surface ring by ring: `c.ring_clip(..., keep_side=((0.0,
    low.top(0, y)[2] - 0.008), (0, 1)), ...)` (a flat cut leaves it floating over a sloping crown with a dark gap). A
    lobe lying against the body (a wattle on the collar) can't be parted by a slice: rings from its own cut-out points
-   (part_<name>.ply), idealised (an ellipse per height, smoothed along it).
+   (part_<name>.ply), idealised (an ellipse per height, smoothed along it). Code that reads `low` ties the part to that
+   body: after another body is pressed, run the part's cage and press again (the bake refuses the old one).
 3. `retopo_press(name, part=<name>)`; the bake picks it up (its extrusion / reach; texels within `near` of the body are
    invented: its base bakes the skin); the fill refills its CONTACT SHADOW (texels darker than 0.6 x its median: the
    splat baked the body's shadow into it).
@@ -471,8 +473,8 @@ a second, wider cylinder).
 the raw maps and masks and low_uv.glb; ~3 minutes on the CPU. Shows the raw colour and normal maps.
 
 ### `retopo_fill`
-`retopo_fill(name)`: repairs every baked tag (low, lod1, each prop) in place; returns the misses and invented texels
-per tag.
+`retopo_fill(name)`: repairs every baked tag (low, lod1, each prop) into filled/ (the bake's own maps stay raw); returns
+the misses and invented texels per tag. retopo_assemble needs it: raw maps are never assembled.
 
 ### `retopo_assemble`
 `retopo_assemble(name)`: the repaired maps into low_uv.glb -> final.glb (body, props, LOD1); renders final_cmp.jpg

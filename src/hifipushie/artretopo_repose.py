@@ -22,7 +22,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
-from scipy.sparse.csgraph import dijkstra
+from scipy.sparse.csgraph import connected_components, dijkstra
 
 from . import artretopo_arm as arm
 from . import artretopo_patch as patch
@@ -71,12 +71,34 @@ def turned(m: Mesh, hands: dict, cut, pivot, radius: float, theta: float, reach:
     X = V.copy()
     for side, sd in (("left", 1), ("right", -1)):
         X[arms[side]] = _turn(V[arms[side]], sd, pivot, theta)
-    keep, loops = patch.open_rims(F[body | (~parted & (w[:, 0] != 0))], n, patch.boundary(F, n))
+    keep, was = F[body | (~parted & (w[:, 0] != 0))], patch.boundary(F, n)
+    while True:
+        keep, loops = patch.open_rims(keep, n, was); crumbs = _severed(V, F, keep, who, 4 * step, reach)
+        if not crumbs.any():
+            break
+        keep = keep[~crumbs]
     P, Q, C, made = patch.close(X, keep, m.C, loops, step)
     used = np.unique(Q); at = -np.ones(len(P), int); at[used] = np.arange(len(used))
     return Mesh(P[used], at[Q], None if C is None else C[used], weld=False), {
         **rep, "cut_faces": int(len(F) - len(keep)), "holes_closed": len(loops), "rebuilt_vertices": int(made[used].sum()),
         "vertices": len(used)}
+
+
+def _severed(V, F, keep, who, crumb, reach) -> np.ndarray:
+    """the faces of `keep` that hung together with more in the sculpt and now hang on nothing: a crumb of the skin rebuilt
+    anyway goes with it, anything bigger is refused (cut loose it would float, and the next step keeps the biggest part)"""
+    n = len(V); _, was = connected_components(arm.graph(arm.edges(F), n), directed=False)
+    _, now = connected_components(arm.graph(arm.edges(keep), n), directed=False)
+    lab = now[keep[:, 0]]; size = np.bincount(lab, minlength=n); lose = np.zeros(n, bool)
+    key = was[keep[:, 0]] * 4 + who[keep[:, 0]]; order = np.lexsort((-size[lab], key)); first = np.ones(len(order), bool)
+    first[1:] = np.diff(key[order]) != 0; main = np.zeros(n, bool); main[lab[order[first]]] = True
+    for i in np.unique(lab[~main[lab]]):
+        P = V[np.unique(keep[lab == i])]; across = float(np.linalg.norm(np.ptp(P, axis=0)))
+        if across > crumb:
+            raise ValueError(f"reach {reach * 100:.1f} cm past the cut parts a piece {across * 100:.1f} cm across from the sculpt, "
+                             f"at {arm._at(P.mean(0))}: give a smaller reach, or move the cut away from it")
+        lose[i] = True
+    return lose[lab]
 
 
 def repose(name: str, pivot, hands: dict, cut, radius: float, theta: float = THETA, reach: float = 0.03) -> dict:
@@ -105,10 +127,14 @@ def repose(name: str, pivot, hands: dict, cut, radius: float, theta: float = THE
     how = {"theta": float(theta), "pivot": pivot, "hands": {s: [float(x) for x in p] for s, p in hands.items()},
            "cut": {s: [q.tolist() for q in L] for s, L in arm.loops_of(cut).items()}, "radius": float(radius), "reach": float(reach)}
     m, rep = turned(Mesh.load(r.high(base)), hands, cut, pivot, float(radius), float(theta), float(reach))
-    left = [f"{s}: a loose piece at {q['at']} sits on arm and body and stayed with the body" for s in ("left", "right")
-            for q in rep[s]["left_behind"]]
-    if left:
-        rep["warning"] = "; ".join(left)
+    said = [f"{s}: the arm is a part of its own and turned whole; the cut given for it was not used"
+            for s in ("left", "right") if rep[s]["cut_unused"]]
+    for s in ("left", "right"):
+        q = rep[s]["left_behind"]; said += [f"{s}: a loose piece at {x['at']} {x['why']} and stayed with the body" for x in q[:5]]
+        if len(q) > 5:
+            said.append(f"{s}: {len(q) - 5} more loose pieces stayed (left_behind)")
+    if said:
+        rep["warning"] = "; ".join(said)
     new = r.add(lambda f: write_ply(f, m.V, m.F, m.C))
     r.switch({new: {"by": "repose", "from": base, "how": how, "report": rep}}, new)
     return {**rep, "theta": how["theta"], "sculpt": str(Path(r.w) / "high.ply"), **r.left_behind(old)}

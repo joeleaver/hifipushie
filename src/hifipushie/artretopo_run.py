@@ -5,15 +5,18 @@ ever overwritten, is artretopo_state's docstring. Everything below lies in the C
   high.ply            the fused sculpt (z up, facing -y, mirror x = 0), with vertex colours      (start, clean, repose)
   props.json          eyes and props rebuilt as primitives + the cut shapes                       (props)
   high_body.ply       the sculpt with the props cut out (rays, press and bake land on it)        (props)
-  cage.py, cage_v<N>.py   the artist's cage code (every version kept: the decision log's evidence)  (cage)
+  cage_v<N>.py, cage.py   the artist's cage code: every version tried, and the one cage.ply is from (cage)
   cage.ply + cage_{pinned,seams,groups}.json                                                     (cage)
   low.ply, lod1.ply, low_*.json, wire_*.png                                                      (press)
-  color.png, normal.png, *_cover / island / invented / thin masks, low_uv.glb, final.glb, fin_*.png (bake)
+  color.png, normal.png, *_cover / island / invented / thin masks, low_uv.glb (bake)
+  filled/             the repaired maps, under the same names                                     (fill)
+  final.glb, fin_*.png                                                                           (assemble)
   joints.json, rigged.glb, rom.json, rom_*.png, close_*.png, rom_sheet.jpg, close_rom.jpg         (rig)
   made.json           what was made from what, by content (artretopo_made)                        (each of them)
 Every Blender step runs headless under resources.heavy (one job per step; renders take the GPU lock)."""
 from __future__ import annotations
 
+import ast
 import json
 import math
 from pathlib import Path
@@ -150,13 +153,16 @@ def cage(name: str, code: str, part: str | None = None) -> dict:
                          "(retopo_armature works on the pressed cage, no bake) and run retopo_rom poses=[\"attach\"] "
                          "(arms up 30 deg off vertical, arms down, arms forward, knee up, crouch, head turn) first: the "
                          "shoulder and hip roots decide the cage, and every round spent on a cage they will tear is lost.")
-    (d / f"{stem}_v{n}.py").write_text(code); (d / f"{stem}.py").write_text(code)
+    (d / f"{stem}_v{n}.py").write_text(code)
     low = Sculpt(d / "low.ply") if not made.fault(d, "low") else None
     from . import artretopo_repose as RP
     scope = {"c": c, "s": body, "full": full, "low": low, "props": P, "az": az, "X": X, "Y": Y, "Z": Z, "np": np,
              "math": math, "fit_sphere": fit_sphere, "repose": RP.scope(r.entry)}
     exec(compile(code, str(d / f"{stem}_v{n}.py"), "exec"), scope)
-    step = f"cage:{part}" if part else "cage"; of = made.begin(d, step, *(["props"] if P0 else []))
+    step = f"cage:{part}" if part else "cage"
+    clipped = part and low and any(isinstance(x, ast.Name) and x.id == "low" for x in ast.walk(ast.parse(code)))
+    of = made.begin(d, step, *(["props"] if P0 else []), *(["low"] if clipped else []))
+    (d / f"{stem}.py").write_text(code)              # only now: code that raised made no cage
     V, F = c.save(str(d / f"{stem}.ply"))
     rep = check.check_cage(V, F)
     rep.update({"version": n, "pinned": len(c.pinned & {i for q in c.F for i in q}), "seam_edges": len(c.seams),

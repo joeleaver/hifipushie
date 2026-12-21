@@ -175,8 +175,9 @@ def test_fill_repairs_misses_and_mouth(tmp_path):
     mouth = np.zeros((n, n), np.uint8); mouth[0:4, 0:4] = 255
     for f, a in (("color.png", col), ("normal.png", nor), ("low_cover.png", cov), ("low_island.png", isl), ("low_mouth.png", mouth)):
         Image.fromarray(a).save(d / f)
-    rep = fill.repair(str(d), "low")
-    out = np.asarray(Image.open(d / "color.png"))
+    (d / "out").mkdir(); rep = fill.repair(str(d), "low", str(d / "out"))
+    out = np.asarray(Image.open(d / "out" / "color.png"))
+    assert (np.asarray(Image.open(d / "color.png")) == col).all()             # the raw map stays
     assert rep["misses"] == 16 and abs(int(out[12, 12, 0]) - 100) <= 2      # the hole filled from round it
     assert tuple(out[1, 1]) == (70, 22, 38)                                  # the mouth inside is dark
     assert out[5, -1, 0] == 100                                             # the gutter got the island's colour

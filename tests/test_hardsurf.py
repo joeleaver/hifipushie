@@ -128,6 +128,28 @@ def test_frame_squares_up_four_feet_and_scales_to_a_pair_gap():
     assert abs(out.V[:, 2].min()) < 1e-6 and abs(info["scale"] - 2.0) < 0.02
 
 
+def test_the_tools_frame_and_look_at_an_object(tmp_path, monkeypatch):
+    """hardsurf_frame and hardsurf_look draw with the retopo's viewer, on a folder that has no record of sculpts"""
+    from PIL import Image
+
+    from hifipushie import artretopo_steps as S
+    from hifipushie import tools_hardsurf as T
+    from hifipushie.artretopo_mesh import write_ply
+    feet = merge(*[lathe_mesh([(0, 0), (0, 0.03), (0.3, 0.03), (0.3, 0)], origin=(x, y, 0)) for x in (-0.2, 0.2) for y in (-0.3, 0.3)])
+    write_ply(tmp_path / "s.ply", feet.V, feet.F, np.full((len(feet.V), 4), 200, np.uint8)); d = str(tmp_path / "obj"); jobs = []
+
+    def fake(op, job, gb):
+        jobs.append(job)
+        for v in job["views"]:
+            Image.new("RGB", (job["res"], job["res"]), "white").save(f"{job['out']}_{v}.png")
+    monkeypatch.setattr(S, "blender", fake)
+    T.hardsurf_start(d, str(tmp_path / "s.ply")); img, txt = T.hardsurf_frame(d, up="z")
+    assert "high (high.ply)" in txt and jobs[-1]["mesh"] == str(tmp_path / "obj" / "high.ply")
+    img, txt = T.hardsurf_look(d, views=["front"], centre=[0, 0, 0.1], scale=0.4); assert "view width 0.4" in txt
+    with pytest.raises(ValueError, match="built.ply|missing"):
+        T.hardsurf_look(d, mesh="built.ply")
+
+
 def test_parts_are_validated():
     with pytest.raises(ValueError):
         P.validate({"name": "x", "type": "lathe", "origin": [0, 0, 0], "axis": [0, 0, 1]})

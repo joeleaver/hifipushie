@@ -5,6 +5,7 @@ press -> bake -> fill (Python) -> assemble -> compare; rig -> rom; lod. `dir` fo
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -49,9 +50,22 @@ def _cut(d: Path) -> tuple[str, list]:
 
 
 def _part_lows(d: Path) -> list:
-    """the pressed parts of their own (a comb): each cut part whose cage was pressed"""
-    P = made.props(d) or {}; m = made.read(d)["steps"]
-    return [f"low:{c['name']}" for c in P.get("cut_parts", []) if f"low:{c['name']}" in m]
+    """the parts of their own (a comb) that go with the body: each cut part with a cage, or with a pressed mesh, a press
+    killed halfway included (whoever takes them checks them: it is refused there, never left out quietly)"""
+    P = made.props(d) or {}; m = made.read(d)["steps"]; names = [c["name"] for c in P.get("cut_parts", [])]
+    return [f"low:{n}" for n in names if f"low:{n}" in m or f"cage:{n}" in m or (d / f"part_{n}_low.ply").exists()]
+
+
+def _drop_maps(d: Path):
+    """an earlier bake's maps and masks: one this bake does not write again (a mouth the new cage has not) would be
+    taken for its own"""
+    tags = {"low", "lod1"} | {f.name[:-len(e)] for e in ("_cover.png", "_island.png") for f in d.glob(f"*{e}")}
+    for t in tags:
+        for k in ("color", "normal", "cover", "island", "thin", "invented", "mouth", "diffused"):
+            for e in ("", "_thick", "_thinbake"):
+                (d / f"{t}_{k}{e}.png").unlink(missing_ok=True)
+                if t == "low":
+                    (d / f"{k}{e}.png").unlink(missing_ok=True)
 
 
 # ---- press
@@ -59,7 +73,9 @@ def press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str 
     """the body (part None), or a separate part's own cage (pressed onto the whole sculpt, no LOD1)"""
     d = work(name); body, props = _cut(d)
     cn, on = (f"part_{part}_cage", f"part_{part}_low") if part else ("cage", "low")
-    step, src = (f"low:{part}", f"cage:{part}") if part else ("low", "cage"); of = made.begin(d, step, src, *props)
+    step, src = (f"low:{part}", f"cage:{part}") if part else ("low", "cage")
+    clipped = ["low"] if part and "low" in made.read(d)["steps"].get(src, {}).get("of", {}) else []
+    of = made.begin(d, step, src, *props, *clipped)
     job = {"dir": str(d), "cage": cn, "out": on, "high": "high.ply" if part else body, "levels": levels,
            "relax": relax, "after": after, **framing(d)}
     job["scale"] = round(job["scale"] / 1.15 * 1.1, 4)
@@ -80,7 +96,7 @@ def press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str 
 # ---- bake, fill, assemble, compare
 def bake(name: str, res: int = 2048, extrusion: float = 0.012, reach: float = 0.03, thin_extrusion: float = 0.004,
          thin_reach: float = 0.015) -> dict:
-    d = work(name); body, props = _cut(d); lows = _part_lows(d); of = made.begin(d, "bake", "low", *props, *lows)
+    d = work(name); body, props = _cut(d); lows = _part_lows(d); of = made.begin(d, "bake", "low", *props, *lows); _drop_maps(d)
     blender("bake", {"dir": str(d), "high": body, "parts": [s[4:] for s in lows], "res": res, "extrusion": extrusion, "reach": reach,
                      "thin_extrusion": thin_extrusion, "thin_reach": thin_reach}, GB["bake"], timeout=5400)
     out = json.loads((d / "bake.json").read_text())
@@ -89,17 +105,24 @@ def bake(name: str, res: int = 2048, extrusion: float = 0.012, reach: float = 0.
                 + [d / ("normal.png" if t == "low" else f"{t}_normal.png") for t in tags[:2]], cols=2, tile=512,
                 labels=[f"{t} colour" for t in tags[:2]] + [f"{t} normal" for t in tags[:2]])
     made.done(d, "bake", of)
+    bare = [c["name"] for c in (made.props(d) or {}).get("cut_parts", []) if f"low:{c['name']}" not in lows]
+    if bare:
+        out["warning"] = f"cut parts without a cage of their own, not in the baked character: {', '.join(bare)}"
     return out
 
 
 def fill(name: str) -> list[dict]:
-    d = work(name); made.require(d, "bake")
-    return fill_mod.repair_all(str(d))
+    """the repaired maps, in filled/: the bake's own stay raw, so it can run again and a killed one is seen"""
+    d = work(name); of = made.begin(d, "fill", "bake"); out = d / "filled"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(); rep = fill_mod.repair_all(str(d), str(out)); made.done(d, "fill", of)
+    return rep
 
 
 def assemble(name: str) -> dict:
-    d = work(name); of = made.begin(d, "final", "bake"); (d / "final_cmp.jpg").unlink(missing_ok=True)
-    blender("assemble", {"dir": str(d)}, GB["assemble"]); made.done(d, "final", of)
+    d = work(name); of = made.begin(d, "final", "fill"); (d / "final_cmp.jpg").unlink(missing_ok=True)
+    blender("assemble", {"dir": str(d), "maps": str(d / "filled")}, GB["assemble"]); made.done(d, "final", of)
     return {"final": str(d / "final.glb")}
 
 
@@ -156,7 +179,11 @@ def rig(name: str, joints: dict, helpers=HELPERS, helper_smooth: int = 6, jaw_sm
                     "jaw_smooth": jaw_smooth, "source": made.FILES[src][0], "parts": [f"part_{s[4:]}_low.ply" for s in lows],
                     "bind": bind}, GB["rig"], timeout=3600)
     made.done(d, "rig", of)
-    return json.loads((d / "rig.json").read_text())["info"]
+    info = json.loads((d / "rig.json").read_text())["info"]
+    if src == "bake":
+        info["warning"] = ("rigged on the raw bake (its maps not repaired): a trial only. For the finished character: "
+                           "retopo_fill, retopo_assemble, then retopo_armature again")
+    return info
 
 
 def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict | None = None,
@@ -181,17 +208,17 @@ def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict
         lines.append(f"LOD1 faces {out['lod1'].get('faces')} groups {out['lod1'].get('groups')}")
     (d / "rom_final.txt").write_text("\n".join(lines) + "\n")
     made.done(d, "rom", of)
-    if {"arms_up_150", "knee_up_100"} <= set(out["poses"]):     # the cage gate opens for the cage this rig goes back to
-        made.attached(d, made.cage_of(d, "rom"))
+    if {"arms_up_150", "knee_up_100"} <= set(out["poses"]):     # the cage gate opens
+        made.attached(d)
     return out
 
 
 def shipped_rig(d: Path):
-    """refuse an EARLY rig (the pressed cage, rigged for the attachment test) or a rig of the bake before final.glb
-    where the finished, baked character is needed: re-rig after retopo_assemble"""
-    made.require(d, "rig"); m = made.read(d)["steps"]; of = m["rig"]["of"]
-    if "low" in of or ("final" in m and "final" not in of):
-        raise ValueError("the rig is of the pressed cage, not the baked character: run retopo_armature again after "
+    """refuse an EARLY rig (the pressed cage, rigged for the attachment test) or a rig of the raw bake where the finished
+    character is needed: re-rig after retopo_assemble"""
+    made.require(d, "rig")
+    if "final" not in made.read(d)["steps"]["rig"]["of"]:
+        raise ValueError("the rig is of the pressed cage or the raw bake, not the finished character: run retopo_armature again after "
                          "retopo_assemble (same joints), then retopo_rom")
 
 

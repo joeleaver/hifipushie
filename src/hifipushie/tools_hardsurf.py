@@ -35,7 +35,7 @@ def hardsurf_frame(name: str, up: str = "y", contact_h: float = 0.06, contacts: 
     info = R.frame(name, up=up, contact_h=contact_h, contacts=contacts, exclude_centre=exclude_centre,
                    yaw=yaw if not (isinstance(yaw, str) and yaw.lstrip("-").replace(".", "").isdigit()) else float(yaw),
                    yaw0=yaw0, scale=scale, flip=flip)
-    p, txt = St.views(str(R.folder(name)), "high", ("front", "side", "top"))
+    p, txt = St.views_in(R.folder(name), "high", ("front", "side", "top"))
     from .tools_retopo import _img
     return [_img(p), f"{_txt(info)}\n{txt}\nnext: is the front at -y and the footprint square? then read the parts "
             "(hardsurf_look, hardsurf_vote) and fit them (hardsurf_fit)"]
@@ -48,7 +48,7 @@ def hardsurf_look(name: str, mesh: str = "high", views: list[str] | None = None,
     viewer as retopo_look: views front|back|side|side_r|top|below|3q; centre + scale frame a part)."""
     from . import hardsurf_run as R, artretopo_study as St
     from .tools_retopo import _img
-    p, txt = St.views(str(R.folder(name)), mesh, tuple(views or ("front", "side", "top")), centre, scale, step, style)
+    p, txt = St.views_in(R.folder(name), mesh, tuple(views or ("front", "side", "top")), centre, scale, step, style)
     return [_img(p), txt]
 
 

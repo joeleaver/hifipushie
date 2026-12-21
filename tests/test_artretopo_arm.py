@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from scipy.spatial import cKDTree
 
+from hifipushie import artretopo_patch as PA
 from hifipushie import artretopo_repose as RP
 from hifipushie import artretopo_run as R
 from hifipushie.artretopo_mesh import Mesh, write_ply
@@ -133,6 +134,39 @@ def test_a_button_across_the_cut_stays_and_says_so(tmp_path):
     assert "stayed with the body" in rep["warning"] and _off(g.V + at, Mesh.load(work(str(d)) / "high.ply")).max() < 1e-6
 
 
+def _with(tmp_path, *bits):
+    """the figure with loose balls (centre, radius) set beside its skin as parts of their own"""
+    m = Mesh.load(_sdf_ply(tmp_path / "f.ply", _figure, L=0.6, n=90)); V, F, C = [m.V], [m.F], [m.C]; k = len(m.V)
+    for c, r in bits:
+        g = Mesh.load(_sdf_ply(tmp_path / "b.ply", lambda x, y, z: _ball(x, y, z, (0, 0, 0), r), L=r * 1.5, n=24))
+        V.append(g.V + c); F.append(g.F + k); C.append(g.C); k += len(g.V)
+    write_ply(tmp_path / "s.ply", np.concatenate(V), np.concatenate(F), np.concatenate(C))
+    d = tmp_path / "x"; R.start(str(d), str(tmp_path / "s.ply"), align=False)
+    rep = RP.repose(str(d), **{**NUM, "radius": 0.14}, hands=_hands(m.V), cut=_crease(m.V)); return V, Mesh.load(work(str(d)) / "high.ply"), rep
+
+
+def test_loose_pieces_off_the_arm_or_past_the_radius_stay_and_say_so(tmp_path):
+    V, now, rep = _with(tmp_path, ((0.44, 0, -0.05), 0.02), ((-0.44, 0, -0.02), 0.05))     # 3 cm off the skin; against it, 17 cm out
+    assert rep["left"]["carried"] == rep["right"]["carried"] == []
+    assert _off(np.concatenate(V[1:]), now).max() < 1e-6
+    assert "off the arm's skin and stayed" in rep["warning"] and "right: a loose piece" in rep["warning"]
+    assert "farther out than radius" in rep["right"]["left_behind"][0]["why"]
+
+
+def test_a_reach_that_cuts_something_loose_is_refused(tmp_path):
+    """a horn on the chest by the crease: with a big reach its root is rebuilt away and the rest hung in the air"""
+    def f(x, y, z):
+        d = _figure(x, y, z)
+        for sd in (1, -1):
+            d = np.minimum(d, _capsule(x, y, z, (sd * 0.17, -0.17, 0.2), (sd * 0.24, -0.38, 0.2), 0.02))
+        return d
+    m, now, rep = _run(tmp_path, f, n=110, reach=0.03); cur = Run.open(str(tmp_path)).cur
+    horn = m.V[m.V[:, 1] < -0.28]; assert len(horn) > 50 and _off(horn, now).max() < 1e-6
+    with pytest.raises(ValueError, match="reach 20.0 cm past the cut parts a piece .*smaller reach"):
+        RP.repose(str(tmp_path), **NUM, hands=_hands(m.V), cut=_crease(m.V), reach=0.2)
+    assert Run.open(str(tmp_path)).cur == cur
+
+
 THIN = ((0.24, 0, 0.27), (0.33, 0, -0.02), 0.026)
 
 
@@ -197,7 +231,7 @@ def test_marks_on_the_wrong_skin_are_refused(tmp_path):
                     (dict(hands={**H, "left": ear}), "left arm is not parted from the body"),
                     (dict(cut=[[0.4, -0.3, 0.2]] + cut), "point 1 of the left loop"),
                     (dict(cut={"left": cut, "right": cut}), "right arm is not parted from the body"),
-                    (dict(cut=None), "fused to the body"), (dict(cut=cut[:2]), "closed loop"),
+                    (dict(cut=[cut[0]] * 4), "fall on 1 spot"), (dict(cut=None), "fused to the body"), (dict(cut=cut[:2]), "closed loop"),
                     (dict(hands={"left": H["right"], "right": H["left"]}), r"left is \+x"),
                     (dict(pivot=[-0.2, 0, 0.3]), "LEFT"), (dict(theta=120), "theta"), (dict(reach=1.0), "reach"),
                     (dict(radius=0), "radius"), (dict(hands={"left": H["left"]}), "hands")):
@@ -250,4 +284,30 @@ def test_an_arm_that_is_its_own_small_part_turns_whole(tmp_path):
     m, now, rep = _run(tmp_path, lambda x, y, z: _arms(x, y, z, _torso(x, y, z), small), n=110, arm=small, cut=None, radius=0.08)
     size = np.bincount(m.components()); assert size.min() < 0.05 * len(m.F)
     assert _out(m, now) and rep["left"]["own_part"] and rep["cut_faces"] == 0 and len(now.F) == len(m.F)
-    assert _off(m.V[np.abs(m.V[:, 0]) < 0.26], now).max() < 1e-6
+    assert _off(m.V[np.abs(m.V[:, 0]) < 0.26], now).max() < 1e-6 and "warning" not in rep
+    cut = m.V[m.V[:, 0] > 0.28][:4].tolist()
+    rep = RP.repose(str(tmp_path), **{**NUM, "radius": 0.08}, hands=_hands(m.V, small), cut=cut)
+    assert "left: the arm is a part of its own" in rep["warning"] and "right: the arm" in rep["warning"]
+
+
+def _grid(n=8):
+    """a flat n x n grid of quads, two triangles each; vertex (i, j) = i * (n + 1) + j"""
+    v = lambda i, j: i * (n + 1) + j
+    return np.array([t for i in range(n) for j in range(n) for t in ((v(i, j), v(i + 1, j), v(i + 1, j + 1)), (v(i, j), v(i + 1, j + 1), v(i, j + 1)))])
+
+
+def _hole(F, quads, n=8):
+    gone = {2 * (i * n + j) + k for i, j, *t in quads for k in (t or (0, 1))}
+    return F[[f for f in range(len(F)) if f not in gone]]
+
+
+def test_rims_are_one_simple_loop_each():
+    F = _grid(); n = 81; was = PA.boundary(F, n)
+    cut = _hole(F, [(2, 3), (3, 2)])                                      # two holes that touch in one vertex
+    keep, loops = PA.open_rims(cut, n, was)
+    deg = np.bincount(PA.boundary(keep, n).ravel(), minlength=n); assert set(deg) <= {0, 2} and len(loops) == 1
+    assert 30 not in keep and len(keep) == len(cut) - 4                   # the pinch, vertex (3, 3), went with its faces
+    cut = _hole(F, [(3, 3), (4, 3), (4, 4)])   # in the corner of an L a face hangs by one edge
+    keep, loops = PA.open_rims(cut, n, was)
+    assert len(keep) == len(cut) - 1 and len(loops) == 1 and len(loops[0]) == 7
+    keep, loops = PA.open_rims(F, n, was); assert len(keep) == len(F) and loops == []       # the sheet's own edge is let be

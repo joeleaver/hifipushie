@@ -12,7 +12,8 @@ own needs no cut and turns whole.
   - the skin reached runs on to the middle of the body or the other hand (the hand is fused to the hip as well);
   - it lies farther than `radius` from the straight line pivot - hand: something else hangs on it (a cape, a belly).
 Loose parts (joined to nothing): a closed void inside the arm is dropped (nobody sees it, and it may run past the cut);
-a piece that sits wholly on the arm (a button, a fleck) goes with it; one that also sits on the body stays, and says so."""
+a piece that sits wholly on the arm (a button, a fleck) goes with it; one that also sits on the body, floats off the arm's
+skin or reaches out past `radius` stays, and says so."""
 from __future__ import annotations
 
 import numpy as np
@@ -87,6 +88,9 @@ def _trace(V, G, ids, loop, side, near) -> np.ndarray:
                          + (' (the left loop is mirrored for the right arm: when the arms differ give cut={"left": loop, '
                             '"right": loop})' if side == "right" else ""))
     at = ids[j]; out = []
+    if len(set(at.tolist())) < 3:
+        raise ValueError(f"cut: the {side} loop's points all fall on {len(set(at.tolist()))} spot(s) of the skin, near "
+                         f"{_at(V[at[0]])}: it has to go round the arm's root")
     for a, b in zip(at, np.roll(at, -1)):
         if a == b:
             continue
@@ -149,9 +153,8 @@ def mark(m, hands: dict, cut, pivot, radius: float) -> tuple[dict, np.ndarray, d
                              f"from the line shoulder - hand (radius {radius * 100:.1f} cm). If that is not arm (a cape, a wing, "
                              "a belly fused to it), move the cut so it stays with the body, or part them in the sculpt; if it "
                              "is arm, give a bigger radius")
-        arms[side] = got; rep[side] = {"own_part": bool(own), "carried": [], "left_behind": []}
-    if (arms["left"] & arms["right"]).any():
-        raise ValueError("both hands' points mark the same skin: one on each hand")
+        arms[side] = got
+        rep[side] = {"own_part": bool(own), "cut_unused": bool(own and cuts[side]), "carried": [], "left_behind": []}
     drop = _loose(m, part, count, void, arms, rep, pivots, {s: V[seed[s]] for s in arms}, radius, 2 * step)
     for side, got in arms.items():
         rep[side]["moved_vertices"] = int(got.sum())
@@ -164,7 +167,7 @@ def _loose(m, part, count, void, arms, rep, piv, hand, radius, touch) -> np.ndar
     V = m.V; size = np.bincount(part, minlength=count); drop = np.zeros(len(V), bool)
     held = np.unique(part[arms["left"] | arms["right"]]); rest = np.setdiff1d(np.arange(count), held)
     solid = rest[~void[rest]]
-    main = [int(solid[np.argmax(size[solid])])] if len(solid) and size[solid].max() > 0.05 * len(V) else []
+    main = [int(solid[np.argmax(size[solid])])] if len(solid) and all(r["own_part"] for r in rep.values()) else []     # the body
     ref = np.flatnonzero(np.isin(part, np.concatenate([held, main]).astype(int))); kd = cKDTree(V[ref])
     order = np.argsort(part, kind="stable"); at = np.searchsorted(part[order], np.arange(count + 1))
     for i in np.setdiff1d(rest, main):
@@ -175,10 +178,13 @@ def _loose(m, part, count, void, arms, rep, piv, hand, radius, touch) -> np.ndar
                 continue
             if void[i]:
                 drop[ids] = True
-            elif d.min() <= touch:
-                note = {"at": V[ids].mean(0).round(3).tolist(), "vertices": len(ids)}
-                if on.all() and off_line(V[ids], piv[side], hand[side]).max() <= radius:
-                    arms[side][ids] = True; rep[side]["carried"].append(note)
-                elif on.mean() > 0.05:
-                    rep[side]["left_behind"].append(note)
+                continue
+            note = {"at": V[ids].mean(0).round(3).tolist(), "vertices": len(ids)}; gap = float(d.min())
+            wide = off_line(V[ids], piv[side], hand[side]).max() > radius
+            if on.all() and gap <= touch and not wide:
+                arms[side][ids] = True; rep[side]["carried"].append(note)
+            elif on.mean() > 0.05:
+                why = (f"hangs {gap * 100:.1f} cm off the arm's skin" if gap > touch else "sits on arm and body" if not on.all()
+                       else "sits on the arm but reaches farther out than radius")
+                rep[side]["left_behind"].append({**note, "why": why})
     return drop

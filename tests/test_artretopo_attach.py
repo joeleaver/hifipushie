@@ -190,6 +190,6 @@ def test_early_rig_and_the_attachment_poses(blob, tmp_path):
     assert rj["early"] is True and rj["bind"] is None and "LeftLeg" not in json.dumps(rj["helpers"])
     rom = S.rom(str(d), poses=["attach"], close_ups=False)
     assert set(rom["poses"]) == {"rest", "arms_up_150", "arms_forward_90", "knee_up_100", "crouch", "head_turn_60"}
-    assert "early_rig" in rom and len(made.read(work(str(d)))["attached"]) == 1
+    assert "early_rig" in rom and made.read(work(str(d)))["attached"] is True
     with pytest.raises(ValueError, match="again after"):
         S.lod(str(d))
