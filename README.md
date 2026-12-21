@@ -12,7 +12,7 @@ their own tools, and a finished model exports as a game-ready GLB.
 
 ## Tools
 
-154 tools in 18 domains. A small core is native MCP tools; every other tool runs through
+156 tools in 18 domains. A small core is native MCP tools; every other tool runs through
 `call_tool(name, args)`. An agent does not need this table: `guide` is the playbook (read first),
 `find_tool("<the job in plain words>")` names the tool for a job with an example call, and
 `guide(topic="<tool>")` gives any tool's full parameters. `guide(topic="example")` returns two whole models to
@@ -36,7 +36,7 @@ start from.
 | terrain | Terrain and game levels (height fields in a level designer's words) | `set_terrain`, `check_terrain`, `look_terrain`, `export_terrain`, `terrain_history` |
 | plants | Trees and plants (grown, measured, exported), stands of them, wind | `grow_plant`, `edit_plant`, `get_plant`, `look_plant`, `look_plants`, `plant_form`, `plant_reference`, `export_plant`, `wind_plant`, `sync_plant`, `plant_history`, `grow_stand`, `look_stand`, `export_stand` |
 | hardsurf | Hard surface from a fused concept sculpt (oxidegen make_point_cloud): clean parts fitted to it (turned, swept, tubes, boxes, radial arrays), colour baked from the point cloud's renders, rigid joints with numeric tests | `hardsurf_start`, `hardsurf_frame`, `hardsurf_look`, `hardsurf_vote`, `hardsurf_fit`, `hardsurf_build`, `hardsurf_check`, `hardsurf_bake`, `hardsurf_rig`, `hardsurf_disagree` |
-| retopo | Artist-style retopology of a fused concept sculpt (oxidegen make_point_cloud): your own cage of loops, pressed, baked, rigged and range-of-motion checked | `retopo_start`, `retopo_look`, `retopo_slices`, `retopo_measure`, `retopo_check`, `retopo_fit`, `retopo_fit_cylinder`, `retopo_primitives`, `retopo_cage`, `retopo_press`, `retopo_bake`, `retopo_fill`, `retopo_assemble`, `retopo_compare`, `retopo_armature`, `retopo_rom`, `retopo_lod`, `retopo_report` |
+| retopo | Artist-style retopology of a fused concept sculpt (oxidegen make_point_cloud): your own cage of loops, pressed, baked, rigged and range-of-motion checked | `retopo_start`, `retopo_clean`, `retopo_repose`, `retopo_look`, `retopo_slices`, `retopo_measure`, `retopo_check`, `retopo_fit`, `retopo_fit_cylinder`, `retopo_primitives`, `retopo_cage`, `retopo_press`, `retopo_bake`, `retopo_fill`, `retopo_assemble`, `retopo_compare`, `retopo_armature`, `retopo_rom`, `retopo_lod`, `retopo_report` |
 | clutter | Ground clutter kits (rocks, logs, leaves ...) for terrain | `make_clutter`, `look_clutter`, `clutter_kit` |
 
 ## Install

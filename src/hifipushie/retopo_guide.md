@@ -487,7 +487,7 @@ each prop, LOD1 weights, the repose bind, `early`).
 
 ### `retopo_rom`
 `retopo_rom(name, poses=None, clavicle=0.3, close=None, close_ups=True)`: see Range of motion; `"attach"` in poses
-expands to the attachment test; clavicle is the share for your own TURNED arm poses (aimed ones take none). On an
+expands to the attachment test; clavicle is the share for your own upper-limb poses given as a TURN (aimed ones take none). On an
 early rig the answer says `early_rig`; retopo_lod and retopo_report refuse an early rig or one older than final.glb. ~2-4 minutes. Returns
 the ROM sheet (every pose, front + 3/4), the standard close-ups, the mouth close-ups, your close-ups, the numbers.
 

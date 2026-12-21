@@ -146,7 +146,7 @@ def retopo_primitives(name: str, eyes: list[dict] | None = None, items: list[dic
 @mcp.tool(structured_output=False)
 def retopo_clean(name: str, colour_from: str | None = None, smooth: int = 0, keep: list[dict] | None = None,
                  fade: float = 0.01):
-    """Clean the fused sculpt before anything is built on it: colour_from "left" (+x) | "right" (-x) gives both sides
+    """Retopo prep: clean the fused mesh before its cage: colour_from "left" (+x) | "right" (-x) gives both sides
     the clean side's colours, mirrored (one side lit differently by the point cloud's views: a grey band, a white ear
     top); smooth = Taubin rounds against pitting (400 clears it on a 3 mm mesh; 0 on fur, drips, wool); keep = spheres
     [{c, R}] left untouched (eyes, nostrils). Keeps high_raw.ply; undoes a retopo_repose (call it again after);
@@ -162,11 +162,12 @@ def retopo_clean(name: str, colour_from: str | None = None, smooth: int = 0, kee
 @mcp.tool(structured_output=False)
 def retopo_repose(name: str, pivot: list[float], gap: list[float], floor: float, theta: float = 65.0,
                   top: list[float] | None = None, armpit: float | None = None, reach: float = 0.05):
-    """Turn the sculpt's arms out into the bind A-pose (theta degrees from hanging, default 65) about the LEFT shoulder
-    pivot [x, y, z] (mirrored for the right), cut the band where arm and torso fused (|x| from gap[0] to gap[1], z
-    from floor up to top; below `armpit` a hard split, nothing cut), fill it and rebuild the torso's side within `reach`
-    metres of the cut on a robust fit. Before any cage or props; keeps the
-    sculpt as it came in high_rest.ply, writes repose.json (the cage's scope gets `repose`: turn / unturn / arm_axes).
+    """Retopo prep: the fused mesh into its bind stance, before any cage or props: both upper limbs turned out (theta
+    degrees from hanging, default 65) about the LEFT shoulder pivot [x, y, z] (mirrored for the right), the band where
+    they fused to the torso cut (|x| from gap[0] to gap[1], z from floor up to top; below `armpit` a hard split,
+    nothing cut) and filled, the torso's side rebuilt within `reach` metres of the cut on a robust fit. Only skin that
+    reaches the shoulder turns. Keeps the mesh as it came in high_rest.ply, writes repose.json (the cage's scope gets
+    `repose`: turn / unturn / arm_axes).
     Details: guide(topic="retopo_repose")."""
     from . import artretopo_repose as RP, artretopo_study as St
     rep = RP.repose(name, pivot, gap, floor, theta, top, armpit, reach)

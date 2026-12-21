@@ -214,7 +214,7 @@ TOOL_GROUPS: dict[str, dict] = {
                            "hardsurf_build", "hardsurf_check", "hardsurf_bake", "hardsurf_rig", "hardsurf_disagree"]},
     "retopo": {"subject": "retopo retopology retopologise retopologize topology cage fused pointcloud",
                "workflow": "Artist retopo (a fused concept sculpt -> a game character): retopo_start -> study "
-                           "(retopo_look, retopo_slices, retopo_measure) -> retopo_clean -> retopo_repose (arms to the bind A-pose) -> eyes / props (retopo_fit, "
+                           "(retopo_look, retopo_slices, retopo_measure) -> retopo_clean -> retopo_repose (limbs out for the bind) -> eyes / props (retopo_fit, "
                            "retopo_fit_cylinder, retopo_primitives) -> retopo_cage (your cage as code) -> retopo_press -> "
                            "retopo_bake -> retopo_fill -> retopo_assemble -> retopo_armature -> retopo_rom -> retopo_lod -> "
                            "retopo_report",
