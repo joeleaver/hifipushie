@@ -35,30 +35,51 @@ V = np.array([v.co[:] for v in bm.verts]); OLD_V = V.copy()
 
 # 1. weights: 1 = arm (turned rigidly), 0 = torso / legs / head, between = the band that is cut
 W = np.zeros(len(V))
-low = None
-if ARMPIT is not None:                        # below the armpit the arm is its own skin: the connected regions of the
-    low = (V[:, 2] < ARMPIT) & (V[:, 2] > FLOOR)             # sculpt between floor and armpit that stay off the middle
-    lab = -np.ones(len(V), int); arm = np.zeros(len(V), bool); found = set()
+
+
+def regions(mask):
+    """the connected regions of the sculpt's vertices in `mask`, as index lists"""
+    seen = ~mask; out = []
     for v in bm.verts:
-        if not low[v.index] or lab[v.index] >= 0:
+        if seen[v.index]:
             continue
-        st = [v]; lab[v.index] = v.index; ids = [v.index]
+        st = [v]; seen[v.index] = True; ids = []
         while st:
-            for e in st.pop().link_edges:
-                for o in e.verts:
-                    if low[o.index] and lab[o.index] < 0:
-                        lab[o.index] = v.index; st.append(o); ids.append(o.index)
-        if np.abs(V[ids, 0]).min() > G0 / 2 and len(ids) > 20:
-            arm[ids] = True; found.add(bool(V[ids, 0].mean() > 0))
-    if len(found) < 2:
-        raise SystemExit(f"armpit {ARMPIT:.3f}: arm and torso are still joined there on "
-                         f"{'both sides' if not found else 'the left' if True not in found else 'the right'}: lower armpit "
-                         "(retopo_slices shows where two regions begin), or leave it out to cut the whole band")
+            u = st.pop(); ids.append(u.index)
+            for e in u.link_edges:
+                o = e.other_vert(u)
+                if not seen[o.index]:
+                    seen[o.index] = True; st.append(o)
+        out.append(np.array(ids))
+    return out
+
+
+# the arm is the skin that reaches the shoulder: of the regions past gap[0] between floor and z_still, the one nearest
+# the pivot. A hanging ear, a knee above the floor or a prop out there is not it, and never moves
+arm = np.zeros(len(V), bool)
 for sd in (1, -1):
-    w = sm(G0, G1, V[:, 0] * sd) * sm(TOPF, TOPN, V[:, 2]) * (V[:, 2] > FLOOR)
-    if low is not None:                       # a hard split, nothing cut
-        w = np.where(V[:, 2] < ARMPIT, (arm & (V[:, 0] * sd > 0)) * 1.0, w)
-    W = np.where(w > 0, w, W)
+    zone = regions((V[:, 0] * sd > G0) & (V[:, 2] > FLOOR) & (V[:, 2] < TOPF))
+    if not zone:
+        raise SystemExit(f"nothing of the sculpt lies past gap[0] {G0:.3f} on the {'left' if sd > 0 else 'right'}")
+    piv = PIV * np.array([sd, 1, 1])
+    arm[min(zone, key=lambda ids: np.linalg.norm(V[ids] - piv, axis=1).min())] = True
+if ARMPIT is not None:                        # below the armpit arm and torso are apart and both may lie past gap[0]: the
+    below = (V[:, 2] < ARMPIT) & (V[:, 2] > FLOOR); keep = np.zeros(len(V), bool)    # arm's regions there are the arm's
+    for ids in regions(below):                                                       # that stay off the middle
+        if arm[ids].any() and np.abs(V[ids, 0]).min() > G0 / 2:
+            keep[ids] = True
+    for sd in (1, -1):
+        if not (keep & (V[:, 0] * sd > 0)).any():
+            raise SystemExit(f"armpit {ARMPIT:.3f}: arm and torso are still joined there on the "
+                             f"{'left' if sd > 0 else 'right'}: lower armpit (retopo_slices shows where two regions "
+                             "begin), or leave it out to cut the whole band")
+    arm = np.where(below, keep, arm)
+for sd in (1, -1):
+    side = arm & (V[:, 0] * sd > 0)
+    w = sm(G0, G1, V[:, 0] * sd) * sm(TOPF, TOPN, V[:, 2])
+    if ARMPIT is not None:                    # a hard split below, nothing cut
+        w = np.where(below, 1.0, w)
+    W = np.where(side, w, W)
 moved = 0
 for sd in (1, -1):
     sel = (W >= 0.999) & (V[:, 0] * sd > 0)

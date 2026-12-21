@@ -97,7 +97,7 @@ def clean(name: str, colour_from: str | None = None, smooth: int = 0, keep=None,
                            "max": round(float(mv.max()) * 1000, 2)}
         V = P
     write_ply(d / "high.ply", V, m.F, C)
-    for f in ("repose.json", "high_rest.ply", "cage_passed.json", "rom.json"):
+    for f in ("repose.json", "high_rest.ply", "cage_passed.json", "rom.json", "attach_tested.json"):
         (d / f).unlink(missing_ok=True)
     if undone:
         rep["repose_undone"] = "the arms are back as they came: call retopo_repose again with its numbers"

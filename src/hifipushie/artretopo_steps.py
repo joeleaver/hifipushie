@@ -164,6 +164,8 @@ def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict
         f.unlink()
     blender("posecheck", job, GB["posecheck"], timeout=5400)
     out = json.loads((d / "rom.json").read_text())
+    if {"arms_up_150", "knee_up_100"} <= set(out["poses"]):     # the cage gate: a later rom of other poses keeps it
+        (d / "attach_tested.json").write_text(json.dumps(sorted(out["poses"])))
     if json.loads((d / "rig.json").read_text()).get("early"):
         out["early_rig"] = "the pressed cage (no bake): the attachment test; re-rig after retopo_assemble"
     sheets.rom_sheet(d, list(out["poses"]))

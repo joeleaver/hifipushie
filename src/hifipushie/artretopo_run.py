@@ -43,11 +43,9 @@ def need(d: Path, *files):
 
 # ---- start
 def attachments_tested(d: Path, passed: list) -> bool:
-    """a range of motion that lifted the arms and a knee, run since the first of these cages"""
-    f, first = d / "rom.json", d / f"cage_v{passed[0]}.py"
-    if not f.exists() or not first.exists() or f.stat().st_mtime < first.stat().st_mtime:
-        return False
-    return {"arms_up_150", "knee_up_100"} <= set(json.loads(f.read_text()).get("poses", {}))
+    """a range of motion that lifted the arms and a knee (retopo_rom notes it), run since the first of these cages"""
+    f, first = d / "attach_tested.json", d / f"cage_v{passed[0]}.py"
+    return f.exists() and first.exists() and f.stat().st_mtime >= first.stat().st_mtime
 
 
 def start(name: str, mesh: str, concept: str | None = None, align: bool = True) -> dict:
@@ -62,7 +60,7 @@ def start(name: str, mesh: str, concept: str | None = None, align: bool = True) 
     if src.resolve() != (d / "high.ply").resolve():
         shutil.copy(src, d / "high.ply")
         for f in ("high_rest.ply", "repose.json", "high_raw.ply", "clean.json", "props.json", "high_body.ply",
-                  "cage_passed.json", "rom.json"):                                  # an older sculpt's: never reused
+                  "cage_passed.json", "rom.json", "attach_tested.json"):                                  # an older sculpt's: never reused
             (d / f).unlink(missing_ok=True)
     if concept:
         c = Path(concept); shutil.copy(c, d / ("concept" + c.suffix.lower()))

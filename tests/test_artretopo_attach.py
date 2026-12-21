@@ -166,14 +166,11 @@ def test_a_third_closed_cage_waits_for_the_attachment_test(blob, tmp_path):
     assert R.cage(str(d), _CAGE)["faults"] == [] and R.cage(str(d), _CAGE)["faults"] == []
     with pytest.raises(ValueError, match="attach"):
         R.cage(str(d), _CAGE)
-    rom = {"poses": {"arms_up_150": {}, "knee_up_100": {}}}; (d / "rom.json").write_text(json.dumps(rom))
-    stale = time.time() - 3600; os.utime(d / "rom.json", (stale, stale))
+    f = d / "attach_tested.json"; f.write_text("[]")
+    stale = time.time() - 3600; os.utime(f, (stale, stale))
     with pytest.raises(ValueError, match="attach"):           # a rom from before these cages doesn't count
         R.cage(str(d), _CAGE)
-    (d / "rom.json").write_text(json.dumps({"poses": {"mouth_open_20": {}}}))      # nor one that moved no limb
-    with pytest.raises(ValueError, match="attach"):
-        R.cage(str(d), _CAGE)
-    (d / "rom.json").write_text(json.dumps(rom))
+    f.write_text("[]")
     assert R.cage(str(d), _CAGE)["version"] == 4                # refused calls keep no version
     assert R.cage(str(d), "repose_seen = repose\n" + _CAGE)["faults"] == []
 
@@ -197,11 +194,25 @@ def test_an_early_rig_never_ships(tmp_path):
 def test_a_new_sculpt_forgets_the_old_repose_and_clean(blob, tmp_path):
     d = tmp_path / "ch"; R.start(str(d), str(blob), align=False)
     old = ("high_rest.ply", "repose.json", "high_raw.ply", "clean.json", "props.json", "high_body.ply",
-           "cage_passed.json", "rom.json")
+           "cage_passed.json", "rom.json", "attach_tested.json")
     for f in old:
         (d / f).write_text("{}")
     R.start(str(d), str(blob), align=False)
     assert not any((d / f).exists() for f in old)
+
+
+def test_a_repose_that_dies_leaves_the_sculpt_unturned(blob, tmp_path, monkeypatch):
+    """Blender writes the turned mesh and dies before the record: the next call must not take it for the sculpt"""
+    d = tmp_path / "m"; d.mkdir(); (d / "high.ply").write_bytes(blob.read_bytes())
+    sculpt = (d / "high.ply").read_bytes()
+
+    def dies(step, job, gb):
+        (d / job["dst"]).write_bytes(b"turned"); raise RuntimeError("killed")
+    monkeypatch.setattr(S, "blender", dies)
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="killed"):
+            RP.repose(str(d), pivot=[0.25, 0, 0.3], gap=[0.2, 0.22], floor=0.0)
+        assert (d / "high.ply").read_bytes() == sculpt == (d / "high_rest.ply").read_bytes()
 
 
 def test_clean_mirrors_colour_and_smooths(tmp_path):
@@ -303,6 +314,10 @@ def _belly_figure(x, y, z):
     d = np.minimum(_capsule(x, y, z, (0, 0, -0.25), (0, 0, 0.25), 0.25), np.sqrt(x ** 2 + y ** 2 + (z + 0.16) ** 2) - 0.28)
     for sd in (1, -1):
         d = np.minimum(d, _capsule(x, y, z, (sd * 0.27, 0, 0.30), (sd * 0.40, 0, -0.10), 0.06))
+        # an ear hanging from the head past the cut, and a knee above the floor: neither is an arm
+        d = np.minimum(d, _capsule(x, y, z, (0, 0.18, 0.46), (sd * 0.31, 0.18, 0.42), 0.03))
+        d = np.minimum(d, _capsule(x, y, z, (sd * 0.31, 0.18, 0.42), (sd * 0.31, 0.20, -0.20), 0.03))
+        d = np.minimum(d, _capsule(x, y, z, (sd * 0.1, -0.05, -0.40), (sd * 0.32, -0.12, -0.29), 0.04))
     return d
 
 
@@ -316,8 +331,12 @@ def test_repose_keeps_a_belly_wider_than_the_cut_and_ends_on_an_open_sculpt(tmp_
     from scipy.spatial import cKDTree
     belly = rest[(np.abs(rest[:, 0]) > 0.262) & (np.abs(rest[:, 0]) < 0.29) & (rest[:, 2] < -0.13) & (rest[:, 2] > -0.2)]
     assert len(belly) > 20 and cKDTree(Mesh.load(d / "high.ply").V).query(belly)[0].max() < 1e-5
-    with pytest.raises(RuntimeError, match="still joined there"):
+    still = rest[(rest[:, 1] > 0.14) | (rest[:, 2] < -0.25)]                       # the ears, the knees
+    assert len(still) > 200 and cKDTree(Mesh.load(d / "high.ply").V).query(still)[0].max() < 1e-5
+    turned = (d / "high.ply").read_bytes()
+    with pytest.raises(RuntimeError, match="still joined there"):                  # (the ears don't pass for the arms)
         RP.repose(str(d), armpit=0.25, **num)
+    assert (d / "high.ply").read_bytes() == turned and Mesh.load(d / "high_rest.ply").V == pytest.approx(rest)
     # the sculpt's own ragged holes beside the cut: the fill still ends
     m = Mesh.load(src); c = m.V[m.F].mean(1); near = np.linalg.norm(np.abs(c) - [0.26, 0.05, 0.25], axis=1) < 0.06
     F = m.F[~(near & (np.random.default_rng(2).random(len(c)) < 0.3))]
@@ -342,6 +361,6 @@ def test_early_rig_and_the_attachment_poses(blob, tmp_path):
     assert rj["early"] is True and rj["bind"] is None and "LeftLeg" not in json.dumps(rj["helpers"])
     rom = S.rom(str(d), poses=["attach"], close_ups=False)
     assert set(rom["poses"]) == {"rest", "arms_up_150", "arms_forward_90", "knee_up_100", "crouch", "head_turn_60"}
-    assert "early_rig" in rom
+    assert "early_rig" in rom and (d / "attach_tested.json").exists()
     with pytest.raises(ValueError, match="again after"):
         S.lod(str(d))
