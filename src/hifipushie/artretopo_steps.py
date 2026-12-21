@@ -1,19 +1,20 @@
 """Artist retopo: the Blender steps, each its own tool, each a headless Blender job under resources.heavy:
-press -> bake -> fill (Python) -> assemble -> compare; rig -> rom; lod. The folder layout is artretopo_run's
-docstring; the contact sheets are artretopo_sheets."""
+press -> bake -> fill (Python) -> assemble -> compare; rig -> rom; lod. `dir` for each is the current sculpt's folder
+(artretopo_state; the files in it: artretopo_run's docstring); what a step was made from is noted by content and checked
+(artretopo_made), so a step never runs on files of an older cage, bake or rig; the contact sheets are artretopo_sheets."""
 from __future__ import annotations
 
 import json
-import os
 import tempfile
 from pathlib import Path
 
 import numpy as np
 
 from . import artretopo_fill as fill_mod
+from . import artretopo_made as made
 from . import artretopo_sheets as sheets
 from .artretopo_mesh import Mesh
-from .artretopo_run import folder, need
+from .artretopo_state import Run, need, work
 
 HERE = Path(__file__).parent
 GB = {"press": 3.0, "bake": 6.0, "assemble": 3.0, "compare": 3.0, "rig": 4.0, "posecheck": 4.0, "look": 2.0}
@@ -42,17 +43,24 @@ def framing(d: Path) -> dict:
             "head_scale": round(0.42 * H, 4)}
 
 
-def _body_high(d: Path) -> str:
-    return "high_body.ply" if (d / "high_body.ply").exists() else "high.ply"
+def _cut(d: Path) -> tuple[str, list]:
+    """the sculpt the body is pressed from and baked from (without its props, when they were cut), and what it is of"""
+    return ("high_body.ply", ["props"]) if made.props(d) else ("high.ply", [])
+
+
+def _part_lows(d: Path) -> list:
+    """the pressed parts of their own (a comb): each cut part whose cage was pressed"""
+    P = made.props(d) or {}; m = made.read(d)["steps"]
+    return [f"low:{c['name']}" for c in P.get("cut_parts", []) if f"low:{c['name']}" in m]
 
 
 # ---- press
 def press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str | None = None) -> dict:
     """the body (part None), or a separate part's own cage (pressed onto the whole sculpt, no LOD1)"""
-    d = folder(name)
+    d = work(name); body, props = _cut(d)
     cn, on = (f"part_{part}_cage", f"part_{part}_low") if part else ("cage", "low")
-    need(d, f"{cn}.ply")
-    job = {"dir": str(d), "cage": cn, "out": on, "high": "high.ply" if part else _body_high(d), "levels": levels,
+    step, src = (f"low:{part}", f"cage:{part}") if part else ("low", "cage"); of = made.begin(d, step, src, *props)
+    job = {"dir": str(d), "cage": cn, "out": on, "high": "high.ply" if part else body, "levels": levels,
            "relax": relax, "after": after, **framing(d)}
     job["scale"] = round(job["scale"] / 1.15 * 1.1, 4)
     if part:
@@ -65,39 +73,40 @@ def press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str 
     sheet = d / ("wire_sheet.jpg" if not part else f"wire_{on}_sheet.jpg")
     sheets.grid(sheet, [d / f"{pre}_{t}_{v}.png" for t in ("cage", "low") for v in vs],
                 cols=4, tile=420, labels=[f"{t} {v}" for t in ("cage", "low") for v in vs])
-    out["sheet"] = str(sheet)
+    made.done(d, step, of); out["sheet"] = str(sheet)
     return out
 
 
 # ---- bake, fill, assemble, compare
 def bake(name: str, res: int = 2048, extrusion: float = 0.012, reach: float = 0.03, thin_extrusion: float = 0.004,
          thin_reach: float = 0.015) -> dict:
-    d = folder(name); need(d, "low.ply", "low_seams.json")
-    blender("bake", {"dir": str(d), "high": _body_high(d), "res": res, "extrusion": extrusion, "reach": reach,
+    d = work(name); body, props = _cut(d); lows = _part_lows(d); of = made.begin(d, "bake", "low", *props, *lows)
+    blender("bake", {"dir": str(d), "high": body, "parts": [s[4:] for s in lows], "res": res, "extrusion": extrusion, "reach": reach,
                      "thin_extrusion": thin_extrusion, "thin_reach": thin_reach}, GB["bake"], timeout=5400)
     out = json.loads((d / "bake.json").read_text())
     tags = ["low"] + (["lod1"] if (d / "lod1_color.png").exists() else []) + out.get("props", [])
     sheets.grid(d / "bake_sheet.jpg", [d / ("color.png" if t == "low" else f"{t}_color.png") for t in tags[:2]]
                 + [d / ("normal.png" if t == "low" else f"{t}_normal.png") for t in tags[:2]], cols=2, tile=512,
                 labels=[f"{t} colour" for t in tags[:2]] + [f"{t} normal" for t in tags[:2]])
+    made.done(d, "bake", of)
     return out
 
 
 def fill(name: str) -> list[dict]:
-    d = folder(name); need(d, "color.png", "low_cover.png")
+    d = work(name); made.require(d, "bake")
     return fill_mod.repair_all(str(d))
 
 
 def assemble(name: str) -> dict:
-    d = folder(name); need(d, "low_uv.glb")
-    blender("assemble", {"dir": str(d)}, GB["assemble"])
+    d = work(name); of = made.begin(d, "final", "bake"); (d / "final_cmp.jpg").unlink(missing_ok=True)
+    blender("assemble", {"dir": str(d)}, GB["assemble"]); made.done(d, "final", of)
     return {"final": str(d / "final.glb")}
 
 
 def compare(name: str, result: str = "final.glb", views: list | None = None, head=None) -> Path:
     """the sculpt and the result rendered alike: whole figure 3/4, back, head (default) or your own views
     [{name, view: [dx, dy, dz], target: [x, y, z], scale}]"""
-    d = folder(name); need(d, result)
+    d = work(name); need(d, result)
     fr = framing(d)
     if head:
         fr["head"] = list(head)
@@ -123,18 +132,14 @@ HELPERS = ("Arm", "ForeArm")     # no Leg (knee) helper by default: on short leg
 
 
 def rig_source(d: Path) -> str:
-    """what the rig weights: final.glb, else low_uv.glb, when that is newer than low.ply; else low.ply itself (the
-    EARLY rig: the pressed cage straight after the press, no bake, so the attachment poses are tried on the first cage;
-    a bake of an older cage is never rigged)"""
-    low = (d / "low.ply").stat().st_mtime
-    for f in ("final.glb", "low_uv.glb"):
-        if (d / f).exists() and (d / f).stat().st_mtime >= low:
-            return f
-    return "low.ply"
+    """the step the rig weights: the baked character (final, else bake) when it comes from the low.ply here now; else low
+    itself (the EARLY rig: the pressed cage straight after the press, no bake, so the attachment poses are tried on the
+    first cage; a bake of an older cage is never rigged)"""
+    return next((s for s in ("final", "bake") if not made.fault(d, s)), "low")
 
 
 def rig(name: str, joints: dict, helpers=HELPERS, helper_smooth: int = 6, jaw_smooth: int = 4) -> dict:
-    d = folder(name); need(d, "low.ply")
+    r = Run.open(name); d = r.w; src = rig_source(d)
     miss = [j for j in JOINTS if j not in joints]
     if miss:
         raise ValueError(f"joints missing: {miss} (paired joints are given for the LEFT side, +x; 'jaw' + 'jaw_tip' "
@@ -144,18 +149,20 @@ def rig(name: str, joints: dict, helpers=HELPERS, helper_smooth: int = 6, jaw_sm
     for j in ("clavicle", "shoulder", "elbow", "wrist", "hand_end", "hip", "knee", "ankle", "toe", "toe_end"):
         if joints[j][0] <= 0:
             raise ValueError(f"joint {j} is at x = {joints[j][0]}: paired joints are given for the LEFT side (+x)")
+    lows = _part_lows(d) if src == "low" else []; of = made.begin(d, "rig", src, *lows)
     (d / "joints.json").write_text(json.dumps(joints, indent=1))
-    bind = json.loads((d / "repose.json").read_text()) if (d / "repose.json").exists() else None
+    bind = {k: r.entry["how"][k] for k in ("theta", "pivot")} if r.entry["by"] == "repose" else None
     blender("rig", {"dir": str(d), "joints": joints, "helpers": list(helpers), "helper_smooth": helper_smooth,
-                    "jaw_smooth": jaw_smooth, "source": rig_source(d),
-                    "bind": {"theta": bind["theta"], "pivot": bind["pivot"]} if bind else None}, GB["rig"], timeout=3600)
+                    "jaw_smooth": jaw_smooth, "source": made.FILES[src][0], "parts": [f"part_{s[4:]}_low.ply" for s in lows],
+                    "bind": bind}, GB["rig"], timeout=3600)
+    made.done(d, "rig", of)
     return json.loads((d / "rig.json").read_text())["info"]
 
 
 def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict | None = None,
         close_ups: bool = True) -> dict:
     """poses: standard names and / or {name: [[bone, [axis], degrees] | [bone, "aim", [direction]], ...]}"""
-    d = folder(name); need(d, "rigged.blend", "rig.json")
+    d = work(name); of = made.begin(d, "rom", "rig")
     job = {"dir": str(d), "clavicle": clavicle, "close_ups": close_ups}
     if poses:
         job["poses"] = poses
@@ -165,11 +172,6 @@ def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict
         f.unlink()
     blender("posecheck", job, GB["posecheck"], timeout=5400)
     out = json.loads((d / "rom.json").read_text())
-    if {"arms_up_150", "knee_up_100"} <= set(out["poses"]):     # the cage gate: a later rom of other poses keeps it
-        # dated by the pressed cage it moved, not by today: an old pose's or cage's rig doesn't open the gate
-        t = (d / "low.ply").stat().st_mtime if (d / "low.ply").exists() else 0
-        if t and (d / "rigged.blend").stat().st_mtime >= t:
-            f = d / "attach_tested.json"; f.write_text(json.dumps(sorted(out["poses"]))); os.utime(f, (t, t))
     if json.loads((d / "rig.json").read_text()).get("early"):
         out["early_rig"] = "the pressed cage (no bake): the attachment test; re-rig after retopo_assemble"
     sheets.rom_sheet(d, list(out["poses"]))
@@ -178,28 +180,30 @@ def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict
     if out.get("lod1"):
         lines.append(f"LOD1 faces {out['lod1'].get('faces')} groups {out['lod1'].get('groups')}")
     (d / "rom_final.txt").write_text("\n".join(lines) + "\n")
+    made.done(d, "rom", of)
+    if {"arms_up_150", "knee_up_100"} <= set(out["poses"]):     # the cage gate opens for the cage this rig goes back to
+        made.attached(d, made.cage_of(d, "rom"))
     return out
 
 
 def shipped_rig(d: Path):
-    """refuse an EARLY rig (the pressed cage, rigged for the attachment test) or a rig older than final.glb where
-    the finished, baked character is needed: re-rig after retopo_assemble"""
-    rj = json.loads((d / "rig.json").read_text())
-    if rj.get("early") or ((d / "final.glb").exists() and (d / "rigged.blend").stat().st_mtime
-                           < (d / "final.glb").stat().st_mtime):
+    """refuse an EARLY rig (the pressed cage, rigged for the attachment test) or a rig of the bake before final.glb
+    where the finished, baked character is needed: re-rig after retopo_assemble"""
+    made.require(d, "rig"); m = made.read(d)["steps"]; of = m["rig"]["of"]
+    if "low" in of or ("final" in m and "final" not in of):
         raise ValueError("the rig is of the pressed cage, not the baked character: run retopo_armature again after "
                          "retopo_assemble (same joints), then retopo_rom")
 
 
 def lod(name: str) -> dict:
-    d = folder(name); need(d, "rigged.blend", "rig.json"); shipped_rig(d)
-    blender("posecheck", {"dir": str(d), "mode": "lod"}, GB["posecheck"])
+    d = work(name); shipped_rig(d); of = made.begin(d, "lod", "rig")
+    blender("posecheck", {"dir": str(d), "mode": "lod"}, GB["posecheck"]); made.done(d, "lod", of)
     return json.loads((d / "lod1.json").read_text())
 
 
 def check_low(name: str) -> dict:
     """the pressed mesh's numbers again: folds (and where), volume, faces"""
-    d = folder(name); need(d, "low.ply", "press.json")
+    d = work(name); made.require(d, "low")
     m = Mesh.load(d / "low.ply")
     out = json.loads((d / "press.json").read_text())
     out.update({"low_volume": round(m.signed_volume(), 5), "low_open_edges": m.edges_open()})

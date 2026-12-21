@@ -53,7 +53,7 @@ for o in ACC:
 PART = {}                    # separate parts with their own pressed cage (a comb, a wattle): own seams, reach, near
 for cp in P.get("cut_parts", []):
     f = f"{D}/part_{cp['name']}_low.ply"
-    if os.path.exists(f):
+    if cp["name"] in J.get("parts", []):
         o = C.load_ply(f, cp["name"]); ACC.append(o); PART[o.name] = cp
 for o in (high, low):
     for p in o.data.polygons:

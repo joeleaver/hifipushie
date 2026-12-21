@@ -11,17 +11,18 @@ bake turns into the colour map, its surface is what the bake turns into the norm
     rounds cleared Puddles' pits (1 cm wide, 0.5-1 mm deep, 3 mm mesh), snout, nostrils, ears and hooves kept. `keep` spheres (eyes, nostrils, a mouth's rim)
     are left exactly as they are, fading back in over `fade` metres.
 Fur, drips and wool are not pitting: leave smooth=0 on those (Taubin flattened Scraps' fur clumps: a dead end).
-Writes high.ply, keeps high_raw.ply (once: the sculpt as retopo_start left it; a rerun starts from it), clean.json."""
+Makes a NEW sculpt (artretopo_state) from the one as it came, whatever has been done since: a second clean replaces the
+first instead of adding to it, and a clean after a repose has the arms back down."""
 from __future__ import annotations
 
-import json
-import shutil
+from pathlib import Path
 
 import numpy as np
 from scipy import sparse
 from scipy.spatial import cKDTree
 
 from .artretopo_mesh import Mesh, write_ply
+from .artretopo_state import Run
 
 LAMBDA, MU = 0.5, -0.502       # the pass band ends near a 3-4 cm wavelength on a ~3 mm mesh: at the textbook -0.53 the
 #                              pits (1 cm wide, 0.5-1 mm deep) sit INSIDE it and 80 rounds left them (Puddles)
@@ -66,13 +67,8 @@ def clean(name: str, colour_from: str | None = None, smooth: int = 0, keep=None,
           band: float = 0.012) -> dict:
     """colour_from "left" (+x) | "right" (-x) | None: the clean side whose colours both sides take; smooth: Taubin
     rounds against pitting (0 = none, 150 light, 400 clears it); keep: [{"c": [x, y, z], "R": r}] left untouched.
-    Before retopo_repose (a repose is undone: call it again) and retopo_primitives (refused after)."""
-    from .artretopo_repose import is_turned, place, sha, unturned
-    from .artretopo_run import folder, need
-    d = folder(name); need(d, "high.ply")
-    if (d / "props.json").exists():
-        raise ValueError("clean before retopo_primitives: the props are cut from the cleaned sculpt (delete props.json and "
-                         "high_body.ply, clean, then cut them again)")
+    Before retopo_repose and retopo_primitives: what was made from the sculpt before stays with that one."""
+    r = Run.open(name)
     if colour_from not in (None, "left", "right"):
         raise ValueError('colour_from: "left" (+x), "right" (-x) or None')
     if not 0 <= int(smooth) <= 1000:
@@ -81,10 +77,8 @@ def clean(name: str, colour_from: str | None = None, smooth: int = 0, keep=None,
     for k in keep:
         if set(k) != {"c", "R"} or len(k["c"]) != 3 or not float(k["R"]) > 0:
             raise ValueError('keep: [{"c": [x, y, z], "R": radius > 0}, ...]')
-    undone = is_turned(d)     # cleaning starts from the sculpt as it came, so it undoes a repose
-    if not (d / "high_raw.ply").exists():
-        place(unturned(d), d / "high_raw.ply")
-    m = Mesh.load(d / "high_raw.ply"); V, C = m.V, m.C
+    old, was, base = r.cur, r.entry, r.origin()
+    m = Mesh.load(r.high(base)); V, C = m.V, m.C
     rep = {"colour_from": colour_from, "smooth": int(smooth), "keep": keep, "vertices": len(V)}
     if colour_from:
         if C is None:
@@ -97,18 +91,13 @@ def clean(name: str, colour_from: str | None = None, smooth: int = 0, keep=None,
         rep["moved_mm"] = {"mean": round(float(mv.mean()) * 1000, 2), "p99": round(float(np.percentile(mv, 99)) * 1000, 2),
                            "max": round(float(mv.max()) * 1000, 2)}
         V = P
-    # noted before it is swapped in, so retopo_start knows a cleaned high.ply from a new sculpt
-    write_ply(d / "high_clean.ply", V, m.F, C); rep["cleaned"] = sha(d / "high_clean.ply")
-    (d / "clean.json").write_text(json.dumps(rep, indent=1)); (d / "high_clean.ply").replace(d / "high.ply")
-    for f in ("repose.json", "high_rest.ply", "cage_passed.json", "rom.json", "attach_tested.json"):
-        (d / f).unlink(missing_ok=True)
-    if undone:
-        rep["repose_undone"] = "the arms are back as they came: call retopo_repose again with its numbers"
-    for f in ("cage.ply", "low.ply"):
-        if (d / f).exists():
-            rep.setdefault("stale", []).append(f)
-    (d / "clean.json").write_text(json.dumps(rep, indent=1))
-    return rep
+    new = r.add(lambda f: write_ply(f, V, m.F, C))
+    how = {"colour_from": colour_from, "smooth": int(smooth), "keep": keep, "fade": fade, "band": band}
+    r.switch({new: {"by": "clean", "from": base, "how": how, "report": rep}}, new)
+    if was["by"] == "repose":
+        rep["repose_undone"] = ("the arms are back as they came; to turn them again: retopo_repose with "
+                                + ", ".join(f"{k}={v}" for k, v in was["how"].items()))
+    return {**rep, "sculpt": str(Path(r.w) / "high.ply"), **r.left_behind(old)}
 
 
 def _side_difference(V, C) -> float:

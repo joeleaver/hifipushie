@@ -31,8 +31,7 @@ J = C.job(); D = J["dir"]; JT = J["joints"]
 sc = C.reset()
 SRC = f"{D}/{J.get('source') or ('final.glb' if os.path.exists(f'{D}/final.glb') else 'low_uv.glb')}"
 if SRC.endswith(".ply"):                      # the early rig: the pressed cage, its parts and LOD1, no bake
-    import glob
-    for f in [SRC] + sorted(glob.glob(f"{D}/part_*_low.ply")) + ([f"{D}/lod1.ply"] if os.path.exists(f"{D}/lod1.ply") else []):
+    for f in [SRC] + [f"{D}/{p}" for p in J.get("parts", [])] + ([f"{D}/lod1.ply"] if os.path.exists(f"{D}/lod1.ply") else []):
         bpy.ops.wm.ply_import(filepath=f)
         bpy.context.selected_objects[0].name = os.path.basename(f)[:-4]
 else:

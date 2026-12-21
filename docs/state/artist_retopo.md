@@ -47,10 +47,14 @@ close-ups) from the bounds and joints, not constants; LOD1 hidden in ROM renders
 mouth builder shared (Cage.mouth); cage refused if open / non-manifold.
 
 ## Open (ranked)
-1. No blind run yet: Puddles and Max first (the director starts them with docs/blind/artist_retopo.md).
+1. Max is built; Puddles is next, then the other racers one at a time.
 2. Mabel knee_up 133 / crouch 182 squashed (stubby-leg knee crease); huge-head arms_up stretch.
 3. Spring bones for hanging parts (Hettie's wattle) next; a wing's loop layout and parts' cages untried blind; karts:
    not this path (oxidegen kart-retopo).
 4. No CLAUDE.md thread line: it is at 8189 of 8192 bytes (test_codified); the coordinator adds one if it trims.
 
-NEXT: Joe reads the regression sheets, bin/suite, coordinator lands; then blind Puddles + Max from prod mesh_ply.
+## 2026-12-21: told, not guessed; nothing overwritten (branch puddles-retopo-lessons)
+- retopo_repose: the caller marks each hand and a loop round the arm's root (artretopo_arm, artretopo_patch); no Blender.
+- start / clean / repose each make a new sculpt; state.json says which is current (artretopo_state); made.json ties cage
+  -> press -> bake -> rig -> rom by content (artretopo_made). Old run folders are refused.
+NEXT: Puddles' cage on the reposed sculpt (attachment test first); port the regression kit (run.py: the old layout).

@@ -21,25 +21,27 @@ def _txt(d) -> str:
 
 
 def _d(name):
-    from .artretopo_run import folder
-    return folder(name)
+    """the current sculpt's folder"""
+    from .artretopo_state import work
+    return work(name)
 
 
 # ---- start, look, measure
 @mcp.tool(structured_output=False)
 def retopo_start(name: str, mesh: str, concept: str | None = None, align: bool = True):
     """Start an artist retopo: copy the fused mesh (PLY) and the concept into the character's folder, check it,
-    turn it so its mirror plane is x = 0 (align), show a gridded front / side / top sheet beside the concept. Details:
-    guide(topic="retopo_start")."""
+    turn it so its mirror plane is x = 0 (align), show a gridded front / side / top sheet beside the concept. Given a
+    mesh this folder already knows, goes back to it with all made from it. Details: guide(topic="retopo_start")."""
     from . import artretopo_run as R, artretopo_study as St
     rep = R.start(name, mesh, concept, align)
     p, txt = St.views(name, "high", ("front", "side", "top"))
     out = [_img(p)]
-    c = next(iter(sorted(_d(name).glob("concept.*"))), None)
+    from .artretopo_state import Run
+    r = Run.open(name); c = r.d / r.state["concept"] if r.state["concept"] else None
     if c is not None and c.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"):
         from PIL import Image as PI
-        q = _d(name) / "study" / "concept.jpg"; PI.open(c).convert("RGB").save(q, quality=88); out.insert(0, _img(q))
-    return out + [f"folder {_d(name)}\ninput check: {_txt(rep)}\n{txt}\nnext: study the sculpt (retopo_look, "
+        q = r.w / "study" / "concept.jpg"; PI.open(c).convert("RGB").save(q, quality=88); out.insert(0, _img(q))
+    return out + [f"folder {r.d}, the current sculpt and all made from it in {r.w.name}/\ninput check: {_txt(rep)}\n{txt}\nnext: study the sculpt (retopo_look, "
                   "retopo_slices, retopo_measure), decide the loops (guide(topic=\"retopo\")), rebuild eyes / held "
                   "props (retopo_fit, retopo_fit_cylinder, retopo_primitives) if the concept has them, then retopo_cage"]
 
@@ -149,9 +151,8 @@ def retopo_clean(name: str, colour_from: str | None = None, smooth: int = 0, kee
     """Retopo prep: clean the fused mesh before its cage: colour_from "left" (+x) | "right" (-x) gives both sides
     the clean side's colours, mirrored (one side lit differently by the point cloud's views: a grey band, a white ear
     top); smooth = Taubin rounds against pitting (400 clears it on a 3 mm mesh; 0 on fur, drips, wool); keep = spheres
-    [{c, R}] left untouched (eyes, nostrils). Keeps high_raw.ply; undoes a retopo_repose (call it again after);
-    refused after retopo_primitives.
-    Details: guide(topic="retopo_clean")."""
+    [{c, R}] left untouched (eyes, nostrils). Makes a new mesh from the one as it came, so it undoes a retopo_repose;
+    the one before keeps its props and cages. Details: guide(topic="retopo_clean")."""
     from . import artretopo_clean as K, artretopo_study as St
     rep = K.clean(name, colour_from, smooth, keep, fade)
     p, txt = St.views(name, "high", ("front", "3q"), style="colour"); colour = _img(p)    # read before the next view
@@ -160,21 +161,21 @@ def retopo_clean(name: str, colour_from: str | None = None, smooth: int = 0, kee
 
 
 @mcp.tool(structured_output=False)
-def retopo_repose(name: str, pivot: list[float], gap: list[float], floor: float, theta: float = 65.0,
-                  top: list[float] | None = None, armpit: float | None = None, reach: float = 0.05):
+def retopo_repose(name: str, pivot: list[float], hands: dict, cut: list | dict | None, radius: float, theta: float = 65.0,
+                  reach: float = 0.03):
     """Retopo prep: the fused mesh into its bind stance, before any cage or props: both upper limbs turned out (theta
-    degrees from hanging, default 65) about the LEFT shoulder pivot [x, y, z] (mirrored for the right), the band where
-    they fused to the torso cut (|x| from gap[0] to gap[1], z from floor up to top; below `armpit` a hard split,
-    nothing cut) and filled, the torso's side rebuilt within `reach` metres of the cut on a robust fit. Only skin that
-    reaches the shoulder turns. Keeps the mesh as it came in high_rest.ply, writes repose.json (the cage's scope gets
-    `repose`: turn / unturn / arm_axes).
+    degrees from hanging, default 65) about the LEFT shoulder pivot [x, y, z] (mirrored for the right). You mark what
+    turns: hands {"left": [x, y, z], "right": [x, y, z]}, a point on each; cut, a closed loop of points on the skin along
+    the crease round the LEFT limb's root; radius, the farthest its skin lies from the line pivot - hand. Refused, with
+    what to change, when that skin can't be told from the body. The body within `reach` metres of the cut is rebuilt
+    smooth. Makes a new mesh, the one before is kept; the cage's scope gets `repose` (turn / unturn / arm_axes).
     Details: guide(topic="retopo_repose")."""
     from . import artretopo_repose as RP, artretopo_study as St
-    rep = RP.repose(name, pivot, gap, floor, theta, top, armpit, reach)
+    rep = RP.repose(name, pivot, hands, cut, radius, theta, reach)
     p, txt = St.views(name, "high", ("front", "side", "top"), style="clay")
     return [_img(p), _txt(rep) + "\n" + txt + "\nnext: check the armpits and the torso's sides close up (retopo_look "
-            "centre=... scale=...), call again with another pivot / gap if the arm root or torso is wrong, then design the "
-            "armhole loops (guide(topic=\"retopo\")) and retopo_cage"]
+            "centre=... scale=...), call again with another cut / pivot / reach if the arm root or torso is wrong, then "
+            "design the armhole loops (guide(topic=\"retopo\")) and retopo_cage"]
 
 
 # ---- the cage and the press
