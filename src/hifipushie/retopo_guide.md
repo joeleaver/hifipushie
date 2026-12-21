@@ -40,14 +40,24 @@ Horizontal ring directions: `az(deg)`, 0 = front (-y), 90 = +x side, 180 = back,
 2. Study: `retopo_slices` (horizontal and vertical cuts with numbers), `retopo_look` (gridded views of any part,
    `centre` + `scale` to frame a head or a hand), `retopo_measure` (a tip's extreme vertex, ray hits, a part's
    thickness, the colour at a point). Write down the numbers you will use (see "Study").
+2a. `retopo_clean(name, colour_from="left"|"right", smooth=40)`: one side lit differently in the point cloud (a grey
+   band down a flank, a white ear top) takes the clean side's colours, mirrored; pitting is smoothed (not fur).
+2b. `retopo_repose(name, pivot, gap, floor, armpit=...)`: ARMS INTO THE BIND A-POSE (65 deg out) before anything is
+   cut or caged, whenever the arms hang down or are fused to the torso (see "Bind in an A-pose").
 3. Eyes and props: if the concept has eyeballs that stand out (googly eyes) or a held / worn hard object (a canister,
    a cup, a weapon), rebuild each as a primitive: `retopo_fit` (sphere; pick an eye's vertices by colour: read the
    colour with `retopo_measure what="colour"`), `retopo_fit_cylinder` (from cross-sections), then `retopo_primitives` (cut
    them out of the sculpt -> high_body.ply). Skip for painted eyes and soft parts.
 4. `retopo_cage(name, code)`: your cage. Refused if it isn't a closed quad manifold (the refusal names the open
-   edges' places). Look at the red cage over the sculpt from every side before going on.
+   edges' places). Look at the red cage over the sculpt from every side before going on. After TWO closed body cages a
+   third is refused until the attachments have moved once (step 5b): design the sockets, then test them.
 5. `retopo_press`: subdivide, press, relax. Folds are counted and listed; look at them:
    `retopo_look(mesh="low", style="wire", folds=True, centre=..., scale=...)`. `retopo_check` repeats any check.
+5b. THE ATTACHMENT TEST, on the first pressed cage, before any bake: `retopo_armature` (it rigs the pressed cage
+   itself when there is no newer bake) then `retopo_rom(poses=["attach"])`: arms up (30 deg off vertical), arms down
+   (back to the concept's pose, reposed characters), arms forward, knee up, crouch, head turn. Fix what tears in the
+   cage. STOP-LOSS: two rounds per fault at most; a third means the attachment itself is wrong: rethink it from the
+   structure (where the root runs, what is invented), never another nudge of the same loops or a weight knob.
 6. `retopo_bake` (UVs from your seams, raw normal + colour bakes and masks) -> `retopo_fill` (the repairs) ->
    `retopo_assemble` (final.glb, shown beside the sculpt). `retopo_compare` renders any result beside the sculpt from
    any view; `retopo_look(mesh="final", style="flat")` shows the maps alone.
@@ -93,7 +103,39 @@ An artist turns the model round and measures it. You slice it.
 Rings from the hips to the shoulder tops (5-6 rings), the neck (2), then the head rings. Ring centres on the mirror
 plane: `centre=c.centre_of(z, pick)`. The shoulder holes are cells left out of the top band: `skip={3, 4, 11, 12}`.
 
-### Shoulders, and arms fused to the body
+### Bind in an A-pose (`retopo_repose`)
+A character bound arms-down tears in the armpit the first time it lifts an arm past ~120 deg: the skin under the arm
+has to open 150 deg about one joint (Max: five rounds of shoulder loops, pivots and weights on an arms-down bind all
+left arms_up crushed below and stretched above). Rigged characters bind with the arms ~65 deg out: arms-up is then
++85 deg and arms-down -65 deg, each inside what one joint's skin takes. So turn the SCULPT first, then design on it:
+`retopo_repose(name, pivot=[x, y, z], gap=[x_in, x_out], floor=z, armpit=z, top=[z_still, z_turned])`. Read every
+number off `retopo_slices` first:
+- pivot: the LEFT shoulder's pivot, on the arm's axis where it leaves the torso (the arm's centroid x at its root, the
+  shoulder's height);
+- gap: the cut band in |x|: x_in just past the torso's own half width under the arm, x_out a cm or two further, where
+  the arm alone starts. The band is deleted (and filled): the arm's inner skin and the armhole are DESIGNED in the cage;
+- floor: nothing below it moves (hips, legs); armpit: below it the slices show arm and torso apart: a hard split at
+  x_in there, nothing cut (a round belly wider than x_in under a hanging arm keeps its skin: Puddles);
+- top: the shoulder top's band: nothing above z_still moves (neck, chin), the arm turns whole below z_turned. Keep
+  z_still under the chin crease, or the rebuilt torso side reaches into the jowls.
+It keeps high_rest.ply (a rerun starts from it), rebuilds the torso's side near the cut on a robust fitted surface
+(front, back and belly keep their sculpt) and writes repose.json; the rig keeps the turn as its bind (the arms_down
+pose). Look at the result close up from the front and the 3/4 before any cage: a dent along the side or a step at the
+chin means wrong top / gap numbers: call again. The cage code then gets `repose` (`repose.turn(p, sd)`,
+`repose.unturn(p, sd)`: a rest-frame point on the sd arm to the A-posed frame and back; `repose.arm_axes(sd)`: the
+turned arm's out, forward and along-the-arm unit vectors).
+
+### Sockets first: the armhole and the hip roots are their own loops
+Before any other loop, design each socket as a loop that comes OUT OF THE TORSO'S LOOP FLOW (a hole of cells left
+out of the torso's rings, never a ring pasted onto the side): the armhole a 2 x 2-cell hole of 8 from the armpit up
+to the shoulder top (as tall as the arm is thick), the hips a pelvis floor with a hole per leg (thin or short legs)
+or a crotch split (wide legs). The arm grows out of its hole flush: `rings = c.limb_root(hole, target, steps=3,
+push=(sd * 0.018, 0, 0), bulge=0.008, outer=(sd, 0, 1), min_x=...)` lofts rings from the hole (pushed off the body)
+to the arm's own section at its root (target: points, same order as the hole), bulging the shoulder's cap; bridge
+the last ring to the arm's next ring. Under a raised (reposed) arm, widen the torso's rings at the armpit a little
+(a fillet: Max's FLARE 1.2 / 1.08 / 1.025 on the three rings under the hole): without it the 65 deg arm folds through.
+
+### Shoulders, and arms fused to the body (an arms-down bind)
 The shoulder root must be AS TALL AS THE ARM IS THICK (armpit to shoulder top = the arm's own thickness): a small root
 necks the raised arm through a hole. If the slices show the arm fused to the torso (the concept drew arms down):
 1. put the real armpit at the height that gives that root, even if the sculpt is fused above it;
@@ -102,7 +144,7 @@ necks the raised arm through a hole. If the slices show the arm fused to the tor
 3. the arm grows on smooth vertex TRACKS from the root to its first free ring: `mids = c.tracks(hole, ring0, down,
    pinned_out=(sd, 0, 0))` (cubic Hermite: each track leaves the body along the sculpt's normal and arrives along the
    arm; tracks starting on invented vertices leave sideways and stay invented). Bridge hole -> mids -> rings.
-The rig adds a shoulder half-angle helper and gives the clavicle 0.3 of any arm lift past 60 deg.
+The rig adds a shoulder half-angle helper; a TURNED (custom) arm pose gives the clavicle 0.3 of any lift past 60 deg (aimed poses, all the standard ones, take none).
 
 ### Limbs fused along their length (a wing pressed to the flank, an arm glued to the side)
 Where the slices show one region for body + limb all the way down, give the limb its own cross-section: `c.ring_clip(
@@ -126,6 +168,8 @@ a box tip picks the neighbouring toe); close a 4-ring toe with `c.close_small(ri
 a fan of quads to a point folds).
 
 ### Legs: thin or wide
+- No Leg (knee) helper bone on short legs (the default helpers are Arm and ForeArm): on Max it spread the knee's bend
+  up the thigh and down the shin (a rubbery crouch). Ask for it (`helpers=["Arm", "ForeArm", "Leg"]`) only on long legs.
 - THIN legs (a goat's, a bird's): close the torso with a pelvis FLOOR (`cap_grid(T[0], 4, 4, ...)`) and cut a hole
   in it per leg, sized to the leg (`holes={(3, 1), (3, 2), (0, 1), (0, 2)}`). The crotch between the holes belongs to
   the hips. (A half-hip loop as the root of a 5 cm leg swings the whole crotch with it.)
@@ -237,7 +281,7 @@ says `relax_skipped`; give such a part `after=0` too.
 Joints you give (metres, LEFT side for paired joints; read them off slices and side views; inside the body, at the
 joint's pivot, not on the surface): hips, spine, spine1, spine2, neck, head, head_top, clavicle, shoulder, elbow,
 wrist, hand_end, hip, knee, ankle, toe, toe_end; for a mouth: jaw (the hinge, under the ear) and jaw_tip (the chin).
-The rig: Mixamo bone names (`mixamorig:`), bone heat weights, half-angle helpers on shoulder, elbow and knee, the
+The rig: Mixamo bone names (`mixamorig:`), bone heat weights, half-angle helpers on shoulder and elbow (knee on request), the
 clavicle taking 0.3 of an arm lift past 60 deg, a Jaw leaf bone under Head driven by the cage's jaw group, the mouth
 inside on the head (+ jaw) only, empty vertices copying their nearest weighted neighbour, props parented rigidly
 (eyes to Head; a held prop to Jaw), LOD1 weights copied from the full mesh.
@@ -260,6 +304,11 @@ down, the hand aimed over the rim) and a search over the fingers' curl (the tips
 wheel is drawn only in that pose. Never hand-set grip angles.
 
 ## Range of motion (`retopo_rom`)
+EVERY ARM POSE IS AIMED (a direction in the world, not a turn from the bind), so an A-pose bind and an arms-down bind
+are asked for the same motion; arms_down (reposed characters only) aims each arm back where the concept drew it.
+`poses=["attach"]` runs the attachment test (arms_up_150, arms_down, arms_forward_90, knee_up_100, crouch,
+head_turn_60): on the FIRST pressed cage, rigged without a bake. (Before 2026-12-21 arms_side_80, arms_forward_90,
+arms_back_40 and elbows_120 turned from the bind: an A-posed character's numbers from then need a rerun.)
 16 standard poses: rest, arms_side_80, arms_up_150, arms_forward_90, arms_back_40, elbows_120, leg_forward_80, knee_up_100,
 leg_back_35, leg_side_40, crouch, spine_forward_40, spine_side_30, spine_twist_45, head_turn_60, head_down_up,
 mouth_open_20. The director's limits: arms "up" means each arm AIMED 30 deg off vertical, out to the side, not
@@ -352,7 +401,7 @@ kept) and part_<name>.ply per part. cut shapes: {type: sphere, c, R} or
 
 ### `retopo_cage`
 `retopo_cage(name, code, part=None)`: code is Python run with: `c` (the Cage), `s` (the body sculpt), `full` (the whole sculpt), `low` (the pressed body, if any),
-`props` (props.json), `az`, `X`, `Y`, `Z`, `np`, `math`, `fit_sphere`. Cage API:
+`props` (props.json), `az`, `X`, `Y`, `Z`, `np`, `math`, `fit_sphere`, `repose` (after retopo_repose, else None). Cage API:
 - vertices: `c.add(p)`, `c.put(i, p)`, `c.pin(i | [i...])`, `c.V[i]`
 - sculpt: `c.front(x, z)`, `c.top(x, y)`, `c.bottom(x, y)`, `c.crease(x, z_lo, z_hi)`, `c.hit(origin, d, last=False)`, `c.closest(p)`,
   `c.centre_of(z, pick)`, `c.extreme(lo, hi, direction)`; `s.slice(origin, normal, u, v)` -> regions (`.centroid`,
@@ -361,11 +410,14 @@ kept) and part_<name>.ply per part. cut shapes: {type: sphere, c, R} or
   `c.ring_even(origin, normal, u, v, n, pick2d, start_dir, ccw=True)`, `c.ring_clip(origin, normal, u, v, n,
   keep_side=((x, y), (nx, ny)), pick2d, start_dir, ccw=True, pin_inner=True)`, `c.dirs_from(loop, centre_xy, axes=(0, 1))`,
   `c.inset(loop, centre_xz, scale)`, `c.snap_to_sphere(loop, centre, R, axis, theta_deg)` (points),
-  `c.tracks(hole, ring0, down, pinned_out=None, n=2)` (rings)
+  `c.tracks(hole, ring0, down, pinned_out=None, n=2)` (rings), `c.limb_root(hole, target, steps=3, push=None,
+  bulge=0.0, outer=None, min_x=None, pin=True)` (rings, bridged from the hole: a limb grown flush out of its socket)
 - faces: `c.bridge(a, b, skip=())`, `c.bridge_new(prev, points, pin=False)`, `c.quad(a, b, c, d)`,
   `c.cap_grid(loop, nx, ny, interior)` -> {(i, j): vertex}, `c.fill(grid, nx, ny, holes=())`, `c.cap6(r)`,
   `c.cap8(r, centre_point, pin=False)`, `c.close_to(r, tip_point)`
-- `c.split(path, offset=(0, 0, 0.0015))` -> {vertex: upper copy}, `c.bag(opening, rings)` -> (rings, cap),
+- `c.split(path, offset=(0, 0, 0.0015))` -> {vertex: upper copy}, `c.bag(opening, rings)` -> (rings, cap): each ring
+  `(shrink, depth, height)` = width as a fraction of the opening's, metres behind it (deeper each ring), FULL height
+  in metres (checked),
   `c.extreme_cone(origin, direction, deg=12, min_dist=0.03, box=None)`, `c.close_small(ring4, tip)`
 - `c.mouth(r1, r2, lip=[1, 2, 3], gap=0.0005, bag=((0.95, 0.005, 0.0015), (0.75, 0.018, 0.016), (0.5, 0.04,
   0.022)), jaw_extra=[])`
@@ -410,12 +462,31 @@ per tag.
 low.ply (clay); views [{name, view: [dx, dy, dz] (from the target toward the camera), target: [x, y, z], scale}];
 head frames the standard head view.
 
+### `retopo_clean`
+`retopo_clean(name, colour_from=None, smooth=0, keep=None, fade=0.01)`: before retopo_repose and retopo_primitives
+(refused after). Seconds. Colour: each vertex on the other side takes the colour of the source side's vertex nearest
+its mirror point, blended over 1.2 cm at the middle (clean.json: the mean RGB difference between the sides before
+and after). Smooth: Taubin (no volume loss) removes noise a few edges wide; lumps of 4 cm and more stay (they are
+the fused field's, smoothing them melts ears and snouts). Writes high.ply, keeps high_raw.ply (a rerun starts from it).
+
+### `retopo_repose`
+`retopo_repose(name, pivot, gap, floor, theta=65, top=None, armpit=None, reach=0.05)`: see "Bind in an A-pose". Before
+retopo_primitives (refused after it: props are cut from the reposed sculpt). ~30 s. Writes high.ply (reposed),
+high_rest.ply (once: the sculpt as it came), repose.json (the numbers, moved vertices, holes filled, parts, the torso
+fit's sigma); returns a clay front / side / top sheet. A cage or press of the old pose is flagged `stale`.
+The rebuilt side takes the torso's colour from past `reach` (the old join's shade stained it): run retopo_clean first,
+and look at the sheet's sides if the character is patterned there. `parts` should be 3; otherwise there is a `warning`.
+
 ### `retopo_armature`
-`retopo_armature(name, joints, helpers=["Arm","ForeArm","Leg"])`: see Rig. ~1 minute. Writes rigged.glb, rigged.blend,
-rig.json (bones, helpers, jaw vertices, which bone holds each prop, LOD1 weights).
+`retopo_armature(name, joints, helpers=["Arm","ForeArm"])`: see Rig. ~1 minute. Rigs final.glb, else low_uv.glb, when
+newer than low.ply; else the pressed cage itself (low.ply, its pressed parts and lod1.ply: the EARLY rig for the
+attachment test, no UVs). Writes rigged.glb, rigged.blend, rig.json (bones, helpers, jaw vertices, which bone holds
+each prop, LOD1 weights, the repose bind, `early`).
 
 ### `retopo_rom`
-`retopo_rom(name, poses=None, clavicle=0.3, close=None, close_ups=True)`: see Range of motion. ~2-4 minutes. Returns
+`retopo_rom(name, poses=None, clavicle=0.3, close=None, close_ups=True)`: see Range of motion; `"attach"` in poses
+expands to the attachment test; clavicle is the share for your own TURNED arm poses (aimed ones take none). On an
+early rig the answer says `early_rig`; retopo_lod and retopo_report refuse an early rig or one older than final.glb. ~2-4 minutes. Returns
 the ROM sheet (every pose, front + 3/4), the standard close-ups, the mouth close-ups, your close-ups, the numbers.
 
 ### `retopo_lod`

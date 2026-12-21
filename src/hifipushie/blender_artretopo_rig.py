@@ -3,9 +3,12 @@ blender_artretopo_posecheck.py loads rigged.blend).
     blender -b --factory-startup --python blender_artretopo_rig.py -- job.json
 job: dir, joints ({name: [x, y, z]}, the LEFT side (+x) for paired joints; see JOINTS; "fingers": {name: [4 points
 from the knuckle to the tip]} adds Left/RightHand<name>1..3 chains: a hand's fingers, a wing tip's feathers),
-helpers (joints that get a half-angle bend helper: default Arm, ForeArm, Leg = shoulder, elbow, knee), clavicle (the share of an arm's lift past
+helpers (joints that get a half-angle bend helper: default Arm, ForeArm = shoulder, elbow; Leg (knee) only on request:
+it made short legs rubbery), source (final.glb, low_uv.glb or low.ply: artretopo_steps.rig_source), bind (the
+repose: {theta, pivot}, kept in rig.json for the arms_down pose), clavicle (the share of an arm's lift past
 60 deg the clavicle takes: 0.3), helper_smooth, jaw_smooth, (nothing else).
-Reads final.glb (else low_uv.glb), low.ply + low_groups.json (the jaw), props.json (which bone holds each prop).
+Reads the source (low.ply = the EARLY rig on the pressed cage: no UVs, its separately pressed parts part_<name>_low.ply
+and lod1.ply beside it), low.ply + low_groups.json (the jaw), props.json (which bone holds each prop).
 Writes rigged.glb, rigged.blend, rig.json (bones, helpers, joints, object names, weighting numbers).
 
 Weighting: import with merge_vertices=True (glTF splits vertices at UV seams; bone heat then tears them), Blender
@@ -26,8 +29,14 @@ import blender_artretopo_weights as W  # noqa: E402
 PFX = "mixamorig:"
 J = C.job(); D = J["dir"]; JT = J["joints"]
 sc = C.reset()
-SRC = f"{D}/final.glb" if os.path.exists(f"{D}/final.glb") else f"{D}/low_uv.glb"
-bpy.ops.import_scene.gltf(filepath=SRC, merge_vertices=True)
+SRC = f"{D}/{J.get('source') or ('final.glb' if os.path.exists(f'{D}/final.glb') else 'low_uv.glb')}"
+if SRC.endswith(".ply"):                      # the early rig: the pressed cage, its parts and LOD1, no bake
+    import glob
+    for f in [SRC] + sorted(glob.glob(f"{D}/part_*_low.ply")) + ([f"{D}/lod1.ply"] if os.path.exists(f"{D}/lod1.ply") else []):
+        bpy.ops.wm.ply_import(filepath=f)
+        bpy.context.selected_objects[0].name = os.path.basename(f)[:-4]
+else:
+    bpy.ops.import_scene.gltf(filepath=SRC, merge_vertices=True)
 meshes = [o for o in sc.objects if o.type == "MESH"]
 body = max(meshes, key=lambda o: len(o.data.vertices)); body.name = "body"
 LODS = [o for o in meshes if o.name.startswith("lod")]
@@ -84,7 +93,8 @@ J["joints"] = JT
 HELP, winfo = W.run(J, D, body, rig, BONES, PFX)
 for o in props:
     base = o.name.split(".")[0]
-    bone = HOLD.get(base, "Head") if not base.startswith("eye") else "Head"
+    key = base[5:-4] if base.startswith("part_") and base.endswith("_low") else base    # the early rig's part_<name>_low
+    bone = HOLD.get(key, HOLD.get(base, "Head")) if not base.startswith("eye") else "Head"
     if bone == "Jaw" and "jaw" not in JT:
         bone = "Head"
     mw = o.matrix_world.copy(); o.parent = rig; o.parent_type = "BONE"; o.parent_bone = PFX + bone
@@ -101,6 +111,7 @@ for lo in LODS:
     am = lo.modifiers.new("arm", "ARMATURE"); am.object = rig; lo.parent = rig
     info["lod1"] = {"faces": len(lo.data.polygons), "groups": len(lo.vertex_groups)}
 json.dump({"bones": BONES, "helpers": HELP, "joints": JT, "prefix": PFX, "body": body.name, "rig": rig.name,
+           "bind": J.get("bind"), "early": SRC.endswith(".ply"),
            "lods": [o.name for o in LODS], "props": [o.name for o in props], "info": info},
           open(f"{D}/rig.json", "w"), indent=1)
 C.select_only(body, rig, *LODS, *props, active=rig)

@@ -118,10 +118,22 @@ JOINTS = ("hips", "spine", "spine1", "spine2", "neck", "head", "head_top", "clav
           "hand_end", "hip", "knee", "ankle", "toe", "toe_end")
 
 
-def rig(name: str, joints: dict, helpers=("Arm", "ForeArm", "Leg"), helper_smooth: int = 6, jaw_smooth: int = 4) -> dict:
+HELPERS = ("Arm", "ForeArm")     # no Leg (knee) helper by default: on short legs it spread the bend (Max's rubbery crouch)
+
+
+def rig_source(d: Path) -> str:
+    """what the rig weights: final.glb, else low_uv.glb, when that is newer than low.ply; else low.ply itself (the
+    EARLY rig: the pressed cage straight after the press, no bake, so the attachment poses are tried on the first cage;
+    a bake of an older cage is never rigged)"""
+    low = (d / "low.ply").stat().st_mtime
+    for f in ("final.glb", "low_uv.glb"):
+        if (d / f).exists() and (d / f).stat().st_mtime >= low:
+            return f
+    return "low.ply"
+
+
+def rig(name: str, joints: dict, helpers=HELPERS, helper_smooth: int = 6, jaw_smooth: int = 4) -> dict:
     d = folder(name); need(d, "low.ply")
-    if not ((d / "final.glb").exists() or (d / "low_uv.glb").exists()):
-        raise ValueError("rig needs the baked mesh: run retopo_bake (and retopo_assemble) first")
     miss = [j for j in JOINTS if j not in joints]
     if miss:
         raise ValueError(f"joints missing: {miss} (paired joints are given for the LEFT side, +x; 'jaw' + 'jaw_tip' "
@@ -132,8 +144,10 @@ def rig(name: str, joints: dict, helpers=("Arm", "ForeArm", "Leg"), helper_smoot
         if joints[j][0] <= 0:
             raise ValueError(f"joint {j} is at x = {joints[j][0]}: paired joints are given for the LEFT side (+x)")
     (d / "joints.json").write_text(json.dumps(joints, indent=1))
+    bind = json.loads((d / "repose.json").read_text()) if (d / "repose.json").exists() else None
     blender("rig", {"dir": str(d), "joints": joints, "helpers": list(helpers), "helper_smooth": helper_smooth,
-                    "jaw_smooth": jaw_smooth}, GB["rig"], timeout=3600)
+                    "jaw_smooth": jaw_smooth, "source": rig_source(d),
+                    "bind": {"theta": bind["theta"], "pivot": bind["pivot"]} if bind else None}, GB["rig"], timeout=3600)
     return json.loads((d / "rig.json").read_text())["info"]
 
 
@@ -150,6 +164,8 @@ def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict
         f.unlink()
     blender("posecheck", job, GB["posecheck"], timeout=5400)
     out = json.loads((d / "rom.json").read_text())
+    if json.loads((d / "rig.json").read_text()).get("early"):
+        out["early_rig"] = "the pressed cage (no bake): the attachment test; re-rig after retopo_assemble"
     sheets.rom_sheet(d, list(out["poses"]))
     sheets.close_sheet(d)
     lines = [f"{k} {v}" for k, v in out["poses"].items()]
@@ -159,8 +175,18 @@ def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict
     return out
 
 
+def shipped_rig(d: Path):
+    """refuse an EARLY rig (the pressed cage, rigged for the attachment test) or a rig older than final.glb where
+    the finished, baked character is needed: re-rig after retopo_assemble"""
+    rj = json.loads((d / "rig.json").read_text())
+    if rj.get("early") or ((d / "final.glb").exists() and (d / "rigged.blend").stat().st_mtime
+                           < (d / "final.glb").stat().st_mtime):
+        raise ValueError("the rig is of the pressed cage, not the baked character: run retopo_armature again after "
+                         "retopo_assemble (same joints), then retopo_rom")
+
+
 def lod(name: str) -> dict:
-    d = folder(name); need(d, "rigged.blend", "rig.json")
+    d = folder(name); need(d, "rigged.blend", "rig.json"); shipped_rig(d)
     blender("posecheck", {"dir": str(d), "mode": "lod"}, GB["posecheck"])
     return json.loads((d / "lod1.json").read_text())
 

@@ -235,8 +235,19 @@ class Cage:
 
     def bag(self, mouth, rings=((0.75, 0.045, 0.016), (0.5, 0.075, 0.022))):
         """a mouth bag behind any opening loop `mouth` (corner, lower edge ..., corner, upper edge ...; even length):
-        ellipse rings ((shrink, depth, height) each) and a (len/2 - 2) x 2 cap; all pinned. Returns (rings, cap grid)"""
+        ellipse rings and a (len/2 - 2) x 2 cap; all pinned. Each ring is (shrink, depth, height): its width as a
+        fraction of the opening's width (0-1], how far behind the opening's centre it sits (metres, > 0, deeper each
+        ring) and its FULL height (metres, > 0). Returns (rings, cap grid)"""
         from .artretopo_mouth import sock
+        last = 0.0
+        for k, r in enumerate(rings):
+            if len(r) != 3:
+                raise ValueError(f"bag ring {k}: (shrink, depth, height), got {r!r}")
+            shrink, depth, height = r
+            if not (0 < shrink <= 1 and depth > last and height > 0):
+                raise ValueError(f"bag ring {k} {tuple(r)!r}: needs 0 < shrink <= 1, depth (metres behind the "
+                                 f"opening) > the ring before's ({last}), height (full, metres) > 0")
+            last = depth
         mc = np.mean([self.V[i] for i in mouth], axis=0); ring = mouth; out = []
         for shrink, depth, height in rings:
             ring = self.bridge_new(ring, sock(self, mouth, mc, shrink, depth, height), pin=True); out.append(ring)
@@ -283,6 +294,35 @@ class Cage:
                 if inv:
                     self.pinned.add(m_[-1])
         return mids
+
+    def limb_root(self, hole, target, steps=3, push=None, bulge=0.0, outer=None, min_x=None, pin=True):
+        """a limb grown FLUSH out of a designed socket: `steps` rings lofted from the socket loop `hole` (cage vertex
+        ids) to `target` (the limb's own section at its root: points, same count and order as the hole), bridged from
+        the hole; ring k at t = k / steps is (1 - t) * (hole + push) + t * target, so the last ring IS the target.
+        push (a vector, metres): moves the early rings off the body (fades out with t) so the skin leaves the torso
+        before it turns. bulge (metres) rounds the root's cap: vertices on the `outer` side (a direction: the shoulder's
+        top and outside) swell out from the section's centre by bulge * sin(pi t). min_x keeps |x| >= min_x (the
+        limb's inner side off the torso). pin: the rings are invented (a raised arm's skin, not the fused sculpt).
+        Returns the rings; bridge the last to the limb's next ring yourself."""
+        if len(hole) != len(target):
+            raise ValueError(f"limb_root: a hole of {len(hole)} vertices and a target of {len(target)} points")
+        if steps < 1:
+            raise ValueError("limb_root: steps >= 1")
+        H = np.array([self.V[i] for i in hole], float); E = np.asarray(target, float)
+        push = np.zeros(3) if push is None else np.asarray(push, float)
+        ec = E.mean(axis=0); rad = E - ec; rad /= np.maximum(np.linalg.norm(rad, axis=1, keepdims=True), 1e-9)
+        if outer is not None and bulge:
+            o = np.asarray(outer, float); o /= np.linalg.norm(o); w = np.clip(rad @ o, 0.0, None)
+        else:
+            w = np.zeros(len(E))
+        rings, prev = [], list(hole)
+        for k in range(1, steps + 1):
+            t = k / steps
+            P = (1 - t) * (H + push) + t * E + (bulge * math.sin(math.pi * t) * w)[:, None] * rad
+            if min_x is not None:
+                P[:, 0] = np.sign(P[:, 0]) * np.maximum(np.abs(P[:, 0]), min_x)
+            prev = self.bridge_new(prev, list(P), pin=pin); rings.append(prev)
+        return rings
 
     # ---- the mouth (artretopo_mouth has the reasons)
     def mouth(self, r1, r2, lip=(1, 2, 3), **kw):

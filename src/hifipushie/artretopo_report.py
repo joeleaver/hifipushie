@@ -23,6 +23,8 @@ def write(name: str, decisions: str, out_dir: str | None = None) -> str:
     miss = [f for f in NEED if not (d / f).exists()]
     if miss:
         raise ValueError(f"not finished: {miss} missing (press, bake, fill, assemble, rig, rom, lod first)")
+    from .artretopo_steps import shipped_rig
+    shipped_rig(d)
     if len(decisions.strip()) < 200:
         raise ValueError("decisions: write the log (what you read off the sculpt, every loop decision and why, what "
                          "you changed after each look, what is still wrong): a few paragraphs at least")

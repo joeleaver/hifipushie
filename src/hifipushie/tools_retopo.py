@@ -143,6 +143,38 @@ def retopo_primitives(name: str, eyes: list[dict] | None = None, items: list[dic
     return [_img(p), _txt(rep) + "\n" + txt]
 
 
+@mcp.tool(structured_output=False)
+def retopo_clean(name: str, colour_from: str | None = None, smooth: int = 0, keep: list[dict] | None = None,
+                 fade: float = 0.01):
+    """Clean the fused sculpt before anything is built on it: colour_from "left" (+x) | "right" (-x) gives both sides
+    the clean side's colours, mirrored (one side lit differently by the point cloud's views: a grey band, a white ear
+    top); smooth = Taubin rounds against pitting (20-60 on a dense fused mesh; 0 on fur, drips, wool); keep = spheres
+    [{c, R}] left untouched (eyes, nostrils). Keeps high_raw.ply; refused after retopo_repose / retopo_primitives.
+    Details: guide(topic="retopo_clean")."""
+    from . import artretopo_clean as K, artretopo_study as St
+    rep = K.clean(name, colour_from, smooth, keep, fade)
+    p, txt = St.views(name, "high", ("front", "3q"), style="colour"); colour = _img(p)    # read before the next view
+    q, _ = St.views(name, "high", ("front", "3q"), style="clay")
+    return [colour, _img(q), _txt(rep) + "\n" + txt + "\nnext: retopo_repose (arms hanging or fused) or retopo_cage"]
+
+
+@mcp.tool(structured_output=False)
+def retopo_repose(name: str, pivot: list[float], gap: list[float], floor: float, theta: float = 65.0,
+                  top: list[float] | None = None, armpit: float | None = None, reach: float = 0.05):
+    """Turn the sculpt's arms out into the bind A-pose (theta degrees from hanging, default 65) about the LEFT shoulder
+    pivot [x, y, z] (mirrored for the right), cut the band where arm and torso fused (|x| from gap[0] to gap[1], z
+    from floor up to top; below `armpit` a hard split, nothing cut), fill it and rebuild the torso's side within `reach`
+    metres of the cut on a robust fit. Before any cage or props; keeps the
+    sculpt as it came in high_rest.ply, writes repose.json (the cage's scope gets `repose`: turn / unturn / arm_axes).
+    Details: guide(topic="retopo_repose")."""
+    from . import artretopo_repose as RP, artretopo_study as St
+    rep = RP.repose(name, pivot, gap, floor, theta, top, armpit, reach)
+    p, txt = St.views(name, "high", ("front", "side", "top"), style="clay")
+    return [_img(p), _txt(rep) + "\n" + txt + "\nnext: check the armpits and the torso's sides close up (retopo_look "
+            "centre=... scale=...), call again with another pivot / gap if the arm root or torso is wrong, then design the "
+            "armhole loops (guide(topic=\"retopo\")) and retopo_cage"]
+
+
 # ---- the cage and the press
 @mcp.tool(structured_output=False)
 def retopo_cage(name: str, code: str, part: str | None = None):
@@ -218,7 +250,7 @@ def retopo_armature(name: str, joints: dict, helpers: list[str] | None = None) -
     a Jaw bone), weight it (bone heat, half-angle helpers, the cage's jaw group, empty vertices from their
     neighbours), parent the accessories, weight LOD1; write rigged.glb and rigged.blend. Details: guide(topic="retopo_armature")."""
     from . import artretopo_steps as S
-    return _txt(S.rig(name, joints, tuple(helpers or ("Arm", "ForeArm", "Leg")))) + "\nnext: retopo_rom"
+    return _txt(S.rig(name, joints, tuple(helpers) if helpers else S.HELPERS)) + "\nnext: retopo_rom"
 
 
 @mcp.tool(structured_output=False)

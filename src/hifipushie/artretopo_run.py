@@ -53,6 +53,8 @@ def start(name: str, mesh: str, concept: str | None = None, align: bool = True) 
         raise ValueError("mesh: give the fused sculpt as PLY (oxidegen make_point_cloud's mesh_ply file)")
     if src.resolve() != (d / "high.ply").resolve():
         shutil.copy(src, d / "high.ply")
+        for f in ("high_rest.ply", "repose.json", "high_raw.ply", "clean.json"):    # an older sculpt's: never reused
+            (d / f).unlink(missing_ok=True)
     if concept:
         c = Path(concept); shutil.copy(c, d / ("concept" + c.suffix.lower()))
     m = Mesh.load(d / "high.ply"); rep = check.check_input(m)
@@ -128,7 +130,9 @@ def props(name: str, eyes=None, items=None, cut=None, margin: float = 0.006, par
 
 # ---- the cage
 CAGE_SCOPE_DOC = ("c (Cage), s (the body sculpt), full (the whole sculpt), low (the pressed body, if any), props (props.json), "
-                  "az, X, Y, Z, np, math, fit_sphere")
+                  "az, X, Y, Z, np, math, fit_sphere, repose (after retopo_repose: its record + turn / unturn / arm_axes, "
+                  "else None)")
+UNTESTED_CAGES = 2     # closed body cages allowed before the attachment poses have been tried (retopo_rom)
 
 
 def cage(name: str, code: str, part: str | None = None) -> dict:
@@ -148,14 +152,27 @@ def cage(name: str, code: str, part: str | None = None) -> dict:
     c = Cage(full, body)
     P = json.loads((d / "props.json").read_text()) if (d / "props.json").exists() else {"eyes": [], "props": []}
     n = 1 + max([int(p.stem[len(stem) + 2:]) for p in d.glob(f"{stem}_v*.py") if p.stem[len(stem) + 2:].isdigit()] or [0])
+    passed = json.loads((d / "cage_passed.json").read_text()) if (d / "cage_passed.json").exists() else []
+    first = d / f"cage_v{passed[0]}.py" if passed else None
+    tested = (d / "rom.json").exists() and first is not None and first.exists() and \
+        (d / "rom.json").stat().st_mtime >= first.stat().st_mtime
+    if not part and len(passed) >= UNTESTED_CAGES and not tested:
+        raise ValueError(f"cage v{n} refused: {len(passed)} closed body cages (v{', v'.join(map(str, passed))}) and the "
+                         "attachments never moved. Press one, rig it "
+                         "(retopo_armature works on the pressed cage, no bake) and run retopo_rom poses=[\"attach\"] "
+                         "(arms up 30 deg off vertical, arms down, arms forward, knee up, crouch, head turn) first: the "
+                         "shoulder and hip roots decide the cage, and every round spent on a cage they will tear is lost.")
     (d / f"{stem}_v{n}.py").write_text(code); (d / f"{stem}.py").write_text(code)
     low = Sculpt(d / "low.ply") if (d / "low.ply").exists() else None
+    from . import artretopo_repose as RP
     scope = {"c": c, "s": body, "full": full, "low": low, "props": P, "az": az, "X": X, "Y": Y, "Z": Z, "np": np,
-             "math": math, "fit_sphere": fit_sphere}
+             "math": math, "fit_sphere": fit_sphere, "repose": RP.scope(d)}
     exec(compile(code, str(d / f"{stem}_v{n}.py"), "exec"), scope)
     V, F = c.save(str(d / f"{stem}.ply"))
     rep = check.check_cage(V, F)
     rep.update({"version": n, "pinned": len(c.pinned & {i for q in c.F for i in q}), "seam_edges": len(c.seams),
                 "groups": {k: len(v) for k, v in c.groups.items()}})
     (d / f"{stem}_check.json").write_text(json.dumps(rep, indent=1))
+    if not part and not rep["faults"]:
+        (d / "cage_passed.json").write_text(json.dumps(passed + [n]))
     return rep

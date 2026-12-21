@@ -1,13 +1,14 @@
 """Artist retopo, step 5 (Blender): the range of motion on rigged.blend, or LOD1's own export.
     blender -b --factory-startup --python blender_artretopo_posecheck.py -- job.json
 job: dir; mode "rom" (default) or "lod";
-  rom: poses (names of the standard set and / or {name: [[bone, [axis], degrees] | [bone, "aim", [direction]], ...]};
-       default: the whole standard set, + "wheel_grip" when the joints hold a "wheel" {c, r, tilt} and "fingers": a
+  rom: poses (names of the standard set (artretopo_poses.standard: arms_down when the rig was reposed), "attach" (the
+       attachment poses), and / or {name: [[bone, [axis], degrees] | [bone, "aim", [direction]], ...]}; default: the
+       whole standard set, + "wheel_grip" when the joints hold a "wheel" {c, r, tilt} and "fingers": a
        two-bone IK grip solved by a curl search), clavicle, close (your own close-ups {name: {view, target, scale}}; "name" is a
        pose name, "name#tag" for a second view of it), close_ups (true: the standard close-ups as well).
   Writes rom.json, rom_<pose>_{front,3q}.png, lod1_<pose>.png, close_<pose>.png.
   lod: writes lod1_rigged.glb (LOD1 + the rig + the props) and lod1_rest.png.
-blender_artretopo_rom.py holds the poses, the measures and the framing."""
+artretopo_poses.py holds the poses; blender_artretopo_rom.py the measures and the framing."""
 import json
 import os
 import sys
@@ -16,6 +17,7 @@ import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blender_artretopo_common as C  # noqa: E402
+import artretopo_poses as POSES  # noqa: E402
 import blender_artretopo_rom as ROM  # noqa: E402
 
 J = C.job(); D = J["dir"]
@@ -45,15 +47,16 @@ if J.get("mode") == "lod":
     print("LOD EXPORTED")
     raise SystemExit(0)
 
-want = J.get("poses") or [n for n in ROM.POSES if n != "mouth_open_20" or "jaw" in J["joints"]]
+STD = POSES.standard(J["joints"], RJ.get("bind"))
+want = POSES.expand_names(J.get("poses") or list(STD), J["joints"], RJ.get("bind"))
 poses = {"rest": []}
 for p in want:
     if p == "wheel_grip":
         continue                    # solved below (two-bone IK + a curl search) when the joints hold a wheel
     if isinstance(p, str):
-        if p not in ROM.POSES:
-            raise SystemExit(f"no standard pose {p!r}: {list(ROM.POSES)}")
-        poses[p] = ROM.POSES[p]
+        if p not in STD:
+            raise SystemExit(f"no standard pose {p!r}: {list(STD)} (or \"attach\": {POSES.ATTACH})")
+        poses[p] = STD[p]
     else:
         for k, v in p.items():
             poses[k] = ROM.spec_of(v)
