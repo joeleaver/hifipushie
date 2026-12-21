@@ -19,6 +19,7 @@ Writes high.ply (reposed), keeps high_rest.ply (the sculpt as it came: a rerun s
 turn: the rig keeps it as its bind so retopo_rom's arms_down turns the arms back to the concept's pose)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import shutil
@@ -29,6 +30,29 @@ import numpy as np
 
 GB = 4.0
 THETA = 65.0
+
+
+def sha(f: Path) -> str:
+    return hashlib.sha256(Path(f).read_bytes()).hexdigest()
+
+
+def place(src: Path, dst: Path):
+    """src copied to dst whole or not at all"""
+    tmp = dst.with_name(dst.name + ".part"); shutil.copy(src, tmp); tmp.replace(dst)
+
+
+def is_turned(d: Path) -> bool:
+    """high.ply is a mesh a repose made (its record lists every one by content), not a sculpt put there since"""
+    f = d / "repose.json"
+    if not f.exists():
+        return False
+    made = json.loads(f.read_text()).get("turned")          # None: a record from before contents were noted
+    return made is None or sha(d / "high.ply") in made
+
+
+def unturned(d: Path) -> Path:
+    """the sculpt as it came or as cleaned, whatever call stopped halfway"""
+    return d / ("high_rest.ply" if is_turned(d) else "high.ply")
 
 
 def _turn(p, sd, piv, theta_deg, inverse=False):
@@ -45,7 +69,10 @@ def scope(d: Path):
     f = Path(d) / "repose.json"
     if not f.exists():
         return None
-    R = json.loads(f.read_text()); th, piv = R["theta"], R["pivot"]
+    R = json.loads(f.read_text())
+    if R.get("turned") and sha(Path(d) / "high.ply") != R["turned"][-1]:
+        raise ValueError("high.ply is not the mesh repose.json describes (a call stopped halfway): call retopo_repose again")
+    th, piv = R["theta"], R["pivot"]
 
     def arm_axes(sd):
         t = math.radians(th)                  # out: the shoulder's top / outer side; fwd: -y (the face); up the arm
@@ -86,8 +113,9 @@ def repose(name: str, pivot, gap, floor: float, theta: float = THETA, top=None, 
         raise ValueError("reach: metres from the cut, 0.005-0.2")
     if not (top[0] > top[1] > floor):
         raise ValueError("top = [z_still, z_turned] with z_still > z_turned > floor")
-    if not (d / "repose.json").exists():      # high.ply is the sculpt as it came or as cleaned: a high_rest.ply without
-        shutil.copy(d / "high.ply", d / "high_rest.ply")     # its repose.json is a failed call's, maybe older than the clean
+    again = is_turned(d)
+    if not again:                             # high.ply is the sculpt as it came or as cleaned: any high_rest.ply is older
+        place(d / "high.ply", d / "high_rest.ply")
     job = {"dir": str(d), "src": "high_rest.ply", "dst": "high_reposed.ply", "theta": theta, "pivot": pivot, "gap": gap,
            "top": top, "floor": float(floor), "armpit": None if armpit is None else float(armpit), "reach": float(reach)}
     blender("repose", job, GB)
@@ -98,9 +126,20 @@ def repose(name: str, pivot, gap, floor: float, theta: float = THETA, top=None, 
             rec.setdefault("stale", []).append(f)
     for f in ("cage_passed.json", "rom.json", "attach_tested.json"):               # the attachment gate counts cages of THIS pose
         (d / f).unlink(missing_ok=True)
+    warn = []
     if rep["parts"] != 3:
-        rec["warning"] = (f"{rep['parts']} parts, expected 3 (the torso and two arms): an arm still joined to the torso "
-                          "(gap / top too narrow, armpit too high) or a hand left behind below floor; look, then call again")
-    # the record first, then the mesh: whatever stops in between, high_rest.ply is known to be the unturned sculpt
-    (d / "repose.json").write_text(json.dumps(rec, indent=1)); (d / "high_reposed.ply").replace(d / "high.ply")
+        warn.append(f"{rep['parts']} parts, expected 3 (the torso and two arms): an arm still joined to the torso "
+                    "(gap / top too narrow, armpit too high) or a hand left behind below floor; look, then call again")
+    if rep.get("pulled_vertices"):
+        warn.append(f"{rep['pulled_vertices']} vertices of skin that hangs beside the cut but is not the torso's side (an "
+                    f"ear, a strap) were pulled up to {rep['pulled_max_mm']} mm onto the torso's fit: a smaller reach "
+                    "leaves them alone; look at them close up")
+    if warn:
+        rec["warning"] = "; ".join(warn)
+    # the record first (it lists every mesh turned from this high_rest.ply), then the mesh: whatever stops in between,
+    # high.ply's content says whether it is the sculpt or a turned one
+    old = json.loads((d / "repose.json").read_text()).get("turned") or [sha(d / "high.ply")] if again else []
+    rec["turned"] = old + [sha(d / "high_reposed.ply")]
+    tmp = d / "repose.json.part"; tmp.write_text(json.dumps(rec, indent=1)); tmp.replace(d / "repose.json")
+    (d / "high_reposed.ply").replace(d / "high.ply")
     return rec

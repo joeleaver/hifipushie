@@ -52,20 +52,30 @@ def start(name: str, mesh: str, concept: str | None = None, align: bool = True) 
     """copy the fused mesh (PLY; a GLB/OBJ is refused: give oxidegen's mesh_ply) and the concept into the folder;
     check the input. align: when the sculpt isn't mirror-symmetric about x = 0 (oxidegen turns it by the concept
     camera's yaw: a 3/4 concept leaves the character turned ~30 deg), turn it about z so its own mirror plane is
-    x = 0 and its face toward -y (the turn is reported; judge the facing by eye)"""
+    x = 0 and its face toward -y (the turn is reported; judge the facing by eye). Not done to a cleaned or reposed
+    high.ply given back: its own high_raw.ply / high_rest.ply would no longer match it (start from high_raw.ply)"""
     d = folder(name); d.mkdir(parents=True, exist_ok=True)
     src = Path(mesh)
     if src.suffix.lower() != ".ply":
         raise ValueError("mesh: give the fused sculpt as PLY (oxidegen make_point_cloud's mesh_ply file)")
-    if src.resolve() != (d / "high.ply").resolve():
-        shutil.copy(src, d / "high.ply")
-        for f in ("high_rest.ply", "repose.json", "high_raw.ply", "clean.json", "props.json", "high_body.ply",
-                  "cage_passed.json", "rom.json", "attach_tested.json"):                                  # an older sculpt's: never reused
+    from .artretopo_repose import is_turned, place, sha
+    here = src.resolve() == (d / "high.ply").resolve()
+    made = json.loads((d / "clean.json").read_text()).get("cleaned") if here and (d / "clean.json").exists() else None
+    kept = here and (is_turned(d) or sha(src) == made)           # else a new sculpt, also one saved over high.ply itself
+    if not kept:
+        if not here:                                             # first: it may be one of the files dropped next (high_raw.ply)
+            place(src, d / "high_new.ply")
+        for f in ("high_raw.ply", "clean.json", "props.json", "high_body.ply", "cage_passed.json", "rom.json",
+                  "attach_tested.json"):                         # an older sculpt's: never reused
+            (d / f).unlink(missing_ok=True)
+        if not here:
+            (d / "high_new.ply").replace(d / "high.ply")
+        for f in ("repose.json", "high_rest.ply"):               # last: until high.ply is the new one they are the old's
             (d / f).unlink(missing_ok=True)
     if concept:
         c = Path(concept); shutil.copy(c, d / ("concept" + c.suffix.lower()))
     m = Mesh.load(d / "high.ply"); rep = check.check_input(m)
-    if align and any("mirror" in f for f in rep["faults"]):
+    if align and not kept and any("mirror" in f for f in rep["faults"]):
         yaw, _, err = check.symmetry_yaw(m.V)
         if err < 0.5 * rep["mirror_error_p95"]:
             m = check.align_yaw(m, yaw); write_ply(d / "high.ply", m.V, m.F, m.C)

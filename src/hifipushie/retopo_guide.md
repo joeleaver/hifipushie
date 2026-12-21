@@ -477,7 +477,10 @@ retopo_primitives (refused after it: props are cut from the reposed sculpt). ~30
 high_rest.ply (once: the sculpt as it came), repose.json (the numbers, moved vertices, holes filled, parts, the torso
 fit's sigma); returns a clay front / side / top sheet. A cage or press of the old pose is flagged `stale`.
 The rebuilt side takes the torso's colour from past `reach` (the old join's shade stained it): run retopo_clean first,
-and look at the sheet's sides if the character is patterned there. `parts` should be 3; otherwise there is a `warning`.
+and look at the sheet's sides if the character is patterned there. `parts` should be 3; otherwise there is a `warning`,
+as when skin that only hangs beside the cut (an ear, a strap) was pulled onto the torso's fit (`pulled_vertices`,
+`pulled_max_mm`: use a smaller reach). A new sculpt saved over high.ply is told from a cleaned or turned one by content;
+call retopo_start on it.
 
 ### `retopo_armature`
 `retopo_armature(name, joints, helpers=["Arm","ForeArm"])`: see Rig. ~1 minute. Rigs final.glb, else low_uv.glb, when

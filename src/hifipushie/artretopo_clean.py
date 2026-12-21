@@ -67,6 +67,7 @@ def clean(name: str, colour_from: str | None = None, smooth: int = 0, keep=None,
     """colour_from "left" (+x) | "right" (-x) | None: the clean side whose colours both sides take; smooth: Taubin
     rounds against pitting (0 = none, 150 light, 400 clears it); keep: [{"c": [x, y, z], "R": r}] left untouched.
     Before retopo_repose (a repose is undone: call it again) and retopo_primitives (refused after)."""
+    from .artretopo_repose import is_turned, place, sha, unturned
     from .artretopo_run import folder, need
     d = folder(name); need(d, "high.ply")
     if (d / "props.json").exists():
@@ -80,9 +81,9 @@ def clean(name: str, colour_from: str | None = None, smooth: int = 0, keep=None,
     for k in keep:
         if set(k) != {"c", "R"} or len(k["c"]) != 3 or not float(k["R"]) > 0:
             raise ValueError('keep: [{"c": [x, y, z], "R": radius > 0}, ...]')
-    undone = (d / "repose.json").exists()     # cleaning starts from the sculpt as it came, so it undoes a repose
+    undone = is_turned(d)     # cleaning starts from the sculpt as it came, so it undoes a repose
     if not (d / "high_raw.ply").exists():
-        shutil.copy(d / ("high_rest.ply" if undone else "high.ply"), d / "high_raw.ply")
+        place(unturned(d), d / "high_raw.ply")
     m = Mesh.load(d / "high_raw.ply"); V, C = m.V, m.C
     rep = {"colour_from": colour_from, "smooth": int(smooth), "keep": keep, "vertices": len(V)}
     if colour_from:
@@ -96,7 +97,9 @@ def clean(name: str, colour_from: str | None = None, smooth: int = 0, keep=None,
         rep["moved_mm"] = {"mean": round(float(mv.mean()) * 1000, 2), "p99": round(float(np.percentile(mv, 99)) * 1000, 2),
                            "max": round(float(mv.max()) * 1000, 2)}
         V = P
-    write_ply(d / "high.ply", V, m.F, C)
+    # noted before it is swapped in, so retopo_start knows a cleaned high.ply from a new sculpt
+    write_ply(d / "high_clean.ply", V, m.F, C); rep["cleaned"] = sha(d / "high_clean.ply")
+    (d / "clean.json").write_text(json.dumps(rep, indent=1)); (d / "high_clean.ply").replace(d / "high.ply")
     for f in ("repose.json", "high_rest.ply", "cage_passed.json", "rom.json", "attach_tested.json"):
         (d / f).unlink(missing_ok=True)
     if undone:

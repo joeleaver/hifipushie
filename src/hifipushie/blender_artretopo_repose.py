@@ -3,6 +3,7 @@ rebuilt (artretopo_repose's docstring is the spec).
     blender -b --factory-startup --python blender_artretopo_repose.py -- job.json
 job: dir, src, dst (PLY names in dir), theta (deg), pivot (LEFT [x, y, z]), gap [x_in, x_out], top [z_full, z_none],
 floor (artretopo_repose.repose says what each is). Writes dst and repose_report.json (moved, cut faces, holes filled, parts, torso fit sigma)."""
+import heapq
 import json
 import math
 import os
@@ -61,7 +62,8 @@ for sd in (1, -1):
     zone = regions((V[:, 0] * sd > G0) & (V[:, 2] > FLOOR) & (V[:, 2] < TOPF))
     if not zone:
         raise SystemExit(f"nothing of the sculpt lies past gap[0] {G0:.3f} on the {'left' if sd > 0 else 'right'}")
-    piv = PIV * np.array([sd, 1, 1])
+    piv = PIV * np.array([sd, 1, 1]); big = max(map(len, zone))      # (a void or a fleck by the shoulder is no arm)
+    zone = [ids for ids in zone if len(ids) >= 0.1 * big]
     arm[min(zone, key=lambda ids: np.linalg.norm(V[ids] - piv, axis=1).min())] = True
 if ARMPIT is not None:                        # below the armpit arm and torso are apart and both may lie past gap[0]: the
     below = (V[:, 2] < ARMPIT) & (V[:, 2] > FLOOR); keep = np.zeros(len(V), bool)    # arm's regions there are the arm's
@@ -80,6 +82,18 @@ for sd in (1, -1):
     if ARMPIT is not None:                    # a hard split below, nothing cut
         w = np.where(below, 1.0, w)
     W = np.where(side, w, W)
+# loose bits (a void inside the arm, a button on it: under 5% of the sculpt, joined to nothing) go whole with the skin
+# they sit on
+whole = regions(np.ones(len(V), bool)); loose = [ids for ids in whole if len(ids) < 0.05 * len(V)]
+if loose:
+    skin = np.concatenate([ids for ids in whole if len(ids) >= 0.05 * len(V)]); kd = kdtree.KDTree(len(skin))
+    for i in skin:
+        kd.insert(V[i], int(i))
+    kd.balance()
+    for ids in loose:
+        if arm[ids].any():                    # a thin arm that is a part of its own is no loose bit: it has its weights
+            continue
+        W[ids] = float(np.median([W[kd.find(V[i])[1]] for i in ids]) >= 0.5)
 moved = 0
 for sd in (1, -1):
     sel = (W >= 0.999) & (V[:, 0] * sd > 0)
@@ -245,6 +259,18 @@ newR = R + g * (fitR - R)
 sgn = np.where(P[:, 0] < 0, -1.0, 1.0)
 P2 = P.copy()
 P2[:, 0] = np.where(g > 0, sgn * newR * np.sin(TA), P[:, 0]); P2[:, 1] = np.where(g > 0, cy - newR * np.cos(TA), P[:, 1])
+# skin near the cut in the air but not along the sculpt (an ear hanging beside the shoulder) is no torso side: say so
+walk = {i: 0.0 for i in fset}; heap = [(0.0, i) for i in fset]
+while heap:
+    s, i = heapq.heappop(heap)
+    if s > walk[i]:
+        continue
+    for e in bm.verts[i].link_edges:
+        o = e.other_vert(bm.verts[i]).index; so = s + float(np.linalg.norm(P[o] - P[i]))
+        if so <= 2 * REACH and so < walk.get(o, 1e9):
+            walk[o] = so; heapq.heappush(heap, (so, o))
+pull = np.linalg.norm(P2 - P, axis=1); far = np.ones(len(P), bool); far[list(walk)] = False
+pulled = far & (pull > 0.0005)
 for i, v in enumerate(bm.verts):
     v.co = P2[i]
 fl = [bm.verts[i] for i in fset]
@@ -277,6 +303,7 @@ C.select_only(ob, active=ob)
 bpy.ops.wm.ply_export(filepath=f"{D}/{J['dst']}", export_selected_objects=True, export_colors="SRGB", export_normals=False,
                       export_uv=False, ascii_format=False, export_triangulated_mesh=True)
 json.dump({"moved_vertices": moved, "cut_faces": cut, "holes_filled": holes, "parts": cid, "debris_dropped": dropped, "rim_teeth": teeth, "rim_pinches": pinches,
-           "torso_fit_sigma_mm": round(float(sig) * 1000, 2), "vertices": len(me.vertices)},
+           "torso_fit_sigma_mm": round(float(sig) * 1000, 2), "vertices": len(me.vertices),
+           "pulled_vertices": int(pulled.sum()), "pulled_max_mm": round(float(pull[pulled].max()) * 1000, 1) if pulled.any() else 0.0},
           open(f"{D}/repose_report.json", "w"), indent=1)
 print("REPOSED")
