@@ -315,3 +315,26 @@ def test_all_pinned_part_keeps_its_designed_shape(blob, tmp_path):
     assert "relax_skipped" in p
     V = Mesh.load(d / "part_strip_low.ply").V
     assert V[:, 1].max() - V[:, 1].min() > 0.19            # kept its 0.2 width (relaxed, it shrank to ~0.15)
+
+
+def test_study_step_zero_leaves_the_grid_off(blob, tmp_path, monkeypatch):
+    """step 0 used to divide by zero in the grid; now it means a clean view with no grid, in views and slices."""
+    from PIL import Image
+
+    from hifipushie import artretopo_steps as S
+    from hifipushie import artretopo_study as St
+    d = tmp_path / "ch"; R.start(str(d), str(blob))
+
+    def fake_blender(op, job, gb):              # the render: a plain white tile per view
+        for v in job["views"]:
+            Image.new("RGB", (job["res"], job["res"]), "white").save(f"{job['out']}_{v}.png")
+    monkeypatch.setattr(S, "blender", fake_blender)
+
+    def blue(p):                                 # pixels of the grid's blue lines (0, 120, 255)
+        a = np.asarray(Image.open(p).convert("RGB")).astype(int)
+        return int((a[..., 2] - a[..., 0] > 60).sum())
+    p, txt = St.views(str(d), "high", ("front",), step=0, res=256)
+    assert "no grid" in txt and blue(p) == 0
+    p, txt = St.views(str(d), "high", ("front",), step=0.05, res=256)
+    assert "grid every 0.05" in txt and blue(p) > 0
+    St.slices(str(d), "z", (0.0,), step=0)       # no ZeroDivisionError

@@ -3,7 +3,7 @@ ruler): gridded orthographic views and slices with numbers.
 
 - `views(name, mesh, views, centre, scale, step, style, over)`: front / left / top (... ) renders of one mesh, a
   coordinate grid every `step` (labelled: x / y / z in the sculpt's frame) drawn over each, as one sheet. Read rings'
-  heights, a limb's centre, an eye's centre straight off it.
+  heights, a limb's centre, an eye's centre straight off it. Step 0 (or less) leaves the grid off, in both tools.
 - `slices(name, axis, at, mesh)`: cut the sculpt with planes (axis "z": horizontal at each height; "x" / "y":
   vertical), every region listed with its centroid, extent and area, and drawn on one gridded sheet. A ring's `pick`
   is a centroid from here; a limb is the small region beside the torso; where two regions merge (an arm fused to the
@@ -52,7 +52,7 @@ def views(name: str, mesh: str = "high", views=("front", "side", "top"), centre=
     tiles = []
     for v in views:
         im = Image.open(f"{out}_{v}.png").convert("RGB")
-        if v in AXES:
+        if v in AXES and step > 0:
             _grid(im, v, centre, scale, step)
         ImageDraw.Draw(im).text((6, res - 16), v, fill=(0, 0, 0))
         tiles.append(im)
@@ -60,8 +60,9 @@ def views(name: str, mesh: str = "high", views=("front", "side", "top"), centre=
     for k, im in enumerate(tiles):
         sheet.paste(im, (k * res, 0))
     p = d / "study" / f"{mesh}_{style}_{'_'.join(views)}.jpg"; sheet.save(p, quality=88)
-    return p, (f"{mesh} ({src.name}) {style}: centre {centre}, view width {scale}; grid every {step} "
-               f"(blue: horizontal axis, orange: vertical; labels are coordinates in the sculpt's frame)")
+    grid = (f"grid every {step} (blue: horizontal axis, orange: vertical; labels are coordinates in the sculpt's "
+            f"frame)") if step > 0 else "no grid (step 0)"
+    return p, f"{mesh} ({src.name}) {style}: centre {centre}, view width {scale}; {grid}"
 
 
 def _grid(im, view, centre, scale, step):
@@ -100,10 +101,11 @@ def slices(name: str, axis: str = "z", at=(0.0,), mesh: str = "high", step: floa
     lo, hi = allp.min(0), allp.max(0); span = float(max(hi - lo)) * 1.15 + 1e-6; cen = (lo + hi) / 2
     im = Image.new("RGB", (res, res), "white"); dr = ImageDraw.Draw(im); Sx = res / span
     tx = lambda q: (res / 2 + (q[0] - cen[0]) * Sx, res / 2 - (q[1] - cen[1]) * Sx)
-    for val in np.arange(np.floor((cen[0] - span / 2) / step) * step, cen[0] + span / 2, step):
-        X = tx((val, 0))[0]; dr.line([(X, 0), (X, res)], fill=(200, 220, 255)); dr.text((X + 2, 2), f"{un}{val:+.2f}", fill=(0, 90, 200))
-    for val in np.arange(np.floor((cen[1] - span / 2) / step) * step, cen[1] + span / 2, step):
-        Y = tx((0, val))[1]; dr.line([(0, Y), (res, Y)], fill=(255, 225, 200)); dr.text((2, Y + 2), f"{vn}{val:+.2f}", fill=(200, 60, 0))
+    if step > 0:
+        for val in np.arange(np.floor((cen[0] - span / 2) / step) * step, cen[0] + span / 2, step):
+            X = tx((val, 0))[0]; dr.line([(X, 0), (X, res)], fill=(200, 220, 255)); dr.text((X + 2, 2), f"{un}{val:+.2f}", fill=(0, 90, 200))
+        for val in np.arange(np.floor((cen[1] - span / 2) / step) * step, cen[1] + span / 2, step):
+            Y = tx((0, val))[1]; dr.line([(0, Y), (res, Y)], fill=(255, 225, 200)); dr.text((2, Y + 2), f"{vn}{val:+.2f}", fill=(200, 60, 0))
     cols = [(200, 30, 30), (30, 120, 30), (30, 30, 200), (160, 90, 0), (120, 0, 160), (0, 130, 130)]
     for n, (a, ps) in enumerate(polys):
         col = cols[n % len(cols)]
