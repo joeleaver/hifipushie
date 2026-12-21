@@ -1,5 +1,6 @@
 """Artist retopo (artretopo_*): the cage kit on a synthetic sculpt, the checks that refuse a broken cage, the bake
-repair; Blender steps only in the slow test (a tiny character pressed and baked)."""
+repair; Blender steps mostly in the slow test (a tiny character pressed and baked), plus one quick press of an
+all-pinned part."""
 import json
 import math
 

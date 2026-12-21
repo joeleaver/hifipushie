@@ -3,7 +3,7 @@ ruler): gridded orthographic views and slices with numbers.
 
 - `views(name, mesh, views, centre, scale, step, style, over)`: front / left / top (... ) renders of one mesh, a
   coordinate grid every `step` (labelled: x / y / z in the sculpt's frame) drawn over each, as one sheet. Read rings'
-  heights, a limb's centre, an eye's centre straight off it. Step 0 (or less) leaves the grid off, in both tools.
+  heights, a limb's centre, an eye's centre straight off it. Step 0 (or less) leaves the grid off (the Python call; `retopo_slices` takes no step).
 - `slices(name, axis, at, mesh)`: cut the sculpt with planes (axis "z": horizontal at each height; "x" / "y":
   vertical), every region listed with its centroid, extent and area, and drawn on one gridded sheet. A ring's `pick`
   is a centroid from here; a limb is the small region beside the torso; where two regions merge (an arm fused to the
