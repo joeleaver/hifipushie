@@ -1,5 +1,5 @@
 """Artist retopo: skin weights as a table, one row per vertex, one column per bone (numpy only: imported inside Blender by
-blender_artretopo_rig / _weights / _rom, and tested without it).
+blender_artretopo_skin / _rom, and tested without it).
 
 places: the final mesh is cut along its UV seams, so one place on the skin can be two or three vertices. Only vertices on
 an open edge are matched (a seam is an open edge on both sides): lips that touch in the rest pose are not a seam and must
@@ -12,12 +12,12 @@ moves differently from the one that was checked. Here
      and what was taken goes to the kept bones that MOVE that vertex most alike over the poses (rescaling the kept ones
      instead moved Duvet's skin 36 mm, against 22);
   3. the skin round the vertices that lost a bone is evened out along the edges, 1 and 2 kept true.
-Measured on Duvet and Marmalade over the standard poses + 8 random ones: edges stretched past 1.8 x stay within 4 % of the
-uncut rig's; the exporter's own cut doubles them."""
+Measured on Duvet and Marmalade over the standard poses + 8 random ones: edges stretched past 1.8 x stay within 3-6 % of
+the uncut rig's; the exporter's own cut nearly doubles them."""
 import numpy as np
 
 BONES = 4
-FAINT = 1e-4            # a weight under this moves nothing you can see: losing it needs no evening out
+FAINT = 1e-4            # a weight under this moves nothing you can see, and the glTF exporter leaves it out
 
 
 def open_verts(faces) -> np.ndarray:
@@ -65,7 +65,8 @@ def along_chain(W, chain) -> np.ndarray:
 
 def shed(W, P, M, near: float) -> np.ndarray:
     """W with at most four bones a row (rows that have no more stay as they are). M: (pose, bone, 4, 4), each bone's move
-    from rest; near: how alike two bones' moves of a vertex have to be (metres) to count as the same"""
+    from rest; near: how alike two bones' moves of a vertex have to be (metres) to count as the same. Bones that tie for the
+    fifth place all go (a left and right pair on the midline fades out together), so a row may keep fewer than four"""
     W = np.where(W > 1e-6, W, 0); rows = np.nonzero((W > 0).sum(1) > BONES)[0]
     if not len(rows):
         return W
@@ -103,4 +104,5 @@ def limit(W, P, edges, M, chains=(), rounds: int = 10, reach: int = 3, near: flo
         m[count == 0] = 0                       # a loose vertex has nothing to be evened out with
         for _ in range(rounds):
             X = shed(X * (1 - 0.5 * m) + _mean_round(X, E, deg) * 0.5 * m, P, M, near)
+    X = np.where(X > FAINT, X, 0)               # what the exporter would leave out, so the file holds exactly this
     return X / X.sum(1, keepdims=True), had

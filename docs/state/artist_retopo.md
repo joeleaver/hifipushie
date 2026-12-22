@@ -57,6 +57,4 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Weights are made on a copy welded along the UV seams, four bones a vertex on body and LOD1 (artretopo_skin,
   blender_artretopo_skin); retopo_rom reports seam_gap_mm and any vertex over four bones. Duvet and Marmalade re-rigged on
   copies: seams 76 / 21 mm -> 0; crouch's stretched edges 51 -> 6, 132 -> 32 against what the exporter's cut shipped.
-- Left out of the racers' limit4.py scripts: their fade heights and wool boxes (one character's numbers), eyelid and tail
-  bones (a feature of its own).
-NEXT: repair Max, Hettie, Mabel and Scraps' shipped weights; eyelid and tail bones as joints of retopo_armature.
+NEXT: eyelid and tail bones as joints of retopo_armature (the racers' limit4.py scripts add them by hand).

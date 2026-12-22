@@ -51,8 +51,11 @@ def take_from(body, skin, place):
 
 
 def pose_moves(rig, J, BONES, HELP, PFX, names):
-    """(pose, bone, 4, 4): what each bone does to a vertex, in the poses the range of motion checks"""
+    """(pose, bone, 4, 4): what each bone does to a vertex, in the poses the range of motion checks, and with each finger curled
+    in turn (no standard pose moves one)"""
     out = []; poses = POSES.standard(J["joints"], J.get("bind"))
+    for f in J["joints"].get("fingers") or {}:
+        poses[f"curl_{f}"] = [(f"{side}Hand{f}{k}", "lx", 50) for side in ("Left", "Right") for k in (1, 2, 3)]
     for name, spec in poses.items():
         if name == "mouth_open_20" and "jaw" not in J["joints"]:
             continue

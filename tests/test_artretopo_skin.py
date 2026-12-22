@@ -102,6 +102,12 @@ def test_limit_leaves_the_rest_of_the_skin_alone_and_survives_ties():
     few = np.array([[0.5, 0.5], [1.0, 0.0]]); assert np.allclose(SK.limit(few, P[:2], [[0, 1]], _moves(2))[0], few)
 
 
+def test_limit_folds_the_chains_first():
+    P, _, E = _strip(); W = _soft(P, 9, 0.22); M = _moves(9)                       # four bones in a chain, five others
+    X, _ = SK.limit(W, P, E, M, chains=[[0, 1, 2, 3]], rounds=0); Y, _ = SK.limit(SK.along_chain(W, [0, 1, 2, 3]), P, E, M, rounds=0)
+    assert np.allclose(X, Y) and not np.allclose(X, SK.limit(W, P, E, M, rounds=0)[0])
+
+
 def test_along_a_chain_two_bones_hold_its_share_at_the_same_mean():
     W = np.array([[0.1, 0.3, 0.3, 0.1, 0.2], [0, 0, 0, 0.6, 0.4], [0, 0, 0, 0, 1.0]]); X = SK.along_chain(W, [0, 1, 2, 3])
     assert np.allclose(X.sum(1), 1) and np.allclose(X[:, 4], W[:, 4]) and ((X[:, :4] > 1e-12).sum(1) <= 2).all()
@@ -135,11 +141,12 @@ for o in objs:
         q2 = np.einsum("vb,bij,vj->vi", W2, M, np.c_[P2, np.ones(len(P2))])[:, :3]
         r["glb_off"][k] = float(np.linalg.norm(q[near] - q2, axis=1).max()); r["gap"][k] = SKIN.SK.gap(q, R.place)
     out[o.name] = r
-b = objs[0]; R = ROM.Rest(b); d = [i for i in range(len(R.place)) if R.place[i] != i]        # one side of one seam place let go
-i = max(d, key=lambda i: b.data.vertices[i].co.z)
-for g in list(b.data.vertices[i].groups): b.vertex_groups[g.group].remove([i])
-b.vertex_groups[RJ["prefix"] + "LeftFoot"].add([i], 1.0, "REPLACE")
-ROM.set_pose(rig, poses["knee_up_100"], J, B, RJ["helpers"], RJ["prefix"]); out["broken_gap_mm"] = ROM.measure(b, R)[0]["seam_gap_mm"]
+def tear(b):                                                                  # one side of one seam place let go
+    R = ROM.Rest(b); i = max((i for i in range(len(R.place)) if R.place[i] != i), key=lambda i: b.data.vertices[i].co.z)
+    for g in list(b.data.vertices[i].groups): b.vertex_groups[g.group].remove([i])
+    b.vertex_groups[RJ["prefix"] + "LeftFoot"].add([i], 1.0, "REPLACE")
+def look(): return ROM.run({"dir": D, "lod_renders": False, **J}, bpy.context.scene, rig, objs[0], objs[1:], [], B, RJ["helpers"], RJ["prefix"], {"knee_up_100": poses["knee_up_100"]})["poses"]["knee_up_100"]
+tear(objs[1]); r = look(); lod = [r["seam_gap_mm"], r["lod1_seam_gap_mm"]]; tear(objs[0]); out["torn"] = [*lod, look()["seam_gap_mm"]]
 json.dump(out, open(D + "/look.json", "w"))
 '''
 
@@ -165,13 +172,13 @@ def test_a_rigged_character_ships_as_it_was_checked(blob, tmp_path):  # noqa: F8
     r = subprocess.run([render.BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(tmp_path / "look.py"), "--",
                         str(w), str(HERE.parent / "src" / "hifipushie")], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
-    got = json.loads((w / "look.json").read_text()); broken = got.pop("broken_gap_mm"); assert len(got) == 2      # the body, LOD1
+    got = json.loads((w / "look.json").read_text()); torn = got.pop("torn"); assert len(got) == 2      # the body, LOD1
     assert got["body"]["doubles"] > 0, "no seam left cut in the body: this test shows nothing"
     for name, g in got.items():
         assert g["max_bones"] <= 4, name
-        assert g["rest_off"] < 1e-5 and max(g["glb_off"].values()) < 1e-4, (name, g["glb_off"])     # blend and glb alike
+        assert g["rest_off"] < 1e-5 and max(g["glb_off"].values()) < 5e-6, (name, g["glb_off"])     # blend and glb alike
         assert max(g["gap"].values()) < 1e-6, (name, g["gap"])
-    assert broken > 5                                                             # the check names a seam that opens
+    assert torn[0] == 0 and torn[1] > 5 and torn[2] > 5   # the check names a seam that opens
     rom = S.rom(str(d), poses=["arms_up_150", "crouch"], close_ups=False); said = (w / "rom_final.txt").read_text()
     assert all(p["seam_gap_mm"] == 0 and p["lod1_seam_gap_mm"] == 0 for p in rom["poses"].values())
     assert {k: v["over_4"] for k, v in rom["skin"].items()} == dict.fromkeys(got, 0)
