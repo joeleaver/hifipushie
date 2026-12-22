@@ -17,7 +17,8 @@ Each is a lesson from the spike (Mabel, Scraps, Hettie); guide(topic="retopo") "
    re-laid by height as (1-f)^2, 2f(1-f), f^2 (smoothstep f): a head turn twists through the collar softly.
 7. empty: a vertex left with no weight copies its nearest weighted neighbour.
 8. normalise: every vertex whose total is between 1e-3 and 0.999 is scaled to 1 (a short total leaves part of the
-   vertex behind when its bones move)."""
+   vertex behind when its bones move).
+`body` in here is the copy welded along the UV seams; four bones a vertex comes after (blender_artretopo_skin.py)."""
 import json
 import math
 import os

@@ -206,6 +206,10 @@ def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict
     lines = [f"{k} {v}" for k, v in out["poses"].items()]
     if out.get("lod1"):
         lines.append(f"LOD1 faces {out['lod1'].get('faces')} groups {out['lod1'].get('groups')}")
+    for part, n in (out.get("skin") or {}).items():
+        if n["over_4"]:
+            lines.append(f"{part}: {n['over_4']} vertices with more than four bones (up to {n['max_bones']}): the shipped file "
+                         "moves differently from this check; run retopo_armature again")
     (d / "rom_final.txt").write_text("\n".join(lines) + "\n")
     made.done(d, "rom", of)
     if {"arms_up_150", "knee_up_100"} <= set(out["poses"]):     # the cage gate opens

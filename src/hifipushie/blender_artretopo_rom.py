@@ -5,7 +5,8 @@ motion; arms_down from the rig's bind). Each is [(bone, world axis, degrees)], [
 bone's own x: a finger's curl) or [(bone, "aim", direction)] (resolved from the bone's CURRENT direction), applied
 parent-first about each joint. Past 60 deg of arm lift about an axis the clavicle takes a share
 (0.3), never for an aimed arm; a helper bone turns half as far as its joint (half the aim, for an aim). Measured per pose on the body: folds (faces whose normal opposes their
-neighbours' mean), squashed edges (< 0.5 x rest length), stretched (> 1.8 x), min / max ratio. mouth_open_20's
+neighbours' mean), squashed edges (< 0.5 x rest length), stretched (> 1.8 x), min / max ratio, seam_gap_mm (the widest a
+UV seam opens; LOD1's own beside it): anything over 0 is a slit you can see through. mouth_open_20's
 stretched edges are the mouth bag opening (expected), not a fault."""
 import math
 
@@ -13,6 +14,7 @@ import bpy
 import bmesh
 from mathutils import Matrix, Quaternion, Vector
 
+import artretopo_skin as SK
 import blender_artretopo_common as C
 
 from artretopo_poses import POSES, S30, C30  # noqa: E402,F401 (the table: plain Python, tested without Blender)
@@ -81,6 +83,7 @@ class Rest:
         for f in bm.faces:
             for e in f.edges:
                 self.e2f.setdefault(e.index, []).append(f.index)
+        self.place = SK.places([v.co[:] for v in bm.verts], self.faces)
         self.lo = [min(v.co[k] for v in bm.verts) for k in range(3)]
         self.hi = [max(v.co[k] for v in bm.verts) for k in range(3)]
         bm.free()
@@ -90,6 +93,16 @@ def posed(body):
     dg = bpy.context.evaluated_depsgraph_get(); ev = body.evaluated_get(dg); m = ev.to_mesh()
     co = [v.co.copy() for v in m.vertices]; ev.to_mesh_clear()
     return co
+
+
+def seam_gap(co, R):
+    return round(SK.gap([v[:] for v in co], R.place) * 1000, 2)
+
+
+def skin_counts(o):
+    """bones per vertex: a file holds four, so with more it moves differently from what is measured here"""
+    n = [sum(g.weight > 1e-6 for g in v.groups) for v in o.data.vertices]
+    return {"max_bones": max(n), "over_4": sum(k > 4 for k in n)}
 
 
 def measure(body, R):
@@ -104,7 +117,7 @@ def measure(body, R):
         if avg.length > 1e-9 and fn[k].dot(avg.normalized()) < 0.0:
             folds += 1
     return dict(folds=folds, squashed=sum(r < 0.5 for r in ratio), stretched=sum(r > 1.8 for r in ratio),
-                min_ratio=round(min(ratio), 3), max_ratio=round(max(ratio), 3)), ratio
+                min_ratio=round(min(ratio), 3), max_ratio=round(max(ratio), 3), seam_gap_mm=seam_gap(co, R)), ratio
 
 
 def spec_of(v):
@@ -118,14 +131,17 @@ def run(J, sc, rig, body, LODS, props, BONES, HELP, PFX, poses, wheel=None):
     H = R.hi[2] - R.lo[2]; ctr = [(a + b) / 2 for a, b in zip(R.lo, R.hi)]
     sh = C.workbench(sc, 520, colour="TEXTURE"); sh.show_cavity = False
     cam = C.ortho_camera(sc, 1.45 * H)
-    res = {}
+    res = {}; RL = [Rest(o) for o in LODS]
     for o in LODS:                  # LOD1 has its own pictures below
         o.hide_render = True
     for name, spec in poses.items():
         if wheel:
             wheel.hide_render = name != "wheel_grip"
         set_pose(rig, spec, J, BONES, HELP, PFX)
-        r, _ = measure(body, R); res[name] = r; print("POSE", name, r)
+        r, _ = measure(body, R)
+        if LODS:
+            r["lod1_seam_gap_mm"] = max(seam_gap(posed(o), q) for o, q in zip(LODS, RL))
+        res[name] = r; print("POSE", name, r)
         for vn, d in (("front", (0, -1, 0)), ("3q", (-0.9, -1, 0.35))):
             C.aim(cam, ctr, d); sc.render.filepath = f"{D}/rom_{name}_{vn}.png"; bpy.ops.render.render(write_still=True)
     if LODS and J.get("lod_renders", True):
@@ -139,7 +155,7 @@ def run(J, sc, rig, body, LODS, props, BONES, HELP, PFX, poses, wheel=None):
             if o.type == "MESH":
                 o.hide_render = o in LODS
     set_pose(rig, [], J, BONES, HELP, PFX)
-    return {"poses": res, "height": round(H, 4)}
+    return {"poses": res, "height": round(H, 4), "skin": {o.name: skin_counts(o) for o in [body, *LODS]}}
 
 
 def close_framing(J, H):

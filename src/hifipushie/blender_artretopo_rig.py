@@ -11,9 +11,9 @@ Reads the source (low.ply = the EARLY rig on the pressed cage: no UVs, its separ
 and lod1.ply beside it), low.ply + low_groups.json (the jaw), props.json (which bone holds each prop).
 Writes rigged.glb, rigged.blend, rig.json (bones, helpers, joints, object names, weighting numbers).
 
-Weighting: import with merge_vertices=True (glTF splits vertices at UV seams; bone heat then tears them), Blender
+Weighting: import with merge_vertices=True, then on a copy welded along the UV seams (blender_artretopo_skin.py): Blender
 bone heat, then the passes in blender_artretopo_weights.py (helpers, jaw, fingers, head_only, shoulder midline, neck
-ramp, empty, normalise). No global smoothing and no limb fade: both made the ROM worse.
+ramp, empty, normalise), then at most four bones a vertex, body and LOD1. No global smoothing and no limb fade: both made the ROM worse.
 Props parent rigidly to a bone: eyes to Head, a prop held in the teeth to Jaw (props.json "bone")."""
 import json
 import os
@@ -24,6 +24,7 @@ from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blender_artretopo_common as C  # noqa: E402
+import blender_artretopo_skin as SKIN  # noqa: E402
 import blender_artretopo_weights as W  # noqa: E402
 
 PFX = "mixamorig:"
@@ -82,14 +83,19 @@ for b in arm_d.edit_bones:          # rolls: z forward (-y), so bending forward 
     b.align_roll(Vector((0, -1, 0)))
 bpy.ops.object.mode_set(mode="OBJECT")
 
-# ---- 2. bone heat
-C.select_only(body, rig, active=rig)
+# ---- 2. bone heat, on a copy with no seams: every pass below sees one unbroken skin
+skin, place = SKIN.welded(body)
+C.select_only(skin, rig, active=rig)
 bpy.ops.object.parent_set(type="ARMATURE_AUTO")
-VG = body.vertex_groups
 
 # ---- 3-8: helpers, jaw, fingers, head_only, shoulder midline, neck ramp, empty, normalise (blender_artretopo_weights)
 J["joints"] = JT
-HELP, winfo = W.run(J, D, body, rig, BONES, PFX)
+HELP, winfo = W.run(J, D, skin, rig, BONES, PFX)
+winfo["skin"] = {"seam_doubles": len(place) - len(skin.data.vertices), **SKIN.limit(skin, rig, J, BONES, HELP, PFX)}
+SKIN.take_from(body, skin, place); bpy.data.objects.remove(skin)
+VG = body.vertex_groups
+mw = body.matrix_world.copy(); body.parent = rig; body.matrix_world = mw
+body.modifiers.new("arm", "ARMATURE").object = rig
 for o in props:
     base = o.name.split(".")[0]
     key = base[5:-4] if base.startswith("part_") and base.endswith("_low") else base    # the early rig's part_<name>_low
@@ -107,8 +113,9 @@ for lo in LODS:
     C.select_only(lo, body, active=body)
     bpy.ops.object.data_transfer(use_reverse_transfer=False, data_type="VGROUP_WEIGHTS", vert_mapping="POLYINTERP_NEAREST",
                                  layers_select_src="ALL", layers_select_dst="NAME", use_create=True)
+    W.fill_empty(lo); W.normalise(lo); counts = SKIN.limit(lo, rig, J, BONES, HELP, PFX)
     am = lo.modifiers.new("arm", "ARMATURE"); am.object = rig; lo.parent = rig
-    info["lod1"] = {"faces": len(lo.data.polygons), "groups": len(lo.vertex_groups)}
+    info["lod1"] = {"faces": len(lo.data.polygons), "groups": len(lo.vertex_groups), **counts}
 json.dump({"bones": BONES, "helpers": HELP, "joints": JT, "prefix": PFX, "body": body.name, "rig": rig.name,
            "bind": J.get("bind"), "early": SRC.endswith(".ply"),
            "lods": [o.name for o in LODS], "props": [o.name for o in props], "info": info},

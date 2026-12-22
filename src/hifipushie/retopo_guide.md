@@ -300,14 +300,20 @@ wrist, hand_end, hip, knee, ankle, toe, toe_end; for a mouth: jaw (the hinge, un
 The rig: Mixamo bone names (`mixamorig:`), bone heat weights, half-angle helpers on shoulder and elbow (knee on request), the
 clavicle taking 0.3 of an arm lift past 60 deg, a Jaw leaf bone under Head driven by the cage's jaw group, the mouth
 inside on the head (+ jaw) only, empty vertices copying their nearest weighted neighbour, props parented rigidly
-(eyes to Head; a held prop to Jaw), LOD1 weights copied from the full mesh.
+(eyes to Head; a held prop to Jaw), LOD1 weights copied from the full mesh. No vertex, body or LOD1, keeps more than four
+bones (all a game file holds), so rigged.glb moves exactly as the rigged.blend the range of motion checks.
 
 ### Weighting passes (automatic, in order)
 Bone heat, then: half-angle helpers (shoulder, elbow, knee); the jaw from the cage's group (what bone heat gave the
 jaw beyond it goes to Head); feather fingers by geometry (tents along the tip, gaussians across the finger lanes: bone
 heat blurs them into each other); head_only to Head; SHOULDERS NEVER OWN THE MIDLINE (a clavicle's weight fades to
 Spine2 from 15 % to 60 % of the shoulder's |x|: bone heat gave a chin on the chest to both clavicles); `neck_ramp`;
-empty vertices from their nearest neighbour; every short total normalised to 1.
+empty vertices from their nearest neighbour; every short total normalised to 1; four bones a vertex. All of it runs on a
+copy welded along the UV seams, so a seam's two sides hold the same weights and never open.
+FOUR BONES: the spine's share (and clavicle + shoulder + arm's) goes to the two bones either side of its mean place; what
+a dropped bone held goes to the kept bones that move that vertex most alike in the standard poses; the skin round it is
+evened out. No knob to set: a rig that still tears needs its cage looked at. `skin.over_4_before` in the answer: how many
+vertices had more.
 NO NECK (a hen, a blob): give joints `"neck_ramp": [z0, z1]` (the collar band): Spine2 / Neck / Head are re-laid by
 height over it so a head turn twists softly through the collar instead of creasing one row. Its head_turn_60 still
 counts ~240 stretched edges: pure twist shear (r 0.24 m x 60 deg over 20 cm), it reads fine; 60 deg is a neckless
@@ -338,6 +344,9 @@ What the two references reached (squashed / stretched edges of ~18k):
 | knee_up_100 | 34 / 2 | 133 / 29 |
 | crouch | 49 / 0 | 183 / 24 |
 | head_turn_60 | 2 / 0 | 13 / 55 |
+`seam_gap_mm` (and LOD1's) is how far a UV seam opens in that pose: 0, always; anything else is a slit in the skin (a rig
+from before 2026-12-22, or weights edited by hand on one side of a seam: run retopo_armature again). A line "more than four
+bones" means the same: the shipped file moves differently from these pictures.
 mouth_open_20's few hundred "stretched" edges are the mouth bag opening: expected. Read the close-ups, not only the
 counts: a red band across a joint's crease (knee, elbow) is compression and reads as a crease; a red tear at an
 armpit or a lip corner is a fault. Stubby legs crease at the knee whatever the weights (Mabel): accept or rebuild
@@ -360,7 +369,8 @@ corners. Weight knobs (global smoothing, limb fades, a hip helper) made every on
 - Slice the WHOLE sculpt for rings; a cut one (props removed) has open contours (dropped).
 - Colour diffusion: the bake's pixels are sRGB; emission is linear: convert before mixing.
 - glTF import packs its images: reloading doesn't take; load the file and swap it into the nodes.
-- glTF import splits vertices at UV seams: import with merge_vertices=True before weighting (else seams tear).
+- glTF import splits vertices at UV seams: import with merge_vertices=True, and weld by place
+  before weighting: it leaves the doubles whose normals differ (Duvet: 228), and those seams tore.
 - Bone heat already makes a vertex group named after the Jaw bone: reuse it; a second "Jaw.001" is never driven.
 - Un-subdividing triangles for a LOD leaves speckles: LOD1 is the coarse pressed mesh with its own unwrap and bake.
 - Nearest-point pressing folds thin cupped ears and touching armpits: press along normals.

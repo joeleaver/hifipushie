@@ -1,0 +1,106 @@
+"""Artist retopo: skin weights as a table, one row per vertex, one column per bone (numpy only: imported inside Blender by
+blender_artretopo_rig / _weights / _rom, and tested without it).
+
+places: the final mesh is cut along its UV seams, so one place on the skin can be two or three vertices. Only vertices on
+an open edge are matched (a seam is an open edge on both sides): lips that touch in the rest pose are not a seam and must
+be free to part.
+limit: a game skin keeps four bones per vertex, and an exporter that finds more drops the rest abruptly: the shipped file then
+moves differently from the one that was checked. Here
+  1. along a chain (the spine; clavicle, shoulder helper, arm) a vertex's share goes to the two bones either side of its mean
+     place, which bends almost the same with fewer bones;
+  2. each vertex's fifth largest weight is taken off all of them, so a bone reaches exactly zero where it leaves the top four,
+     and what was taken goes to the kept bones that MOVE that vertex most alike over the poses (rescaling the kept ones
+     instead moved Duvet's skin 36 mm, against 22);
+  3. the skin round the vertices that lost a bone is evened out along the edges, 1 and 2 kept true.
+Measured on Duvet and Marmalade over the standard poses + 8 random ones: edges stretched past 1.8 x stay within 4 % of the
+uncut rig's; the exporter's own cut doubles them."""
+import numpy as np
+
+BONES = 4
+FAINT = 1e-4            # a weight under this moves nothing you can see: losing it needs no evening out
+
+
+def open_verts(faces) -> np.ndarray:
+    """the vertices on an edge that only one face uses"""
+    seen = {}
+    for f in faces:
+        for a, b in zip(f, [*f[1:], f[0]]):
+            k = (a, b) if a < b else (b, a); seen[k] = seen.get(k, 0) + 1
+    return np.array(sorted({i for k, n in seen.items() if n == 1 for i in k}), int)
+
+
+def places(P, faces, tol: float = 1e-5) -> np.ndarray:
+    """per vertex, the lowest-numbered vertex at the same place on a seam (itself, away from the seams); tol: how far
+    apart counts as the same place, as a share of the mesh's largest side"""
+    P = np.asarray(P, float); rep = np.arange(len(P)); rim = open_verts(faces)
+    if not len(rim):
+        return rep
+    cell = 2 * tol * max(float(np.ptp(P, axis=0).max()), 1e-9); Q = (P[rim] - P.min(0)) / cell
+    for shift in np.ndindex(2, 2, 2):           # two points within tol share a cell of at least one of the eight grids
+        _, ix = np.unique(np.floor(Q + np.array(shift) / 2), axis=0, return_inverse=True); ix = ix.ravel()
+        while True:                             # join each cell's vertices to the lowest place any of them has
+            low = np.full(ix.max() + 1, len(P)); np.minimum.at(low, ix, rep[rim]); new = np.minimum(rep[rim], low[ix])
+            if (new == rep[rim]).all():
+                break
+            np.minimum.at(rep, rep[rim], new); rep[rim] = np.minimum(rep[rim], new); rep = rep[rep]
+    while (rep[rep] != rep).any():
+        rep = rep[rep]
+    return rep
+
+
+def gap(co, rep) -> float:
+    """the widest a seam stands open: the farthest a vertex lies from its place's first vertex"""
+    d = np.nonzero(rep != np.arange(len(rep)))[0]; co = np.asarray(co, float)
+    return float(np.linalg.norm(co[d] - co[rep[d]], axis=1).max()) if len(d) else 0.0
+
+
+def along_chain(W, chain) -> np.ndarray:
+    """W with the chain's share (its columns, in order) on the two bones either side of its mean place along the chain"""
+    c = list(chain); share = W[:, c].sum(1); at = (W[:, c] * np.arange(len(c))).sum(1) / np.maximum(share, 1e-12)
+    lo = np.clip(np.floor(at).astype(int), 0, len(c) - 2); t = at - lo; row = np.arange(len(W))
+    X = np.zeros((len(W), len(c))); X[row, lo] = share * (1 - t); X[row, lo + 1] = share * t
+    out = W.copy(); out[:, c] = X
+    return out
+
+
+def shed(W, P, M, near: float) -> np.ndarray:
+    """W with at most four bones a row (rows that have no more stay as they are). M: (pose, bone, 4, 4), each bone's move
+    from rest; near: how alike two bones' moves of a vertex have to be (metres) to count as the same"""
+    W = np.where(W > 1e-6, W, 0); rows = np.nonzero((W > 0).sum(1) > BONES)[0]
+    if not len(rows):
+        return W
+    n = int((W[rows] > 0).sum(1).max()); top = np.argsort(-W[rows], axis=1, kind="stable")[:, :n]
+    w = np.take_along_axis(W[rows], top, 1); H = np.c_[P[rows], np.ones(len(rows))]
+    at = np.stack([np.einsum("kvnij,vj->vnki", M[:, top[:, k:k + 1]], H)[..., :3] for k in range(n)], 1)
+    at = at.reshape(len(rows), n, -1) / np.sqrt(len(M))                      # where each bone alone would take the vertex
+    keep = np.maximum(w - w[:, BONES:BONES + 1], 0); off = w - keep
+    apart = ((at[:, :, None] - at[:, None]) ** 2).sum(-1); K = keep[:, None, :] / (apart + near ** 2)
+    tot = K.sum(2, keepdims=True); K = np.where(tot > 0, K / np.where(tot > 0, tot, 1), 0)
+    new = keep + (off[:, :, None] * K).sum(1)
+    tie = keep.sum(1) <= 0                      # five equal weights: nothing is kept, so four of them stay as they are
+    new[tie] = np.where(np.arange(n) < BONES, w[tie], 0); new *= w.sum(1, keepdims=True) / new.sum(1, keepdims=True)
+    out = W.copy(); full = np.zeros((len(rows), W.shape[1])); np.put_along_axis(full, top, new, 1); out[rows] = full
+    return out
+
+
+def _mean_round(X, E, deg):
+    a = np.zeros_like(X); np.add.at(a, E[:, 0], X[E[:, 1]]); np.add.at(a, E[:, 1], X[E[:, 0]])
+    return a / deg
+
+
+def limit(W, P, edges, M, chains=(), rounds: int = 10, reach: int = 3, near: float = 0.004) -> tuple[np.ndarray, int]:
+    """W (rows sum to 1) with at most four bones a row, and how many rows had more. Evened out for `rounds` where a bone
+    was lost, fading over `reach` edges round it. One row per place: weld a seam's doubles first. near: a share of the height"""
+    W = np.asarray(W, float); P = np.asarray(P, float); E = np.asarray(edges, int).reshape(-1, 2); M = np.asarray(M, float)
+    had = int(((W > FAINT).sum(1) > BONES).sum()); W = W / W.sum(1, keepdims=True)
+    for c in chains:
+        W = along_chain(W, c)
+    near = near * max(float(np.ptp(P, axis=0).max()), 1e-9); count = np.bincount(E.ravel(), minlength=len(W))
+    deg = np.maximum(count, 1)[:, None]; m = ((W > FAINT).sum(1) > BONES).astype(float)[:, None]; X = shed(W, P, M, near)
+    if m.any():
+        for _ in range(reach):
+            m = np.maximum(m, 0.7 * _mean_round(m, E, deg))
+        m[count == 0] = 0                       # a loose vertex has nothing to be evened out with
+        for _ in range(rounds):
+            X = shed(X * (1 - 0.5 * m) + _mean_round(X, E, deg) * 0.5 * m, P, M, near)
+    return X / X.sum(1, keepdims=True), had

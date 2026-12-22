@@ -40,14 +40,8 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Scraps' eye: skin beside a prop takes the sculpt's own vertex colour at the nearest body point (the dark socket
   ring is back); only pinned (invented) skin is diffused. mouth_open_20 stretched: Mabel 239, Scraps 482 (the roll).
 
-## Changes from the spike (on purpose)
-LIMB_FADE, global weight smoothing, the bake's pre-fill cmp renders deleted; helpers fixed to shoulder / elbow / knee;
-props generalised (props.json primitives with a bone each; the canister = 3 cylinders); every framing (renders,
-close-ups) from the bounds and joints, not constants; LOD1 hidden in ROM renders (it ghosted unposed in the spike's);
-mouth builder shared (Cage.mouth); cage refused if open / non-manifold.
-
 ## Open (ranked)
-1. Max is built; Puddles is next, then the other racers one at a time.
+1. The racers' build goes on one at a time (braynard-racing's own notes say which).
 2. Mabel knee_up 133 / crouch 182 squashed (stubby-leg knee crease); huge-head arms_up stretch.
 3. Spring bones for hanging parts (Hettie's wattle) next; a wing's loop layout and parts' cages untried blind; karts:
    not this path (oxidegen kart-retopo).
@@ -57,4 +51,12 @@ mouth builder shared (Cage.mouth); cage refused if open / non-manifold.
 - retopo_repose: the caller marks each hand and a loop round the arm's root (artretopo_arm, artretopo_patch); no Blender.
 - start / clean / repose each make a new sculpt; state.json says which is current (artretopo_state); made.json ties cage
   -> press -> bake -> fill -> rig -> rom by content (artretopo_made). Old run folders are refused.
-NEXT: Puddles' cage on the reposed sculpt (attachment test first); port the regression kit (run.py: the old layout).
+- Still to do: port the regression kit (run.py: the old layout).
+
+## 2026-12-22: weighed as it ships (branch retopo-rig-weights)
+- Weights are made on a copy welded along the UV seams, four bones a vertex on body and LOD1 (artretopo_skin,
+  blender_artretopo_skin); retopo_rom reports seam_gap_mm and any vertex over four bones. Duvet and Marmalade re-rigged on
+  copies: seams 76 / 21 mm -> 0; crouch's stretched edges 51 -> 6, 132 -> 32 against what the exporter's cut shipped.
+- Left out of the racers' limit4.py scripts: their fade heights and wool boxes (one character's numbers), eyelid and tail
+  bones (a feature of its own).
+NEXT: repair Max, Hettie, Mabel and Scraps' shipped weights; eyelid and tail bones as joints of retopo_armature.
