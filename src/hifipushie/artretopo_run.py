@@ -88,7 +88,7 @@ def props(name: str, eyes=None, items=None, cut=None, margin: float = 0.006, par
     """eyes: [{c, R}] spheres (from fit_sphere); items: [{type: cylinder|sphere, axis, c, R, length, bone}] the props
     (bone "Head" or "Jaw": a prop held in the teeth rides the jaw); cut: extra cut shapes (default: every eye and item
     grown by margin); parts: [{name, cut: [shapes], bone}] soft parts of the sculpt kept as pieces of their own
-    (part_<name>.ply: a comb, a wattle; skin within 2.5 cm of one bakes as invented). Writes props.json and
+    (part_<name>.ply: a comb, a wattle; skin within 2.5 cm of one keeps its bake, its holes filled smoothly). Writes props.json and
     high_body.ply (the biggest part left after the cut)."""
     d = work(name)
     eyes = eyes or []; items = items or []

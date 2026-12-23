@@ -73,6 +73,17 @@ def over(base, base_hit, top, top_hit, share):
     return (base * (1 - w) + top * w).astype(np.uint8)
 
 
+def softened(mask, island, sigma):
+    """the mask, 0..1, blurred within each island alone: neither the gutter nor the island across it thins it at a border"""
+    out = np.zeros(mask.shape, np.float32); lab, _ = nd.label(island, np.ones((3, 3), bool)); pad = 4 * sigma + 1
+    at = nd.find_objects(lab)
+    for k in np.unique(lab[mask & island]):
+        s = tuple(slice(max(a.start - pad, 0), a.stop + pad) for a in at[k - 1]); me = lab[s] == k
+        blur = lambda a: nd.gaussian_filter(a.astype(np.float32), sigma)
+        out[s][me] = np.minimum(blur(me & mask[s]) / np.maximum(blur(me), 1e-6), 1)[me]
+    return out
+
+
 def repair(D: str, tag: str, out_dir: str, part: bool = False) -> dict:
     j = lambda f: os.path.join(D, f)
     cpath = j("color.png") if tag == "low" else j(f"{tag}_color.png")
@@ -108,7 +119,8 @@ def repair(D: str, tag: str, out_dir: str, part: bool = False) -> dict:
         grow = nd.binary_dilation(invented, np.ones((5, 5), bool))
         known = own & ~grow
         pp = dif[..., :3].astype(np.float32) if dif is not None else pull_push(rgb_c, known if known.any() else own)
-        soft = nd.gaussian_filter(grow.astype(np.float32), 3)[..., None]
+        soft = softened(grow, island, 3)[..., None]
+        rgb_c[invented & lost], rgb_n[invented & lost] = pp[invented & lost], FLAT    # what `inpaint` found nearest may be another island's
         rgb_c = (rgb_c * (1 - soft) + pp * soft).astype(np.uint8)
         rgb_n = (rgb_n * (1 - soft) + FLAT * soft).astype(np.uint8)
     mouth = _grey(_read(j(f"{tag}_mouth.png")))

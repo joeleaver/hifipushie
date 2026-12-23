@@ -246,7 +246,7 @@ horn's top when it rises and sweeps back. Close to the extreme vertex along the 
 
 ### Soft parts kept as their own pieces (a comb, a wattle, a crest)
 1. Cut it out: `retopo_primitives(parts=[{name, cut: [shapes], bone, extrusion, reach, near}])` -> part_<name>.ply (it
-   rides `bone` by name: a wattle the Jaw, a comb the Head). Skin within 2.5 cm of it bakes as invented.
+   rides `bone` by name: a wattle the Jaw, a comb the Head). Skin within 2.5 cm of it keeps its bake; holes there are filled smoothly.
 2. Its own small cage: `retopo_cage(name, code, part=<name>)` (rings sliced off the whole sculpt; `low`, the pressed
    body, is in scope). Clip its base UNDER THE BODY's own surface ring by ring: `c.ring_clip(..., keep_side=((0.0,
    low.top(0, y)[2] - 0.008), (0, 1)), ...)` (a flat cut leaves it floating over a sloping crown with a dark gap). A

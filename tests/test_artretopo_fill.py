@@ -46,6 +46,27 @@ def test_a_hole_never_takes_an_invented_texels_raw_colour(tmp_path):
     assert rep["misses"] == 28 * 6 and c.max(-1).min() >= 188, c.max(-1).min()
 
 
+def test_a_hole_takes_no_invented_texel_the_bake_did_hit(tmp_path):
+    """a ray through a lid hits the eyeball: that is a hit, and still no colour for the hole beside it"""
+    col, cov, inv = FLAT(), FULL(), FULL(0); inv[10:38, 20:34] = 255; col[inv > 0] = (0, 0, 0); cov[10:38, 14:20] = 0; col[cov == 0] = 0
+    c, _, _ = _maps(tmp_path, color=col, cover=cov, invented=inv, diffused=FLAT()); assert np.abs(c[12:36, 14:16] - SKIN).max() <= 3, c[24, 12:22]
+
+
+def test_an_invented_islands_edge_takes_no_other_islands_colour(tmp_path):
+    """a dark lid the bake missed, its island 4 px from a cream one's: dark up to its last texel and in its gutter"""
+    dark, cream = (30, 26, 24), (230, 220, 200); isl = FULL(); isl[:, 22:26] = 0; col = FLAT(cream); col[:, :26] = 0
+    cov, inv, dif = isl.copy(), FULL(0), FLAT(cream); cov[:, :22] = 0; inv[:, :22] = 255; dif[:, :24] = dark
+    c, _, _ = _maps(tmp_path, color=col, cover=cov, island=isl, invented=inv, diffused=dif)
+    assert np.abs(c[:, :23] - dark).max() <= 2, c[24, 14:28, 0]
+    assert np.abs(c[:, 26:] - cream).max() <= 2
+
+
+def test_what_the_bake_wrongly_hit_does_not_show_at_an_invented_islands_edge(tmp_path):
+    """a dark lid whose rays hit the white eyeball: no white rim along its island's border"""
+    dark = (30, 26, 24); isl, inv = FULL(), FULL(0); isl[:, 22:26] = 0; inv[:, :22] = 255; dif = FLAT(); dif[:, :24] = dark; col = FLAT(); col[:, :24] = 240
+    c, _, _ = _maps(tmp_path, color=col, cover=isl.copy(), island=isl, invented=inv, diffused=dif); assert np.abs(c[:, :23] - dark).max() <= 2, c[24, 14:28, 0]
+
+
 @pytest.mark.parametrize("left", ["nothing", "invented", "bare"])
 def test_a_map_with_nothing_to_take_from(tmp_path, left):
     """no texel of its own: the invented colour, else what the bake read, else as it was; never an error"""
