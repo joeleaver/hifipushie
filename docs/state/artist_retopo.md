@@ -19,26 +19,11 @@ Scraps); its lessons are in retopo_guide.md (the playbook) and the tools. Ledger
   (guide topics retopo_mabel / retopo_scraps). Blind kit: docs/blind/artist_retopo.md.
 - Regression: /mnt/data/hifipushie/artretopo/regression/ (run.py, scraps_props.json, mabel/, scraps/).
 
-## Regression (spike's high.ply, its final settings) vs the spike
-- Cages: identical vertex for vertex (Mabel 478 v / 476 q; Scraps 568 / 566; Scraps' lower lip now pinned too).
-- Press (levels 1, relax 6, after 1): Mabel 7616 quads, 4 folds (spike 4-5); Scraps 9056, 96 (spike 101-108).
-- Bake repair: Scraps misses 43.8k / invented 1162 verts (spike 45.8k / 1146). final_cmp: same look, a little cleaner
-  at the lip crevice and ear edge (hole fill is now nearest + smoothing, not OpenCV TELEA).
-- ROM: every pose within +-3 edges of the spike, both characters. arms_up (aimed 30 deg off vertical): with the
-  spike's 11-17 morning aim Mabel 4/128 (spike 4/123), Scraps 41/39 (41/39); with Hettie's pose-time aim (no clavicle
-  share, helper half the aim) Mabel 24/51, Scraps 20/54. The spike's rom_final.txt files predate the aimed pose.
-
 ## Prod input (oxidegen mesh_ply, v186): read this before a blind run
 mesh_ply is turned by the concept camera's yaw, so a 3/4 concept leaves the character ~33 deg off: NOT mirror-
 symmetric about x = 0 (mirror error 0.11-0.15). retopo_start now finds the mirror plane and turns it back (Mabel
 +33.25, Scraps -32.75, The Major +33.75 deg; error -> 0.005-0.01; Mabel then matches the spike's frame within ~1 cm).
 Facing is checked by eye (mirror symmetry can't tell face from back; the nearest turn is taken). Feet on z = 0.
-
-## Fixed after the regression (2026-11-17, Joe asked)
-- Mabel's mouth sat on the muzzle front 3 cm above her lip crease and gaped 6 mm (the spike's too): the lip arc now
-  goes onto the crease (`c.crease`), lips 0.5 mm apart, a thin lip-roll ring before the bag: closed at rest.
-- Scraps' eye: skin beside a prop takes the sculpt's own vertex colour at the nearest body point (the dark socket
-  ring is back); only pinned (invented) skin is diffused. mouth_open_20 stretched: Mabel 239, Scraps 482 (the roll).
 
 ## Open (ranked)
 1. The racers' build goes on one at a time (braynard-racing's own notes say which).
@@ -57,4 +42,11 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Weights are made on a copy welded along the UV seams, four bones a vertex on body and LOD1 (artretopo_skin,
   blender_artretopo_skin); retopo_rom reports seam_gap_mm and any vertex over four bones. Duvet and Marmalade re-rigged on
   copies: seams 76 / 21 mm -> 0; crouch's stretched edges 51 -> 6, 132 -> 32 against what the exporter's cut shipped.
-NEXT: eyelid and tail bones as joints of retopo_armature (the racers' limit4.py scripts add them by hand).
+
+## 2026-12-23: weights over all poses (branch claude/racer-improvements-6f92f0)
+- artretopo_posefit: shares solved over the 20 poses + mirror images; retopo_rom counts turned_over (seen; LOD1). Unwrap keeps
+  lengths; the gutter is filled whole; the press counts what is out of its reach. Proof: /mnt/data/hifipushie/racer-proof.
+- Turned over, 20 poses summed, ours / the scripts' approved file: Mabel 8 / 413, Marmalade 0 / 938; 14 unseen poses 9 / 442, 29 / 752.
+- Traps: a wholly pinned cage counts as invented skin and is baked without its colour (black).
+- Open: Mabel's 8 (leg poses); the tail follows the thighs; lids have no bones.
+NEXT: eyelid, tail and ear bones as joints of retopo_armature, with a lid-closed check; then grip and seat at any wheel lock.
