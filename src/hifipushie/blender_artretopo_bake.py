@@ -11,7 +11,7 @@ low_thin.png + *_thinbake.png (thin parts' short-offset bake), low_mouth.png (th
 low_diffused.png (invented skin and its colour spread over the SURFACE, seeded only from skin the bake truly hit;
 skin within 2.5 cm of a cut part is invented too), <prop>_invented.png (prop texels touching the body).
 
-Rules learnt (guide(topic="retopo") "Bake"): artist seams survive Catmull-Clark; unwrap ANGLE_BASED + pack. Thin parts
+Rules learnt (guide(topic="retopo") "Bake"): artist seams survive Catmull-Clark; unwrap MINIMUM_STRETCH, even island scale, pack. Thin parts
 (horn / ear tips) read the far side with a long extrusion: a 2nd bake at 4 mm composited by a thickness mask. Invented
 surfaces (pinned) and skin within 1.2 cm of a prop read the cut cavity (black): their colour is diffused over the
 SURFACE per vertex from trusted neighbours (the bake's pixels are sRGB: convert to linear before diffusing, emission
@@ -60,22 +60,12 @@ for o in (high, low):
         p.use_smooth = True
 
 
-def unwrap(o, seams_file):
-    want = {tuple(sorted(e)) for e in json.load(open(seams_file))}
-    for e in o.data.edges:
-        e.use_seam = tuple(sorted(e.vertices)) in want
-    C.select_only(o); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.unwrap(method="ANGLE_BASED", margin=0.004); bpy.ops.uv.pack_islands(margin=0.004)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    return len(want)
-
-
-n_seams = unwrap(low, f"{D}/low_seams.json")
+n_seams = C.unwrap(low, json.load(open(f"{D}/low_seams.json")))
 for nm, cp in PART.items():
     o = bpy.data.objects[nm]
     for p_ in o.data.polygons:
         p_.use_smooth = True
-    unwrap(o, f"{D}/part_{nm}_low_seams.json")
+    C.unwrap(o, json.load(open(f"{D}/part_{nm}_low_seams.json")))
 layer = high.data.color_attributes[0].name if high.data.color_attributes else ""
 high.data.materials.append(C.emission_material("high", layer))
 bk = sc.render.bake
@@ -278,7 +268,7 @@ if os.path.exists(f"{D}/lod1.ply"):          # LOD1: its own UVs on the same sea
     LOD = C.load_ply(f"{D}/lod1.ply", "lod1")
     for p in LOD.data.polygons:
         p.use_smooth = True
-    unwrap(LOD, f"{D}/lod1_seams.json")
+    C.unwrap(LOD, json.load(open(f"{D}/lod1_seams.json")))
     bake_onto(LOD, high, "lod1", J.get("lod_res", RES // 2), EXTR, REACH)
 C.select_only(low, *ACC, *([LOD] if LOD else []), active=low)
 bpy.ops.export_scene.gltf(filepath=f"{D}/low_uv.glb", use_selection=True, export_format="GLB")

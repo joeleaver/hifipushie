@@ -171,7 +171,7 @@ def test_fill_repairs_misses_and_mouth(tmp_path):
     col = np.full((n, n, 3), 100, np.uint8); col[10:14, 10:14] = 0
     nor = np.full((n, n, 3), 128, np.uint8)
     cov = np.full((n, n), 255, np.uint8); cov[10:14, 10:14] = 0
-    isl = np.full((n, n), 255, np.uint8); isl[:, -4:] = 0
+    isl = np.full((n, n), 255, np.uint8); isl[:, -12:] = 0; col[:, -12:] = 0
     mouth = np.zeros((n, n), np.uint8); mouth[0:4, 0:4] = 255
     for f, a in (("color.png", col), ("normal.png", nor), ("low_cover.png", cov), ("low_island.png", isl), ("low_mouth.png", mouth)):
         Image.fromarray(a).save(d / f)
@@ -180,9 +180,44 @@ def test_fill_repairs_misses_and_mouth(tmp_path):
     assert (np.asarray(Image.open(d / "color.png")) == col).all()             # the raw map stays
     assert rep["misses"] == 16 and abs(int(out[12, 12, 0]) - 100) <= 2      # the hole filled from round it
     assert tuple(out[1, 1]) == (70, 22, 38)                                  # the mouth inside is dark
-    assert out[5, -1, 0] == 100                                             # the gutter got the island's colour
+    assert (out[5, -12:, 0] == 100).all()                                   # the whole gutter got the island's colour
     pp = fill.pull_push(np.full((8, 8, 3), 50, np.float32), np.ones((8, 8), bool))
     assert np.allclose(pp, 50)
+
+
+UNWRAP = '''
+import json, sys
+import numpy as np
+a = sys.argv[sys.argv.index("--") + 1:]; sys.path.insert(0, a[0])
+import bpy, blender_artretopo_common as C
+C.reset(); n, k = 32, 24                                                      # a flat disc whose middle is drawn out into a snout
+V = [(0, 0, 3.0)] + [(r * np.cos(t), r * np.sin(t), z) for i in range(n) for r, z in [(0.3 + 0.01 * i, 3 - 3 * i / 15) if i < 16 else (0.45 + 0.1 * (i - 15), 0)]
+                     for t in np.arange(k) * 2 * np.pi / k]
+at = lambda i, j: 1 + i * k + j % k
+F = [(0, at(0, j), at(0, j + 1)) for j in range(k)] + [(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)) for i in range(n - 1) for j in range(k)]
+me = bpy.data.meshes.new("m"); me.from_pydata(V, [], F); o = bpy.data.objects.new("m", me); bpy.context.scene.collection.objects.link(o)
+C.unwrap(o, [[at(n - 1, j), at(n - 1, j + 1)] for j in range(k)])
+uv = np.array([l.uv[:] for l in me.uv_layers.active.data]); d = []
+for p in me.polygons:                                                         # map length per metre, along each edge
+    for x, y in zip(p.loop_indices, [*p.loop_indices[1:], p.loop_indices[0]]):
+        w = (me.vertices[me.loops[x].vertex_index].co - me.vertices[me.loops[y].vertex_index].co).length; d.append(np.linalg.norm(uv[x] - uv[y]) / w)
+json.dump([float(min(d)), float(np.median(d)), float(uv.min()), float(uv.max())], open(a[1], "w"))
+'''
+
+
+@pytest.mark.slow
+def test_a_snout_keeps_its_share_of_the_map(tmp_path):
+    import json
+    import subprocess
+    from pathlib import Path
+
+    from hifipushie import render
+    (tmp_path / "u.py").write_text(UNWRAP); src = Path(R.__file__).parent
+    r = subprocess.run([render.BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(tmp_path / "u.py"), "--", str(src),
+                        str(tmp_path / "u.json")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
+    least, mid, lo, hi = json.loads((tmp_path / "u.json").read_text()); print("least", least, "median", mid)
+    assert lo >= 0 and hi <= 1 and least > 0.25 * mid, (least, mid)
 
 
 @pytest.mark.slow

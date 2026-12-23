@@ -95,3 +95,15 @@ def vertex_colour_material(name, layer):
     vc = t.nodes.new("ShaderNodeVertexColor"); vc.layer_name = layer
     b = t.nodes["Principled BSDF"]; t.links.new(vc.outputs["Color"], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = 0.6
     return m
+
+
+def unwrap(o, seams) -> int:
+    """UVs cut at `seams` ([vertex, vertex]); how many. Least stretch, not kept angles: those shrink a snout, a hand or a tail's end to
+    a third of the resolution the rest gets"""
+    want = {tuple(sorted(e)) for e in seams}
+    for e in o.data.edges:
+        e.use_seam = tuple(sorted(e.vertices)) in want
+    select_only(o); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.unwrap(method="MINIMUM_STRETCH", margin=0.004); bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(margin=0.004); bpy.ops.object.mode_set(mode="OBJECT")
+    return len(want)

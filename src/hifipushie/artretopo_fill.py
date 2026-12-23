@@ -10,7 +10,7 @@ Per tag ("low", "lod1", every prop):
   a cut part's contact shadow -> (texels darker than 0.6 x the part's median luminance: the splat baked the body's
                     shadow into it) refilled from the part's own colour. Only for cut parts: an eye's pupil is dark
                     on purpose
-  margins        -> every island's colours pushed out over the gutter (no seams at mip levels)
+  margins        -> the whole gutter takes its nearest island's colour (no seams at mip levels)
 Reads the raw maps and masks (color.png, normal.png / <tag>_color.png, <tag>_normal.png ...) and writes the repaired ones
 under the same names into another folder; the raw ones stay."""
 from __future__ import annotations
@@ -101,8 +101,9 @@ def repair(D: str, tag: str, out_dir: str, part: bool = False) -> dict:
         mm = (mouth.astype(np.float32) / 255)[..., None]
         rgb_c = (rgb_c * (1 - mm) + MOUTH * mm).astype(np.uint8)
         rgb_n = (rgb_n * (1 - mm) + FLAT * mm).astype(np.uint8)
-    for arr in (rgb_c, rgb_n):                      # push island colours out over the margin
-        g = nd.grey_dilation(arr, size=(5, 5, 1)); arr[~island] = g[~island]
+    if island.any():                                # the gutter takes its nearest island's colour, all of it: smaller mips never mix in the background
+        y, x = nd.distance_transform_edt(~island, return_distances=False, return_indices=True)
+        rgb_c, rgb_n = rgb_c[y, x], rgb_n[y, x]
     for arr, pth, orig in ((rgb_c, cpath, col), (rgb_n, npath, nor)):
         out = np.dstack([arr, orig[..., 3]]) if orig.ndim == 3 and orig.shape[2] == 4 else arr
         Image.fromarray(out).save(os.path.join(out_dir, os.path.basename(pth)))

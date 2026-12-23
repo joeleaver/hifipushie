@@ -273,6 +273,8 @@ Smoothing the sculpt first (Taubin) barely moves fur: don't.
 Mark them on the cage (`c.seam(loop)`, `c.seam(chain, closed=False)`); Catmull-Clark keeps them. The set that worked:
 down the back (crown to pelvis), every limb root + an inner line down the limb + the sole, ear and horn roots (+ an
 ear's inner line), eye holes, the NECK ring (the head is its own island: the face gets texels).
+The unwrap keeps lengths, not angles (a snout or a tail's end no longer shrinks to a third of the resolution), and each island
+gets its share by area: a part that needs MORE texels than its size gives it is a seam decision, not a setting.
 
 ## Press (`retopo_press`)
 Defaults are the ones that worked: `levels=1, relax=6, after=1` -> ~9k quads for a 0.5k-quad cage; LOD1 is the
