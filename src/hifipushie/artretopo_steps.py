@@ -79,8 +79,9 @@ def press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str 
     of = made.begin(d, step, src, *props, *clipped)
     job = {"dir": str(d), "cage": cn, "out": on, "high": "high.ply" if part else body, "levels": levels,
            "relax": relax, "after": after, **framing(d)}
-    job["scale"] = round(job["scale"] / 1.15 * 1.1, 4)
+    job["scale"] = round(job["scale"] / 1.15 * 1.1, 4); P = made.props(d) or {}; job["eyes"] = P.get("eyes", [])
     if part:
+        job["lid"] = any(c["name"] == part and "EyeLid" in c["bone"] for c in P.get("cut_parts", []))
         from .artretopo_mesh import Mesh as _M
         lo, hi = _M.load(d / f"{cn}.ply").bounds(); job["centre"] = ((lo + hi) / 2).round(4).tolist()
         job["scale"] = round(float(max(hi - lo)) * 1.6, 4)

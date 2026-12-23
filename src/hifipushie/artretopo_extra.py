@@ -136,6 +136,22 @@ def give(W, cols, share, home, leave=()) -> np.ndarray:
     return W
 
 
+CLEAR = 0.03                         # how far (x R) a lid's outer face is held off the ball: more than the sag of LOD1's edges across it
+
+
+def over_ball(P, N, share, balls, clear=CLEAR) -> np.ndarray:
+    """P with the lids' outer face held `clear` x R outside the eyeball (balls: [{c, R}], each point's nearest). Subdividing draws a
+    coarse half shell inside the ball it was drawn round, pinned or not, and the ball then shows through the lid at every turn.
+    Only outward, along the ball's own radius, by the lid's share; what faces the ball (the lid's lining, tucked into it) stays."""
+    P, N, share = np.asarray(P, float), np.asarray(N, float), np.asarray(share, float)
+    if not len(balls):
+        return P.copy()
+    C_, R_ = np.array([b["c"] for b in balls], float), np.array([b["R"] for b in balls], float)
+    k = (np.linalg.norm(P[:, None] - C_, axis=2) / R_).argmin(1); d = P - C_[k]; r = np.linalg.norm(d, axis=1); u = d / np.maximum(r, 1e-9)[:, None]
+    hold = ramp(share, 0.2, 0.8) * ramp((N * u).sum(1), 0.1, 0.5) * (r > 0.8 * R_[k])
+    return P + u * (hold * np.maximum(R_[k] * (1 + clear) - r, 0))[:, None]
+
+
 # ---- poses
 def poses(joints: dict) -> dict:
     """the range of motion's poses for these bones: only what the rig has"""
@@ -165,17 +181,33 @@ def lids_at(joints: dict, part: float) -> list:
 
 
 # ---- the closed-lid check, in words
+ROUND = 0.004                        # how far (x R) off one ball the nearer 60 % of an eyeball's points may lie
+
+
+def _sphere(Q):
+    m = Q.mean(0); q = np.linalg.lstsq(np.c_[2 * (Q - m), np.ones(len(Q))], ((Q - m) ** 2).sum(1), rcond=None)[0]
+    return q[:3] + m, float(np.sqrt(max(q[3] + q[:3] @ q[:3], 0)))
+
+
 def sphere_of(P):
-    """(centre, radius) of the ball most of the points lie on: fitted again and again to the nearer 60 % of them (an eyeball may be drawn
-    in where the skin covers it, or be cut off at the back)"""
-    P = np.asarray(P, float); keep = np.arange(len(P))
-    for _ in range(20):
-        Q = P[keep]; m = Q.mean(0); q = np.linalg.lstsq(np.c_[2 * (Q - m), np.ones(len(Q))], ((Q - m) ** 2).sum(1), rcond=None)[0]
-        c, R = q[:3] + m, float(np.sqrt(q[3] + q[:3] @ q[:3])); new = np.sort(np.argsort(np.abs(np.linalg.norm(P - c, axis=1) - R))[:max(4, int(0.6 * len(P)))])
-        if np.array_equal(new, keep):
-            break
-        keep = new
-    return c, R
+    """(centre, radius) of the ball most of the points lie on (an eyeball may be drawn in where the skin covers it, or be cut off at
+    the back): from all of them and from 40 handfuls, each fitted again to the nearer 60 % until that settles; the best. None when
+    they lie on no ball: a reshaped eyeball fits some other ball a little everywhere, and a check against that one is wrong"""
+    P = np.asarray(P, float); rng = np.random.default_rng(0); many = max(4, int(0.6 * len(P))); best = (np.inf, None, 1.0)
+    if len(P) < 8:
+        return None
+    for start in [np.arange(len(P))] + [rng.choice(len(P), 6, replace=False) for _ in range(40)]:
+        keep = start
+        for _ in range(20):
+            c, R = _sphere(P[keep]); far = np.abs(np.linalg.norm(P - c, axis=1) - R); new = np.sort(np.argsort(far)[:many])
+            if np.array_equal(new, keep):
+                break
+            keep = new
+        off = float(np.sort(far)[:many].max())
+        if off < best[0]:
+            best = (off, c, R)
+    off, c, R = best
+    return (c, R) if off <= ROUND * R else None
 
 
 SEEN, CUT = 0.5, 0.01                # % of the ball still seen that counts as shut; how deep (x R) a lid may sink or lift
@@ -195,8 +227,8 @@ def lid_lines(rep: dict) -> list:
         t = r["through"]
         if max(t.values()) > SEEN:
             L.append(f"  THE BALL POKES THROUGH THE LID ({t['rest']} % at rest, {t['shut']} % shut, by up to {r['poke_mm']} mm): the lid's skin lies inside the ball. "
-                     f"No angle cures it: in the cage put the lid's vertices {R * 1.03:.1f}-{R * 1.05:.1f} mm from the ball's centre and pin them (the press moves "
-                     "the others onto the sculpt), then press and bake again")
+                     f"No angle cures it: press again (retopo_press holds the cage's lid groups outside the ball), or give the skin that shows it the lid's "
+                     "share; then press and bake again")
         if s["shut"] - t["shut"] > SEEN:
             b = r["best"]; turns = ", ".join(f"{k} shut {v}" for k, v in b["turn"].items())
             L.append(f"  NOT SHUT: the ball shows {r['where']}. " + (

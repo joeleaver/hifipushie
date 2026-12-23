@@ -41,7 +41,7 @@ def _world(o):
 class Eye:
     """one eye: its ball, the faces round it, and what follows its lids"""
     def __init__(self, side, ball, joints, body, props, PFX):
-        self.c, self.R = np.array(ball["c"]), ball["R"]; found = [EXTRA.sphere_of(_world(o)) for o in props if EYEBALL.fullmatch(o.name)]
+        self.c, self.R = np.array(ball["c"]), ball["R"]; found = [b for o in props if EYEBALL.fullmatch(o.name) for b in [EXTRA.sphere_of(_world(o))] if b]
         self.c, self.R = min((b for b in found if np.linalg.norm(b[0] - self.c) < self.R), key=lambda b: np.linalg.norm(b[0] - self.c), default=(self.c, self.R))
         self.look = np.array(ball["look"]); self.views = _views(self.look)
         lids = [side + EXTRA.LIDS[k][0] for k in joints["lids"]["turn"]]; self.parts, held = [], dict.fromkeys(lids, 0)

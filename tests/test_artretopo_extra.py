@@ -94,6 +94,27 @@ def test_kept_bones_survive_the_four_bone_limit():
     assert np.allclose(X4[:, 6:], W[:, 6:]) and ((X4 > 0).sum(1) <= 4).all() and np.allclose(X4.sum(1), 1)
 
 
+# ---- the ball and the lid over it
+def _shell(r, n=400, seed=2):
+    d = np.random.default_rng(seed).normal(size=(n, 3)); d /= np.linalg.norm(d, axis=1)[:, None]; return C + r * d, d
+
+
+def test_a_lid_drawn_inside_the_ball_is_held_outside_it():
+    P, d = _shell(0.99 * R); share = np.where(d[:, 0] > 0, 1.0, 0.0); rad = lambda Q: np.linalg.norm(Q - C, axis=1) / R
+    Q = X.over_ball(P, d, share, EYES); on = share > 0
+    assert np.allclose(rad(Q)[on], 1 + X.CLEAR) and np.allclose(Q[~on], P[~on])                  # the lid whole, the skin beside it not at all
+    assert np.allclose((Q - C) / np.linalg.norm(Q - C, axis=1)[:, None], d)                     # straight out: concentric
+    assert np.allclose(X.over_ball(P, -d, share, EYES), P)                                      # the lining faces the ball: it stays in it
+    far = C + 1.07 * R * d; assert np.allclose(X.over_ball(far, d, share, EYES), far) and np.allclose(X.over_ball(P, d, share, []), P)
+    assert np.allclose(rad(X.over_ball(P * [-1, 1, 1], d * [-1, 1, 1], share, EYES) * [-1, 1, 1])[on], 1 + X.CLEAR)      # each its own ball
+
+
+def test_a_reshaped_eyeball_is_no_ball():
+    P, d = _shell(R); P[d[:, 2] > 0.4] -= 0.2 * R * d[d[:, 2] > 0.4]                             # drawn in under the brow: still a ball
+    c, r = X.sphere_of(P); assert np.allclose(c, C, atol=1e-5) and abs(r - R) < 1e-5
+    squashed = C + (P - C) * [1, 0.7, 1.1]; assert X.sphere_of(squashed) is None
+
+
 # ---- Blender: the figure
 def _cap(P, a, b, r):
     a, b = np.array(a, float), np.array(b, float); t = np.clip(((P - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)

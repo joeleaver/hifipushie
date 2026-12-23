@@ -28,6 +28,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blender_artretopo_common as C  # noqa: E402
+import blender_artretopo_eyes as EYES  # noqa: E402
 
 J = C.job(); D = J["dir"]; RES = J.get("res", 2048)
 EXTR, REACH = J.get("extrusion", 0.012), J.get("reach", 0.03)
@@ -227,6 +228,8 @@ if inv:
                 continue
             j = kd.find(low.data.vertices[i].co)[1]; c_ = hca.data[j].color
             vc[i] = (c_[0], c_[1], c_[2]); known[i] = True
+    for i, c_ in EYES.lid_colour(low, high, np.sum([G[g] for g in ("lid", "lid_low") if g in G] or [np.zeros(nv)], axis=0), P["eyes"]).items():
+        vc[i] = c_; known[i] = True
     nbrs = [[] for _ in range(nv)]
     for e in low.data.edges:
         a_, b_ = e.vertices; nbrs[a_].append(b_); nbrs[b_].append(a_)
@@ -251,18 +254,21 @@ if full is not None:
     full.data.materials.append(C.emission_material("full", full.data.color_attributes[0].name if full.data.color_attributes else ""))
     from mathutils.bvhtree import BVHTree
     bb = BVHTree.FromObject(low, bpy.context.evaluated_depsgraph_get())
-    for o in ACC:
+    for k, o in enumerate(ACC):
         cp = PART.get(o.name)
+        if k < len(P["eyes"]):       # what lies behind the skin at rest shows when a lid opens
+            m_ = P["cut"][k]["R"] - P["eyes"][k]["R"] if k < len(P.get("cut", [])) and P["cut"][k]["type"] == "sphere" else 0.006
+            out.setdefault("eye_texels_behind_skin", {})[o.name] = EYES.bake_eye(o, full, high, P["eyes"][k], max(m_, 0.0005), bake_onto, bake_emit_self, D)
+            continue
         res_ = 1024 if cp else 512
         bake_onto(o, full, o.name, res_, cp.get("extrusion", 0.006) if cp else 0.015, cp.get("reach", 0.02) if cp else 0.045)
-        if not o.name.startswith("eye"):    # an eyeball's visible part sits against its lids: keep its own bake
-            # texels touching the body read it: a prop's within 8 mm, a part's within its own `near` (its base
-            # bakes the skin colour)
-            lim = cp.get("near", 0.01) if cp else 0.008
-            near_ = {v.index: 1.0 for v in o.data.vertices if bb.find_nearest(o.matrix_world @ v.co)[3] < lim}
-            vertex_mask(o, near_, f"{o.name}_invented", res_)
-        elif os.path.exists(f"{D}/{o.name}_invented.png"):
-            os.remove(f"{D}/{o.name}_invented.png")
+        if o.name.startswith("eye"):                    # an eye given as an item keeps its own bake
+            continue
+        # texels touching the body read it: a prop's within 8 mm, a part's within its own `near` (its base
+        # bakes the skin colour)
+        lim = cp.get("near", 0.01) if cp else 0.008
+        near_ = {v.index: 1.0 for v in o.data.vertices if bb.find_nearest(o.matrix_world @ v.co)[3] < lim}
+        vertex_mask(o, near_, f"{o.name}_invented", res_)
 LOD = None
 if os.path.exists(f"{D}/lod1.ply"):          # LOD1: its own UVs on the same seams, its own (smaller) bake
     LOD = C.load_ply(f"{D}/lod1.ply", "lod1")

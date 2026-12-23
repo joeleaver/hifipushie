@@ -10,6 +10,8 @@ Pressing is ALONG each vertex's normal, both ways (shrinkwrap PROJECT, limit 3 c
 their own side; nearest-point folds thin cupped ears and touching armpits. (mode "nearest" presses
 to the nearest point instead: only for a test.) Pinned cage vertices (cage_pinned.json: invented
 surfaces) carry press weight 0 (subdivision interpolates them); the `freeze` group (the designed mouth) isn't relaxed.
+eyes ([{c, R}]) and lid (this part is a lid): the lids' outer face (groups lid, lid_low) is held outside the eyeball after every
+subdivision, which draws it inside. press.json's lids_held_off_ball: how many vertices moved for it.
 A cage with EVERY vertex pinned (a designed part, or a wholly designed body) is not relaxed: press.json gets
 relax_skipped. press.json's unreached: pressed vertices with no sculpt within 3 cm along their normal (the cage is too far off there).
 Fold check: a face whose normal disagrees with the nearest sculpt normal (dot < 0.2), invented faces skipped."""
@@ -19,8 +21,10 @@ import sys
 
 import bpy
 import bmesh
+import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import artretopo_extra as EXTRA  # noqa: E402
 import blender_artretopo_common as C  # noqa: E402
 
 REACH = 0.03                    # how far along its normal a vertex looks for the sculpt (metres)
@@ -69,6 +73,16 @@ def press(o, nearest=False):
     C.apply_mod(o, sw)
 
 
+def lids_over_ball(o):
+    """the lids' outer face, pressed, pinned or subdivided into the eyeball, back outside it (artretopo_extra.over_ball)"""
+    G = [o.vertex_groups[g].index for _, g in EXTRA.LIDS.values() if g in o.vertex_groups]
+    if not J.get("eyes") or not (G or J.get("lid")):
+        return 0
+    P = np.array([v.co[:] for v in o.data.vertices]); share = np.array([1.0 if J.get("lid") else sum(x.weight for x in v.groups if x.group in G) for v in o.data.vertices])
+    Q = EXTRA.over_ball(P, np.array([v.normal[:] for v in o.data.vertices]), share, J["eyes"]); o.data.vertices.foreach_set("co", Q.ravel()); o.data.update()
+    return int((np.linalg.norm(Q - P, axis=1) > 1e-5).sum())
+
+
 press(low, nearest=J.get("mode") == "nearest")
 if pin and len(pin) == len(cage.data.vertices):
     # a designed cage (a flat ribbon, a strap; any cage wholly pinned): nothing is pressed, so relax has nothing to settle and would only
@@ -80,6 +94,7 @@ for _ in range(RELAX):          # relax along the surface: smooth, then back ont
         sm.vertex_group = "freeze"; sm.invert_vertex_group = True
     C.apply_mod(low, sm)
     press(low)
+held = lids_over_ball(low)
 
 
 def unreached(o):
@@ -113,7 +128,9 @@ if AFTER and ON == "low":   # the coarse pressed mesh is LOD1 (same loops); the 
     out["lod1_faces"] = len(low.data.polygons)
 if AFTER:
     sub2 = low.modifiers.new("sub2", "SUBSURF"); sub2.levels = sub2.render_levels = AFTER
-    C.apply_mod(low, sub2)
+    C.apply_mod(low, sub2); held = max(held, lids_over_ball(low))
+if J.get("eyes") and held:
+    out["lids_held_off_ball"] = held
 if not AFTER and ON == "low" and os.path.exists(f"{D}/lod1.ply"):
     os.remove(f"{D}/lod1.ply")
 gp = low.vertex_groups["press"].index
