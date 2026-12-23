@@ -89,6 +89,8 @@ def unreached(o):
     for v in o.data.vertices:
         if next((x.weight for x in v.groups if x.group == gp), 1.0) < 0.5:
             continue
+        if bvh.find_nearest(v.co, REACH / 30)[0] is not None:       # on it: a ray from there may slip between two triangles
+            continue
         if all(bvh.ray_cast(v.co - v.normal * 1e-5 * s, v.normal * s, REACH)[0] is None for s in (1, -1)):
             out.append(v.co.copy())
     return out
