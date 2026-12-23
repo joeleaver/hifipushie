@@ -139,17 +139,26 @@ def give(W, cols, share, home, leave=()) -> np.ndarray:
 CLEAR = 0.03                         # how far (x R) a lid's outer face is held off the ball: more than the sag of LOD1's edges across it
 
 
-def over_ball(P, N, share, balls, clear=CLEAR) -> np.ndarray:
-    """P with the lids' outer face held `clear` x R outside the eyeball (balls: [{c, R}], each point's nearest). Subdividing draws a
-    coarse half shell inside the ball it was drawn round, pinned or not, and the ball then shows through the lid at every turn.
-    Only outward, along the ball's own radius, by the lid's share; what faces the ball (the lid's lining, tucked into it) stays."""
-    P, N, share = np.asarray(P, float), np.asarray(N, float), np.asarray(share, float)
+def over_ball(P, N, share, balls, beside=None, up=1, clear=CLEAR, turn=SHUT) -> np.ndarray:
+    """P with the lids' skin kept clear of the eyeball (balls: [{c, R}], each point's nearest), moved only along the ball's own
+    radius. Subdividing draws a coarse half shell inside the ball it was drawn round, pinned or not, and the ball then shows
+    through the lid at every turn.
+      the outer face and the edge: `clear` x R outside, at least.
+      the lining behind the edge, within `clear` of the ball's surface: that far inside it. Flush, it flickers through the ball.
+      the hand-over (share between 0 and 1, and the skin `beside` it: a mask) on the side the lid comes from (up: 1 an upper lid,
+        -1 a lower): further out, because a point shared between the head and a lid turned by `turn` is drawn inward, to the
+        middle of a chord. A shut lid leaves it bare under the brow. Deeper skin stays: it is hidden."""
+    P, N, share = np.asarray(P, float), np.asarray(N, float), np.clip(np.asarray(share, float), 0, 1)
     if not len(balls):
         return P.copy()
     C_, R_ = np.array([b["c"] for b in balls], float), np.array([b["R"] for b in balls], float)
     k = (np.linalg.norm(P[:, None] - C_, axis=2) / R_).argmin(1); d = P - C_[k]; r = np.linalg.norm(d, axis=1); u = d / np.maximum(r, 1e-9)[:, None]
-    hold = ramp(share, 0.2, 0.8) * ramp((N * u).sum(1), 0.1, 0.5) * (r > 0.8 * R_[k])
-    return P + u * (hold * np.maximum(R_[k] * (1 + clear) - r, 0))[:, None]
+    r = r / R_[k]; face = (N * u).sum(1); whole = ramp(share, 0.9, 1.0); part = (share > 0.01) if beside is None else (share > 0.01) | np.asarray(beside, bool)
+    drawn = np.abs(1 - share + share * np.exp(1j * math.radians(turn)))
+    out = whole * ramp(face, -0.1, 0.3) * (r > 0.8) * np.maximum(1 + clear - r, 0)
+    tuck = whole * ramp(-face, 0.1, 0.5) * (r < 1 + clear) * np.minimum(1 - clear - r, 0)
+    over = part * (1 - whole) * ramp(u[:, 2] * up, 0.3, 0.5) * ramp(r, 0.7, 0.85) * np.maximum((1 + clear) / drawn - r, 0)
+    return P + u * ((out + tuck + over) * R_[k])[:, None]
 
 
 # ---- poses
@@ -226,7 +235,7 @@ def lid_lines(rep: dict) -> list:
             continue
         t = r["through"]
         if max(t.values()) > SEEN:
-            L.append(f"  THE BALL POKES THROUGH THE LID ({t['rest']} % at rest, {t['shut']} % shut, by up to {r['poke_mm']} mm): the lid's skin lies inside the ball. "
+            L.append(f"  THE BALL POKES THROUGH THE LID ({', '.join(f'{k} {v} %' for k, v in t.items() if v)}, by up to {r['poke_mm']} mm): the lid's skin lies inside the ball. "
                      f"No angle cures it: press again (retopo_press holds the cage's lid groups outside the ball), or give the skin that shows it the lid's "
                      "share; then press and bake again")
         if s["shut"] - t["shut"] > SEEN:

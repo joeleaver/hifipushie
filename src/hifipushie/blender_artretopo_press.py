@@ -75,11 +75,15 @@ def press(o, nearest=False):
 
 def lids_over_ball(o):
     """the lids' outer face, pressed, pinned or subdivided into the eyeball, back outside it (artretopo_extra.over_ball)"""
-    G = [o.vertex_groups[g].index for _, g in EXTRA.LIDS.values() if g in o.vertex_groups]
-    if not J.get("eyes") or not (G or J.get("lid")):
+    todo = [(g, 1 if k == "upper" else -1) for k, (_, g) in EXTRA.LIDS.items() if g in o.vertex_groups and not J.get("lid")] or [(None, 1)] * bool(J.get("lid"))
+    if not J.get("eyes") or not todo:
         return 0
-    P = np.array([v.co[:] for v in o.data.vertices]); share = np.array([1.0 if J.get("lid") else sum(x.weight for x in v.groups if x.group in G) for v in o.data.vertices])
-    Q = EXTRA.over_ball(P, np.array([v.normal[:] for v in o.data.vertices]), share, J["eyes"]); o.data.vertices.foreach_set("co", Q.ravel()); o.data.update()
+    P = np.array([v.co[:] for v in o.data.vertices]); Q = P; E = np.array([e.vertices[:] for e in o.data.edges])
+    for g, up in todo:
+        share = np.ones(len(P)) if g is None else np.array([sum(x.weight for x in v.groups if x.group == o.vertex_groups[g].index) for v in o.data.vertices])
+        beside = np.zeros(len(P), bool); on = share > 0.01; beside[E[on[E].any(1)].ravel()] = True          # the brow's own edge
+        Q = EXTRA.over_ball(Q, np.array([v.normal[:] for v in o.data.vertices]), share, J["eyes"], beside, up)
+    o.data.vertices.foreach_set("co", Q.ravel()); o.data.update()
     return int((np.linalg.norm(Q - P, axis=1) > 1e-5).sum())
 
 

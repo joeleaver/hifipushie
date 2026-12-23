@@ -1,7 +1,8 @@
 """Artist retopo, inside Blender: the colours a moving eyelid shows (blender_artretopo_bake.py calls both).
 
 lid_colour: a lid is drawn, so pinned, so "invented" to the bake, and its colour would be spread in from the skin round the eye:
-a lid of its own drab mixture. Where the sculpt has the lid, or the brow it slides under, that is its colour.
+a drab mixture. Where the lid shows at rest it lies on the sculpt's own, and that is its colour; its part under the brow goes on with the nearest
+of that, not with the brow's.
 bake_eye: seen from outside, the part of an eyeball behind the skin reads the SKIN in front of it: a strip of brow painted on the
 ball, there as soon as the lid opens past its rest. That part is baked from the sculpt's own ball under the skin, and what the
 sculpt has not (a fused one) takes the nearest colour on the ball."""
@@ -10,6 +11,7 @@ import os
 import bpy
 import mathutils
 import numpy as np
+from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 import blender_artretopo_common as C
@@ -31,11 +33,14 @@ def lid_colour(low, high, share, eyes) -> dict:
     hv = [v for v in high.data.vertices if any((v.co - c).length < 1.7 * R for c, R in balls)]
     if not hv:
         return {}
-    kd = _tree([v.co for v in hv]); got = {}
+    kd = _tree([v.co for v in hv]); got = {}; skin = BVHTree.FromObject(low, bpy.context.evaluated_depsgraph_get())
     for i in lid:
         v = low.data.vertices[i]; c, R = mine[i]
         if v.normal.dot(v.co - c) < 0.3 * R:
             continue                                    # the lining, the rim: no skin of the sculpt's
+        out_ = (v.co - c).normalized()
+        if skin.ray_cast(v.co + out_ * 0.01 * R, out_, 0.8 * R)[0] is not None:
+            continue                                    # under the brow
         j = next((j for _, j, d in kd.find_n(v.co, 24) if d < 0.15 * R and hv[j].normal.dot(v.normal) > 0.5), None)
         if j is not None:
             got[i] = tuple(layer[0].data[hv[j].index].color[:3])

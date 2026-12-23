@@ -104,9 +104,19 @@ def test_a_lid_drawn_inside_the_ball_is_held_outside_it():
     Q = X.over_ball(P, d, share, EYES); on = share > 0
     assert np.allclose(rad(Q)[on], 1 + X.CLEAR) and np.allclose(Q[~on], P[~on])                  # the lid whole, the skin beside it not at all
     assert np.allclose((Q - C) / np.linalg.norm(Q - C, axis=1)[:, None], d)                     # straight out: concentric
-    assert np.allclose(X.over_ball(P, -d, share, EYES), P)                                      # the lining faces the ball: it stays in it
+    assert np.allclose(rad(X.over_ball(P, -d, share, EYES))[on], 1 - X.CLEAR)                   # the lining, flush with the ball: tucked into it
+    deep = C + 0.7 * R * d; assert np.allclose(X.over_ball(deep, d, share, EYES), deep)
     far = C + 1.07 * R * d; assert np.allclose(X.over_ball(far, d, share, EYES), far) and np.allclose(X.over_ball(P, d, share, []), P)
     assert np.allclose(rad(X.over_ball(P * [-1, 1, 1], d * [-1, 1, 1], share, EYES) * [-1, 1, 1])[on], 1 + X.CLEAR)      # each its own ball
+
+
+def test_the_hand_over_clears_the_ball_when_the_lid_has_turned():
+    P, d = _shell(1.0 * R); axis = np.array([1.0, 0, 0]); d = d[(np.abs(d[:, 0]) < 0.2) & (d[:, 2] > 0.5)]; P = C + R * d
+    for w in (0.3, 0.5, 0.8):
+        turned = lambda Q: np.linalg.norm((1 - w) * (Q - C) + w * np.array([_turn(q, axis, X.SHUT) for q in Q - C]), axis=1).min() / R
+        assert turned(P) < 0.97 and turned(X.over_ball(P, -d, np.full(len(P), w), EYES)) > 1.015, w
+        low = X.over_ball(P * [1, 1, -1] + [0, 0, 1.2], d, np.full(len(P), w), EYES); assert np.allclose(low, P * [1, 1, -1] + [0, 0, 1.2])     # an upper lid's pocket below the eye is hidden
+    edge = X.over_ball(P, d, np.zeros(len(P)), EYES, beside=np.ones(len(P), bool)); assert np.allclose(np.linalg.norm(edge - C, axis=1), R * (1 + X.CLEAR))
 
 
 def test_a_reshaped_eyeball_is_no_ball():
@@ -135,7 +145,7 @@ def _ply(path, V, F):
 
 def _figure(d, centre=C):
     """low.ply (body + tail in one skin), a lid shell and an eyeball a side"""
-    lo, h = np.array([-0.45, -0.3, -0.42]), 0.018; n = np.ceil((np.array([0.45, 0.32, 0.85]) - lo) / h).astype(int)
+    lo, h = np.array([-0.45, -0.3, -0.42]), 0.028; n = np.ceil((np.array([0.45, 0.32, 0.85]) - lo) / h).astype(int)
     P = np.stack(np.meshgrid(*[lo[k] + h * np.arange(n[k]) for k in range(3)], indexing="ij"), -1)
     f = np.minimum(_cap(P, [0, 0, 0.12], [0, 0, 0.36], 0.12), _cap(P, [0, 0, 0.6], [0, 0, 0.62], 0.17))
     for s in (1, -1):

@@ -59,8 +59,18 @@ class Eye:
                 held[b] += int((w > 0.5).sum()); share += w
             faces = [tuple(p.vertices) for p in o.data.polygons if near[list(p.vertices)].any()]
             if faces:
-                self.parts.append((o, faces, share, np.linalg.norm(co - self.c, axis=1)))
+                self.parts.append((o, faces, self.outer(co, faces, share), share, np.linalg.norm(co - self.c, axis=1)))
         self.loose = [b for b, n in held.items() if not n]
+
+    def outer(self, co, faces, share):
+        """the lid's faces that look away from the ball: its lining and what is tucked into the ball are no lid to poke through"""
+        out = []
+        for q in faces:
+            if min(share[list(q)]) > 0.5:
+                P = co[list(q)]; n = np.cross(P[1] - P[0], P[2] - P[0]) + (np.cross(P[2] - P[0], P[3] - P[0]) if len(q) == 4 else 0); d = P.mean(0) - self.c
+                if n @ d > 0.3 * np.linalg.norm(n) * np.linalg.norm(d):
+                    out.append(q)
+        return out
 
     def shows(self, trees, d):
         p = Vector(self.c + d * self.R); d = Vector(d)
@@ -68,16 +78,16 @@ class Eye:
 
     def at(self):
         """the pose now: (which of the ball's points show, which of them through the lid, by how much, (depth, place, how many) of what sank, how far the lid rose)"""
-        now = [(_world(o), f, s, r0) for o, f, s, r0 in self.parts]
-        trees = [BVHTree.FromPolygons(co.tolist(), f) for co, f, _, _ in now]
+        now = [(_world(o), f, g, s, r0) for o, f, g, s, r0 in self.parts]
+        trees = [BVHTree.FromPolygons(co.tolist(), f) for co, f, *_ in now]
         seen = np.array([self.shows(trees, d) for d in DIRS]); deep, place, many, rise = 0.0, None, 0, 0.0
-        lids = [BVHTree.FromPolygons(co.tolist(), g) for co, f, s, _ in now for g in [[q for q in f if min(s[list(q)]) > 0.5]] if g]
+        lids = [BVHTree.FromPolygons(co.tolist(), g) for co, _, g, _, _ in now if g]
         c = Vector(self.c); through, poke = np.zeros(N, bool), 0.0
         for k in np.nonzero(seen)[0]:
             hit = [h for t in lids for h in [t.ray_cast(c, Vector(DIRS[k]), self.R)[3]] if h is not None and h > 0.7 * self.R]
             if hit:
                 through[k] = True; poke = max(poke, self.R - max(hit))
-        for co, _, s, r0 in now:
+        for co, _, _, s, r0 in now:
             r = np.linalg.norm(co - self.c, axis=1); lid = (s > 0.05) & (r0 > 0.995 * self.R) & (r0 < 1.35 * self.R)
             for i in np.nonzero(lid & (r < 0.998 * self.R))[0]:
                 if self.shows(trees, (co[i] - self.c) / r[i]):
