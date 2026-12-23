@@ -12,6 +12,12 @@ What an artist does with RetopoFlow / Quad Draw, as functions on `Cage` (guide(t
   snap_to_sphere(loop, c, R, axis, th)  a loop onto the circle where an eyeball meets the skin (keeps each angle)
   mouth(r1, r2, ...)                 the lip slit, the mouth bag ("sock") and the jaw / mouth_inside / freeze groups
   pin(...) / seam(...) / groups      invented (not pressed) vertices, UV seams, weighted vertex groups
+  trace(points, kind) / meets(c, R)  a line read off the sculpt: a brow's edge, a lip's crease / where an eyeball meets the skin
+  spread(line, n, at)                n points along such a line, its corners kept
+  join(a, b) / loops(a, b, at)       two loops of different counts in quads / concentric rings along the skin between them
+  cut_out(pick)                      take faces away; the loops round the holes, in order
+  eye(hole, c, R, brow) / lips(line) an eyeball's rim and the pocket behind it / a closed mouth on its line, with its bag
+  land(ids)                          pinned vertices that must come out of the subdivision where they are drawn
   follow(name, loop, line)           the line a rim or loop is meant to lie on: the report says how far it strays
 Coordinates: z up, faces -y, left = +x, mirror plane x = 0. Ring directions: az(deg), 0 = front, 90 = +x.
 
@@ -26,6 +32,9 @@ from pathlib import Path
 
 import numpy as np
 
+from . import artretopo_land as land_
+from . import artretopo_loops as loops_
+from . import artretopo_trace as trace_
 from .artretopo_lines import steps
 from .artretopo_sculpt import Sculpt
 
@@ -43,6 +52,7 @@ class Cage:
         self.s, self.body = sculpt, body or sculpt
         self.V, self.F, self.names, self.pinned = [], [], {}, set()
         self.seams, self.groups, self.lines = set(), {}, {}
+        self.landing, self.landed, self.notes = {}, {}, []
 
     # ---- vertices
     def add(self, p):
@@ -332,6 +342,50 @@ class Cage:
         from .artretopo_mouth import build
         return build(self, r1, r2, list(lip), **kw)
 
+    # ---- a face: lines off the sculpt, loops between them (artretopo_trace, artretopo_loops, artretopo_eye)
+    def trace(self, points, kind="ridge", closed=False, size=0.004, reach=0.008, name=None):
+        """the line [x, y, z] along an edge the eye reads, through a few rough points (each within `reach` of it): kind "ridge" (a brow's
+        edge, a pit's rim) or "valley" (between the lips, round a muzzle's ball). size: the patch the bend is read over"""
+        line, weak = trace_.trace(self.s, points, kind, closed, size, reach)
+        self.notes += trace_.notes(name or kind, points, kind, weak)
+        return line
+
+    def meets(self, centre, R, gap=0.003):
+        """the closed line where an eyeball meets the skin (the skin `gap` off it)"""
+        return trace_.meets(self.body, centre, R, gap)
+
+    def spread(self, line, n, closed=False, at=()):
+        return trace_.spread(line, n, closed, at)
+
+    def join(self, a, b, pin=False):
+        """quads between two loops of different counts (the difference even); returns the vertices it added, on the sculpt or (pin) invented"""
+        return loops_.join(self, a, b, pin=pin)
+
+    def loops(self, a, b, at=(0.33, 0.67), hold=(), pin=False):
+        """rings between loops a and b (b as fine or finer), all joined: at fractions `at` of the way along the skin, then `hold` metres
+        from b (supporting rings); returns the rings"""
+        return loops_.loops(self, a, b, at, hold, pin)
+
+    def cut_out(self, pick):
+        """remove the faces whose middle pick(point) says yes to, or that touch a set of vertices; the loops round what that leaves open, longest first, each in order"""
+        return loops_.cut_out(self, pick)
+
+    def eye(self, hole, centre, R, brow=None, n=12, out=0.008, gap=0.003, lid=None, hold=(0.02,)):
+        from .artretopo_eye import build
+        return build(self, hole, centre, R, brow, n, out, gap, lid, hold)
+
+    def lips(self, line, n=16, **kw):
+        from .artretopo_mouth import lips
+        return lips(self, line, n, **kw)
+
+    def land(self, *ids):
+        """pinned vertices that must come OUT where they are now: saved moved out by what the subdivision will take"""
+        for i in ids:
+            for v in (i if isinstance(i, (list, tuple, set)) else [i]):
+                if v not in self.pinned:
+                    raise ValueError(f"land: vertex {v} isn't pinned: the press puts a free one on the sculpt itself")
+                self.landing[v] = np.array(self.V[v], float)
+
     # ---- seams, output
     def seam(self, loop, closed=True):
         """mark the edges along a chain (or loop) of cage vertices as a UV seam"""
@@ -364,6 +418,10 @@ class Cage:
         path = str(path)
         used = sorted({i for q in self.F for i in q}); remap = {o: n for n, o in enumerate(used)}; lines = self._lines(remap)
         V = np.array([self.V[i] for i in used]); F = [[remap[i] for i in q] for q in self.F]
+        want = {remap[i]: p for i, p in self.landing.items() if i in remap}
+        if want and all(len(set(q)) == 4 for q in F):
+            V, self.landed = land_.settle(V, F, {remap[i] for i in self.pinned if i in remap}, want, self.body.m if self.body else None)
+            self.notes += land_.notes(V, self.landed)
         with open(path, "w") as f:
             f.write(f"ply\nformat ascii 1.0\nelement vertex {len(V)}\nproperty float x\nproperty float y\nproperty float z\n"
                     f"element face {len(F)}\nproperty list uchar int vertex_indices\nend_header\n")

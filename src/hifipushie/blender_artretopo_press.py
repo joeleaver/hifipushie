@@ -6,7 +6,8 @@ then the pressed mesh is also LOD1), centre, scale (render framing).
 Reads cage.ply + cage_{pinned,seams,groups}.json; writes low.ply, low_seams.json, low_groups.json, low_invented.json,
 lod1.ply + lod1_seams.json (when after > 0), press.json (numbers), wire_{cage,low}_{front,side,back,3q}.png.
 
-Pressing is ALONG each vertex's normal, both ways (shrinkwrap PROJECT, limit 3 cm), so thin and touching parts keep
+Pressing is ALONG each vertex's normal, both ways (shrinkwrap PROJECT, limit 3 cm), onto skin that faces the way the vertex does (the
+wall of an eye's socket lies a few mm behind the brow and faces the other way); any skin where there is none. So thin and touching parts keep
 their own side; nearest-point folds thin cupped ears and touching armpits. (mode "nearest" presses
 to the nearest point instead: only for a test.) Pinned cage vertices (cage_pinned.json: invented
 surfaces) and the lids (groups lid, lid_low) carry press weight 0 (subdivision interpolates them); the `freeze` group (the designed mouth) isn't relaxed.
@@ -71,13 +72,25 @@ if LEVELS:                      # 0: the cage is already as fine as the pressed 
 
 
 def press(o, nearest=False):
-    sw = o.modifiers.new("sw", "SHRINKWRAP"); sw.target = high; sw.vertex_group = "press"
+    def wrap(group, cull):
+        sw = o.modifiers.new("sw", "SHRINKWRAP"); sw.target = high; sw.vertex_group = group
+        if nearest:
+            sw.wrap_method = "NEAREST_SURFACEPOINT"
+        else:
+            sw.wrap_method = "PROJECT"; sw.use_negative_direction = True; sw.use_positive_direction = True; sw.project_limit = REACH
+            sw.cull_face = "FRONT" if cull else "OFF"; sw.use_invert_cull = cull         # along +normal: only skin met from its inside
+        C.apply_mod(o, sw)
     if nearest:
-        sw.wrap_method = "NEAREST_SURFACEPOINT"
-    else:
-        sw.wrap_method = "PROJECT"; sw.use_negative_direction = True; sw.use_positive_direction = True
-        sw.project_limit = REACH; sw.cull_face = "OFF"
-    C.apply_mod(o, sw)
+        return wrap("press", False)
+    at = lambda: np.array([v.co[:] for v in o.data.vertices])
+    P = at(); wrap("press", True); still = np.linalg.norm(at() - P, axis=1) < 1e-7
+    # skin that faces away from every vertex near it (a fold turned on itself): the nearest of any, as before
+    gp = o.vertex_groups["press"].index; again = o.vertex_groups.new(name="again")
+    for v in o.data.vertices:
+        w = next((x.weight for x in v.groups if x.group == gp), 0.0)
+        if still[v.index] and w > 0:
+            again.add([v.index], w, "REPLACE")
+    wrap("again", False); o.vertex_groups.remove(o.vertex_groups["again"])
 
 
 def lids_over_ball(o):

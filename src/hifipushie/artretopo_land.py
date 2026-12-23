@@ -1,0 +1,104 @@
+"""Artist retopo: vertices that COME OUT where they are drawn (`Cage.land`).
+
+Subdividing draws every point toward its neighbours: a rim comes out inside its points, a crease shallower than it was drawn. The
+press puts free vertices back on the sculpt, but nothing puts back a pinned one (a brow's edge, the lips, an eye's rim). So the
+drawn points are moved out by what the smoothing will take: the smoothing is one known sum of the points, solved backwards. The
+free skin beside them is pressed in between, which moves them a little again, so it takes a few rounds.
+
+`settle(V, F, pinned, want, sculpt)`: V with the wanted vertices moved, and what is left. It follows retopo_press's usual
+levels=1, after=1. A point is never moved further than FAR: one that would have to be has nothing beside it to hold it."""
+from __future__ import annotations
+
+import numpy as np
+
+from .artretopo_lines import smoothed
+
+REACH = 0.03                # as far as the press looks for the sculpt
+FAR = 0.02
+ROUNDS = 6
+
+
+def _normals(V, F):
+    n = np.zeros_like(V); f = np.cross(V[F[:, 2]] - V[F[:, 0]], V[F[:, 3]] - V[F[:, 1]])
+    for j in range(4):
+        np.add.at(n, F[:, j], f)
+    return n / np.maximum(np.linalg.norm(n, axis=1), 1e-15)[:, None]
+
+
+def _weights(w, F):
+    """a vertex weight after one subdivision: corners keep theirs, edges and faces take the mean (`smoothed`'s order)"""
+    E = np.unique(np.sort(np.stack([F, np.roll(F, -1, 1)], 2).reshape(-1, 2), axis=1), axis=0)
+    return np.concatenate([w, w[E].mean(1), w[F].mean(1)])
+
+
+def _wound(F) -> np.ndarray:
+    """the faces all turned the same way round (the press does that first): a cage may be drawn with some of them backwards"""
+    F = [list(q) for q in np.asarray(F).tolist()]; edge: dict = {}
+    for k, q in enumerate(F):
+        for x, y in zip(q, q[1:] + q[:1]):
+            edge.setdefault((min(x, y), max(x, y)), []).append((k, x < y))
+    turn = [None] * len(F)
+    for s in range(len(F)):
+        if turn[s] is None:
+            turn[s] = False; todo = [s]
+            while todo:
+                k = todo.pop(); q = F[k]
+                for x, y in zip(q, q[1:] + q[:1]):
+                    for j, way in edge[(min(x, y), max(x, y))]:
+                        if turn[j] is None:
+                            turn[j] = turn[k] ^ (way == (x < y)); todo.append(j)
+    return np.array([q[::-1] if t else q for q, t in zip(F, turn)])
+
+
+def _onto(mesh, p, n):
+    """the press for one vertex: the nearest of the sculpt along its normal, either way, that faces the way it does (not the wall of
+    an eye's socket behind the skin); the nearest of any where none does"""
+    t = np.array(sorted((s * x for s in (1, -1) for x in mesh.rays(p, n * s) if x < REACH), key=abs))
+    if not len(t):
+        return p
+    out = [x for x in t if mesh.face_normals[mesh.closest([p + n * x])[1][0]] @ n > 0] if len(t) > 1 else t
+    return p + n * (out[0] if len(out) else t[0])
+
+
+def pressed(V, F, free, mesh, near=None):
+    """(the coarse pressed mesh, its faces, its press weights): one subdivision, then onto the sculpt (mesh; None: no press).
+    near: the vertices to press (a mask over the subdivided mesh)"""
+    P, G = smoothed(V, F, 1); w = _weights(np.asarray(free, float), F)
+    if mesh is not None:
+        N = _normals(P, G); do = np.nonzero((w > 1e-4) & (True if near is None else near))[0]
+        P = P.copy(); P[do] = [P[i] + w[i] * (_onto(mesh, P[i], N[i]) - P[i]) for i in do]
+    return P, G, w
+
+
+def settle(V, F, pinned, want: dict, mesh=None) -> tuple[np.ndarray, dict]:
+    """want: {pinned vertex: where it is to come out}. Returns (V, {vertex: mm left}). V[i] of a wanted vertex: its first guess"""
+    V = np.array(V, float); F = _wound(F); ids = sorted(want); goal = np.array([want[i] for i in ids]); start = goal.copy()
+    if not ids:
+        return V, {}
+    free = np.ones(len(V)); free[list(pinned)] = 0.0
+    I = np.zeros((len(V), len(ids))); I[ids, range(len(ids))] = 1.0
+    P1, G = smoothed(I, F, 1); w = _weights(free, F); M = smoothed((1 - w)[:, None] * P1, G, 1)[0][ids]       # how each comes out with each
+    touch = np.zeros(len(P1), bool); touch[ids] = True                     # only the skin within two edges of them matters
+    for _ in range(2):
+        touch[np.unique(G[touch[G].any(1)])] = True
+    box = None
+    if mesh is not None:
+        lo, hi = goal.min(0) - 0.08, goal.max(0) + 0.08; box = mesh.submesh(((mesh.tri >= lo) & (mesh.tri <= hi)).all((1, 2)))
+        box = box if len(box.F) else None
+    solve = np.linalg.solve(M.T @ M + 1e-3 * np.eye(len(ids)), M.T); best = None
+    for r in range(ROUNDS + 1):
+        P, G1, _ = pressed(V, F, free, box, touch); miss = goal - smoothed(P, G1, 1)[0][ids]; e = np.linalg.norm(miss, axis=1)
+        if best is None or e.max() + e.mean() < best[0]:
+            best = (e.max() + e.mean(), V.copy(), e)
+        if r == ROUNDS or e.max() < 2e-4:
+            break
+        t = V[ids] + solve @ miss - start; far = np.linalg.norm(t, axis=1); V[ids] = start + t * np.minimum(1, FAR / np.maximum(far, 1e-12))[:, None]
+    return best[1], {i: round(1e3 * x, 1) for i, x in zip(ids, best[2])}
+
+
+def notes(V, left: dict, within: float = 1.0) -> list:
+    """what to tell the artist: the landed vertices that still come out elsewhere"""
+    bad = sorted((i for i in left if left[i] > within), key=lambda i: -left[i])
+    return [] if not bad else [f"land: {len(bad)} of {len(left)} vertices come out more than {within} mm from where they were drawn, the worst {left[bad[0]]} mm at "
+                               f"{np.round(V[bad[0]], 3).tolist()}: the smoothing takes more there than moving the point can give back. A supporting loop close by on "
+                               "each side holds it, and no sharp turn between two of the points"]

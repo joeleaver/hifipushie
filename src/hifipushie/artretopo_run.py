@@ -175,7 +175,9 @@ def cage(name: str, code: str, part: str | None = None) -> dict:
     of = made.begin(d, step, *(["props"] if P0 else []), *(["low"] if part and read else []))      # read: clipped to the body
     (d / f"{stem}.py").write_text(code)              # only now: code that raised made no cage
     V, F = c.save(str(d / f"{stem}.ply"))
-    rep = check.check_cage(V, F)
+    rep = check.check_cage(V, F); rep["notes"] += c.notes
+    if c.landed:
+        rep["landed_mm"] = {"vertices": len(c.landed), "worst": max(c.landed.values())}
     rep.update({"version": n, "pinned": len(c.pinned & {i for q in c.F for i in q}), "seam_edges": len(c.seams),
                 "groups": {k: len(v) for k, v in c.groups.items()}})
     if c.lines and not rep["faults"]:         # not pressed yet: retopo_press says where the loops really came out

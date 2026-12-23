@@ -60,16 +60,35 @@ def build(cage, r1, r2, lip, gap=0.0005, bag=BAG, jaw_extra=(), nose=None):
         ring = cage.bridge_new(ring, sock(cage, mouth, mc, shrink, depth, height), pin=True); rings.append(ring)
     cap = cage.cap_grid(ring[2:] + ring[:2], 2, 2, lambda i, j, p: p); cage.fill(cap, 2, 2)
     cage.pinned.update(cap.values())
-    jaw = {i: 1.0 for i in [r1[k] for k in lip] + [r2[k] for k in lip] + list(jaw_extra)}
-    for r_ in rings:
-        for k in (1, 2, 3):
-            jaw[r_[k]] = 1.0
-    for i in range(3):
-        jaw[cap[(i, 0)]] = 1.0
+    _groups(cage, mouth, rings, cap, [r1[k] for k in lip] + list(jaw_extra))
+    return {"mouth": mouth, "upper": r2u, "bag": rings, "cap": cap, "nose": ng}
+
+
+def _groups(cage, mouth, rings, cap, jaw_extra=()):
+    """jaw, freeze and mouth_inside for an opening (corner, lower lip ..., corner, upper lip ...) and the bag behind it"""
+    half = len(mouth) // 2; jaw = {i: 1.0 for i in jaw_extra}
+    for r_ in [mouth] + rings:
+        jaw.update({r_[k]: 1.0 for k in range(1, half)})
+    jaw.update({v: 1.0 for (_, j), v in cap.items() if j == 0})
     for r_ in [mouth] + rings:                    # corners stretch gradually
-        for k in (0, 4):
-            jaw[r_[k]] = 0.5
+        jaw.update({r_[k]: 0.5 for k in (0, half)})
     cage.groups["jaw"] = jaw
     cage.groups["freeze"] = set(mouth) | {i for r_ in rings for i in r_} | set(cap.values())
     cage.groups["mouth_inside"] = (set(rings[-1]) | set(cap.values())) - set(mouth)
-    return {"mouth": mouth, "upper": r2u, "bag": rings, "cap": cap, "nose": ng}
+
+
+def lips(cage, line, n=16, gap=0.0005, roll=0.008, bag=((0.75, 0.018, 0.016), (0.5, 0.04, 0.022))) -> list:
+    """closed lips along a traced line, from one corner to the other: an opening of n vertices (corner, lower lip ..., corner, upper
+    lip ...), both lines pinned and landed on the line, `gap` apart; the lips roll `roll` back along their own line before the bag"""
+    from .artretopo_trace import spread
+    if n < 8 or n % 4:
+        raise ValueError(f"lips: n {n}: 8, 12, 16 ... vertices round the opening")
+    half = n // 2; P = spread(line, half + 1); up = np.array([0, 0, gap / 2])
+    low = [cage.add(p - (up if 0 < k < half else 0)) for k, p in enumerate(P)]; high = [cage.add(P[k] + up) for k in range(half - 1, 0, -1)]
+    mouth = low + high; cage.pin(mouth); cage.land(mouth)
+    mid = P.mean(0); Q = np.array([cage.V[i] for i in mouth]); inner = Q + 0.03 * (mid - Q) * [1, 0, 0] + [0, roll, 0]
+    inner[1:half, 2] -= 0.001; inner[half + 1:, 2] += 0.001
+    ring = cage.bridge_new(mouth, list(inner), pin=True); had = cage.groups.get("jaw", {}); had = dict(had) if isinstance(had, dict) else dict.fromkeys(had, 1.0)
+    rings, cap = cage.bag(ring, bag); _groups(cage, mouth, [ring] + rings, cap); cage.groups["jaw"] = {**had, **cage.groups["jaw"]}
+    cage.seam(mouth); cage.follow("lower lip", low, line); cage.follow("upper lip", [low[0]] + high[::-1] + [low[-1]], line)
+    return mouth
