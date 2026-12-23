@@ -307,6 +307,8 @@ smears when the head turns.
   - Once per eye, `line` and `centre` mirrored for the right one. `facing`: the way the eye looks, (0, -1, 0).
   - `off=.04`: how far outside the ball (x R). `lift=.002`: how far past the line, so it hides under the brow (a dark slit there: more).
     `hold=.012`: how far above the edge the next shell row lies; at .016 the lid showed through the brow.
+  - Its colour: what shows of the lid at rest; of a lid hidden under a brow, the brow's skin right above it. Nothing to paint by hand.
+- Trace BOTH halves of a mouth: a sculpt's painted mouth line is rarely mirrored, and lips drawn 5 mm off it leave its colour smeared on a lip.
 - Painted / flat eyes: an eye hole of 4 cells, two concentric insets (0.62, 0.3), one quad. The eye loops sit on the
   muzzle's top edge and under the brow.
 - Eyeballs that stand out (googly): rebuild each as a sphere (`retopo_fit`, then `retopo_primitives`). Snap the eye hole
