@@ -10,6 +10,7 @@ from skimage.measure import marching_cubes
 from hifipushie import artretopo_extra as X
 from hifipushie import artretopo_poses as PO
 from hifipushie import artretopo_skin as SK
+from hifipushie.artretopo_check import check_cage
 from hifipushie.artretopo_mesh import Mesh
 from hifipushie.artretopo_steps import blender
 
@@ -241,10 +242,44 @@ def test_a_lid_in_the_body_skin_follows_its_group_alone(tmp_path):
     r = _rom(d, ["rest"])["lids"]; assert r["Left"]["loose"] == ["LeftEyeLidLow"] and "NOTHING FOLLOWS LeftEyeLidLow" in "\n".join(X.lid_lines(r))
 
 
+def _band(out, inn, a, b):
+    """a closed band of a ball about C, a to b degrees from the top, `out` to `inn` radii thick; its seams"""
+    n = 48; t = np.radians(np.linspace(a, b, 12)); ring = [(out * R, x) for x in t] + [(inn * R, x) for x in t[::-1]]; m = len(ring)
+    V = np.array([[r * np.sin(x) * np.cos(p), r * np.sin(x) * np.sin(p), r * np.cos(x)] for r, x in ring for p in np.arange(n) * 2 * np.pi / n]) + C
+    at = lambda i, j: (i % m) * n + j % n; F = [[at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)] for i in range(m) for j in range(n)]
+    return V, F, [[at(i, j), at(i, j + 1)] for i in (0, 11, 12, 23) for j in range(n)] + [[at(i, 0), at(i + 1, 0)] for i in range(m)]
+
+
 @pytest.mark.slow
-def test_a_lid_that_is_its_own_piece_stays_on_its_ball(tmp_path):
+@pytest.mark.parametrize("lid", [(20, 85), (95, 160)], ids=["upper", "lower"])
+def test_a_lid_that_is_its_own_piece_stays_on_its_ball(tmp_path, lid):
     """pressed, it would go out to the brow round it (here a ball 3 cm wider all round)"""
-    v, q = _ball(R + 0.028); _ply(tmp_path / "high.ply", v + C, q); v, q = _ball(1.05 * R, True); _ply(tmp_path / "part_lid_L_cage.ply", v + C, q)
+    v, q = _ball(R + 0.028); _ply(tmp_path / "high.ply", v + C, q); v, q, _ = _band(1.05, 0.97, *lid); _ply(tmp_path / "part_lid_L_cage.ply", v, q)
+    assert not check_cage(v, q)["faults"]                                               # retopo_press would take it
     blender("press", {"dir": str(tmp_path), "cage": "part_lid_L_cage", "out": "part_lid_L_low", "eyes": EYES, "lid": True, "levels": 1, "after": 0,
                       "centre": C.tolist(), "scale": 0.2}, 4)
-    r = np.linalg.norm(Mesh.load(tmp_path / "part_lid_L_low.ply").V - C, axis=1) / R; assert 1.02 < r.min() and r.max() < 1.08
+    r = np.linalg.norm(Mesh.load(tmp_path / "part_lid_L_low.ply").V - C, axis=1) / R; assert r.max() < 1.08 and (r > 1.02).sum() > 0.4 * len(r)
+
+
+@pytest.mark.slow
+def test_a_lid_that_is_its_own_piece_never_takes_the_eyes_colour(tmp_path):
+    """a red lid that shows below a blue brow, a white eyeball going on under both: the lid's hidden part is red too"""
+    from PIL import Image
+
+    from hifipushie.artretopo_fill import repair
+    from hifipushie.artretopo_mesh import write_ply
+    paint = lambda V, c: np.tile((*c, 255), (len(V), 1))
+    bv, bf = _ball(R); bv = bv + C; sv, sf, _ = _band(1.05, 1.04, 58, 85); wv, wf, seams = _band(1.6, 1.55, 5, 60); lv, lf, cut = _band(1.05, 0.97, 15, 85)
+    V, F, K = [], [], []
+    for v, f, c in ((bv, bf, (240, 240, 240)), (sv, sf, (200, 20, 20)), (wv, wf, (20, 20, 200))):
+        F += [[i + sum(map(len, V)) for i in q] for q in f]; V.append(v); K.append(paint(v, c))
+    write_ply(tmp_path / "high.ply", np.vstack(V), F, np.vstack(K)); write_ply(tmp_path / "high_body.ply", wv, wf, paint(wv, (20, 20, 200)))
+    write_ply(tmp_path / "part_lid.ply", sv, sf, paint(sv, (200, 20, 20))); _ply(tmp_path / "low.ply", wv, wf); _ply(tmp_path / "part_lid_low.ply", lv, lf)
+    for n, x in {"low_seams": seams, "part_lid_low_seams": cut, "props": {"eyes": EYES[:1], "props": [], "cut": [{"type": "sphere", "c": EYES[0]["c"], "R": R + 0.002}],
+                 "cut_parts": [{"name": "lid", "file": "part_lid.ply", "bone": "LeftEyeLid"}]}}.items():
+        (tmp_path / f"{n}.json").write_text(json.dumps(x))
+    blender("bake", {"dir": str(tmp_path), "high": "high_body.ply", "parts": ["lid"], "res": 256, "extrusion": 0.006, "reach": 0.01, "thin_extrusion": 0.004,
+                     "thin_reach": 0.01}, 4)
+    (tmp_path / "out").mkdir(); repair(str(tmp_path), "lid", str(tmp_path / "out"), part=True)
+    px = np.asarray(Image.open(tmp_path / "out" / "lid_color.png"))[..., :3].astype(int); on = np.asarray(Image.open(tmp_path / "lid_island.png").convert("L")) > 128
+    p = px[on]; red = p[:, 0] > 2 * p[:, 1:].max(1); assert red.mean() > 0.99, (red.mean(), p[~red][:5])

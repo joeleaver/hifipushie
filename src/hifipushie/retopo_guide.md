@@ -326,7 +326,7 @@ reaching far enough back under the brow to cover the eye when it has turned down
 left or right. Give the whole lid share 1: skin shared with the head is drawn into the ball as it turns, so let the
 hand-over lie off the ball. Its colour is the sculpt's nearest skin; the ball behind it keeps the sculpt's own eyeball colour (else
 the nearest on the ball), so opening wide shows eye, not skin: look at both. A lid that is its own piece: `retopo_primitives(parts=[{"name": "lid_L", "cut": [...], "bone": "LeftEyeLid"}])`,
-its cage a half shell as above: retopo_press leaves all of it on its ball.
+its cage a CLOSED half shell (an outer face, a lining 3 % inside the ball, a rim joining them): retopo_press leaves all of it on its ball.
 
 ### Weighting passes (automatic, in order)
 Bone heat, then: half-angle helpers (shoulder, elbow, knee); the jaw from the cage's group (what bone heat gave the

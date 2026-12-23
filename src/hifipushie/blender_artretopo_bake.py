@@ -262,13 +262,16 @@ if full is not None:
             out.setdefault("eye_texels_behind_skin", {})[o.name] = EYES.bake_eye(o, full, high, e_, max(m_, 0.0005), bake_onto, bake_emit_self, D)
             continue
         res_ = 1024 if cp else 512
-        bake_onto(o, full, o.name, res_, cp.get("extrusion", 0.006) if cp else 0.015, cp.get("reach", 0.02) if cp else 0.045)
+        lid = bool(cp and P["eyes"] and "EyeLid" in cp["bone"]); src = (EYES.without_ball(full, o, P["eyes"]) if lid else None) or full
+        bake_onto(o, src, o.name, res_, cp.get("extrusion", 0.006) if cp else 0.015, cp.get("reach", 0.02) if cp else 0.045)
+        if src is not full:
+            bpy.data.objects.remove(src)
         if o.name.startswith("eye"):                    # an eye given as an item keeps its own bake
             continue
         # texels touching the body read it: a prop's within 8 mm, a part's within its own `near` (its base
         # bakes the skin colour)
         lim = cp.get("near", 0.01) if cp else 0.008
-        near_ = {v.index: 1.0 for v in o.data.vertices if bb.find_nearest(o.matrix_world @ v.co)[3] < lim}
+        near_ = EYES.unseen(o, bb, P["eyes"]) if lid else {v.index: 1.0 for v in o.data.vertices if bb.find_nearest(o.matrix_world @ v.co)[3] < lim}
         vertex_mask(o, near_, f"{o.name}_invented", res_)
 LOD = None
 if os.path.exists(f"{D}/lod1.ply"):          # LOD1: its own UVs on the same seams, its own (smaller) bake
