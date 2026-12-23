@@ -82,6 +82,14 @@ def test_closed_lips_are_shut_and_end_where_the_line_does(shape, tmp_path):
     assert not len(folded)
 
 
+def test_the_bag_opens_as_a_whole():
+    """the jaw's share falls from the bag's floor to its roof step by step; one row between all and nothing was a curtain across the open mouth"""
+    c = Cage(_head("flat")); _, lips = _mouth(c, "flat"); jaw = c.groups["jaw"]; inside = set(c.groups["mouth_inside"])
+    e = np.array([(i, j) for q in c.F if inside.issuperset(q) for i, j in zip(q, q[1:] + q[:1])]); w = np.array([[jaw.get(int(i), 0.0) for i in x] for x in e])
+    z = np.array([c.V[i][2] for i in inside]); at = np.array([jaw.get(i, 0.0) for i in inside]); assert len(e) and np.abs(w[:, 0] - w[:, 1]).max() < 0.75
+    assert np.allclose(at, (z.max() - z) / np.ptp(z), atol=1e-6)
+
+
 def test_an_inside_that_reaches_the_lips_is_told():
     """the inside is painted dark and fades over the faces beside it: a group that ends on the lips' line paints them"""
     c = Cage(_head("flat")); _, lips = _mouth(c, "flat"); assert not mouth.notes(c)

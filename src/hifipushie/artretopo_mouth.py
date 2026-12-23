@@ -88,6 +88,14 @@ def _groups(cage, mouth, rings, cap, jaw_extra=()):
     cage.groups["mouth_inside"] = (set(rings[-1]) | set(cap.values())) - set(mouth)
 
 
+def _share_opening(cage, rings, cap):
+    """the bag's sides and its back wall follow the jaw by their height, all of it at the floor and none at the roof: with the lower half
+    on the jaw and the upper on the head, the one row of quads between them took the whole opening (a curtain across the open mouth)"""
+    for ids in rings[:-1] + [list(rings[-1]) + list(cap.values())]:
+        z = np.array([cage.V[i][2] for i in ids]); lo, hi = z.min(), z.max()
+        cage.groups["jaw"].update({i: float(w) for i, w in zip(ids, (hi - z) / max(hi - lo, 1e-9))})
+
+
 def _beside(cage, P, out):
     """the loop `out` along the skin round a slit (P: its line's points, corner to corner), in the opening's order: each point square to
     the line where it leaves it, the two corners' straight on past the line's ends"""
@@ -122,7 +130,7 @@ def lips(cage, line, n=16, out=0.012, tuck=0.0005, roll=0.003, bag=((0.75, 0.018
     inner[ends] += 0.03 * (P.mean(0) - P[[0, -1]]) * [1, 0, 0]              # the corners a little in: the inside narrows from there
     inner[1:half, 2] -= 0.001; inner[half + 1:, 2] += 0.001
     ring = cage.bridge_new(mouth, list(inner), pin=True); had = cage.groups.get("jaw", {}); had = dict(had) if isinstance(had, dict) else dict.fromkeys(had, 1.0)
-    rings, cap = cage.bag(ring, bag); _groups(cage, mouth, [ring] + rings, cap); cage.groups["jaw"] = {**had, **cage.groups["jaw"]}
+    rings, cap = cage.bag(ring, bag); _groups(cage, mouth, [ring] + rings, cap); _share_opening(cage, rings, cap); cage.groups["jaw"] = {**had, **cage.groups["jaw"]}
     cage.groups["jaw"].update({support[k]: 1.0 for k in range(1, half)} | {support[k]: 0.5 for k in (0, half)})
     cage.seam(mouth); cage.follow("lower lip", low, line); cage.follow("upper lip", [low[0]] + high[::-1] + [low[-1]], line)
     return {"mouth": mouth, "support": support}

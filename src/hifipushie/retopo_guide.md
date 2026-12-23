@@ -271,6 +271,7 @@ g = c.cap_grid(floor, 3, 3, lambda i, j, p: c.front(p[0], p[2])); c.fill(g, 3, 3
 ### Muzzle and mouth
 - A closed mouth on its traced line: trace it from corner to corner (kind "valley"), then `m = c.lips(line, n=16)`. It makes the lips,
   the bag, the seam and the groups `jaw`, `freeze`, `mouth_inside`. The steps below are for a mouth made from inset loops.
+  - The bag must reach back towards the jaw's joint (`bag=((.8, .02, .02), (.7, .05, .024), (.5, .085, .024))` on a big head): a shallow one stretches its back wall across the open mouth. Open the mouth after the rig and look.
   - Join your loops to `m["support"]`, never to `m["mouth"]`: `c.loops(muzzle_hole, m["support"], at=(.3, .6))`. The support runs `out=.012`
     from the line, about as far as the lips' vertices stand apart; nearer, it folds at a corner where the line climbs.
   - Under an upper lip that hangs over, `c.front` at the line's height hits the lip's front, and the trace finds no valley: give z 1-2 mm lower, on
