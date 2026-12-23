@@ -250,7 +250,7 @@ def retopo_compare(name: str, result: str = "final.glb", views: list[dict] | Non
 @mcp.tool(structured_output=False)
 def retopo_armature(name: str, joints: dict, helpers: list[str] | None = None) -> str:
     """Build the Mixamo armature of a retopo character from your joints (LEFT side for paired joints; jaw + jaw_tip add
-    a Jaw bone), weight it (bone heat, half-angle helpers, the cage's jaw group, empty vertices from their
+    a Jaw bone; optional "tail": [points], "ears": [points], "lids": {axis, upper: {shut, wide}, lower}), weight it (bone heat, half-angle helpers, the cage's jaw group, empty vertices from their
     neighbours, at most four bones a vertex, a UV seam's two sides alike; the shares then worked out over all the test poses), parent the accessories, weight LOD1; write rigged.glb and rigged.blend. Details: guide(topic="retopo_armature")."""
     from . import artretopo_steps as S
     return _txt(S.rig(name, joints, tuple(helpers) if helpers else S.HELPERS)) + "\nnext: retopo_rom"
@@ -259,17 +259,17 @@ def retopo_armature(name: str, joints: dict, helpers: list[str] | None = None) -
 @mcp.tool(structured_output=False)
 def retopo_rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict | None = None,
                close_ups: bool = True):
-    """Range of motion of a retopo character: pose, measure (triangles turned over, folds, edges squashed < 0.5 / stretched > 1.8, how far a UV seam opens) and render every pose
+    """Range of motion of a retopo character: pose, measure (triangles turned over, folds, edges squashed < 0.5 / stretched > 1.8, how far a UV seam opens; do the eyelids shut) and render every pose
     (the standard 20, or names and your own {name: [[bone, [axis], deg] | [bone, "aim", [dir]], ...]}); close-ups in
     clay with bad faces red (standard and / or close={name: {view, target, scale}}). Details: guide(topic="retopo_rom")."""
     from . import artretopo_steps as S
     rom = S.rom(name, poses, clavicle, close, close_ups)
     d = _d(name); out = [_img(d / "rom_sheet.jpg")]
-    for f in ("close_rom.jpg", "close_mouth.jpg", "close_custom.jpg"):
+    for f in ("close_rom.jpg", "close_mouth.jpg", "close_lids.jpg", "close_custom.jpg"):
         if (d / f).exists():
             out.append(_img(d / f))
     return out + [(d / "rom_final.txt").read_text() + "\nnext: fix the worst pose where its cause is (cage loops, "
-                  "joints, pins); then retopo_lod and retopo_report"]
+                  "joints, pins; a LIDS line says its own); then retopo_lod and retopo_report"]
 
 
 @mcp.tool(structured_output=False)

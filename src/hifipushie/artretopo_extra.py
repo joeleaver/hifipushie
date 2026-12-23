@@ -1,0 +1,218 @@
+"""Artist retopo: the bones a character may have beyond the standard ones: a tail, ears, eyelids (plain Python + numpy:
+imported by the tools, and inside Blender as a sibling module). All optional, all in the rig's `joints`:
+
+  "tail": [[x, y, z], ...]      root to tip, 2 points or more: a bone between each two, Tail1.. under Hips. One tail, where it is
+                                (it need not lie on the centre line).
+  "ears": [[x, y, z], ...]      the LEFT ear, root to tip: LeftEar1.. under Head, mirrored to the right.
+  "lids": {"axis": [x, y, z], "upper": {"shut": deg, "wide": deg}, "lower": {...}, "c": [x, y, z], "R": radius}
+                                the LEFT eye's, mirrored: LeftEyeLid (upper), LeftEyeLidLow (lower) under Head. Either lid may
+                                be left out. axis: the hinge, across the eye (default: straight across, [1, 0, 0]; an eye
+                                that faces outward has a turned one). shut / wide: degrees from rest to shut and to wide open.
+                                c, R: only for an eyeball retopo_primitives does not know.
+A LID TURNS ABOUT THE EYEBALL'S CENTRE: anywhere else it sinks into the ball or lifts off it on the way down, so a `c` off
+the known ball's centre is refused. The bone's own x axis is the hinge, and a positive turn about it SHUTS the lid, upper
+or lower, left or right.
+
+What follows them: a piece of its own rides its bone whole (retopo_primitives "bone": "LeftEyeLid"); body skin follows the
+cage's groups `lid`, `lid_low`, `ear`, `tail` ({vertex: share}, both sides in one group). A tail or ear without a group takes
+the skin bone heat gives it; a lid never does (bone heat cannot tell a lid from the brow)."""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+SIDES = (("Left", 1), ("Right", -1))
+LIDS = {"upper": ("EyeLid", "lid"), "lower": ("EyeLidLow", "lid_low")}
+SHUT, WIDE = 45.0, 15.0
+OFF = 0.02                          # how far (x R) a lid's hinge may lie off the ball's centre
+
+
+def _points(joints, key):
+    try:
+        P = np.asarray(joints[key], float)
+    except (TypeError, ValueError):
+        P = np.zeros(0)
+    if P.ndim != 2 or P.shape[1] != 3 or len(P) < 2 or np.linalg.norm(np.diff(P, axis=0), axis=1).min() < 1e-6:
+        raise ValueError(f'joints "{key}": a list of 2 or more different points [x, y, z] from the root to the tip')
+    return P
+
+
+def _hinge(axis):
+    """the left lid's hinge as a unit vector, signed so that a positive turn brings what looks out of the eye down; and that
+    level direction out of the eye"""
+    a = np.asarray(axis, float)
+    if a.shape != (3,) or np.linalg.norm(a) < 1e-9 or abs(a[2]) > 0.7 * np.linalg.norm(a):
+        raise ValueError(f'joints "lids": axis {axis} is not a hinge across an eye: give the line from corner to corner, roughly '
+                         "level ([1, 0, 0] for an eye that faces straight ahead)")
+    a = a / np.linalg.norm(a); out = np.cross(a, [0, 0, 1.0])
+    if out @ [1, -1, 0] < 0:                    # the left eye looks ahead (-y), to the left (+x), or between
+        a, out = -a, -out
+    return a, out / np.linalg.norm(out)
+
+
+def _lids(spec, eyes) -> tuple[list, dict]:
+    if not isinstance(spec, dict) or not any(k in spec for k in LIDS) or set(spec) - {*LIDS, "axis", "c", "R"}:
+        raise ValueError('joints "lids": {"axis": [x, y, z], "upper": {"shut": deg, "wide": deg}, "lower": {...}}, one lid or both')
+    turn = {}
+    for k in LIDS:
+        if k in spec:
+            v = spec[k] or {}; t = {"shut": float(v.get("shut", SHUT)), "wide": float(v.get("wide", WIDE))}; turn[k] = t
+            if set(v) - {"shut", "wide"} or not 0 < t["shut"] <= 180 or not 0 <= t["wide"] <= 90:
+                raise ValueError(f'joints "lids" {k}: {{"shut": 0-180, "wide": 0-90}}, both degrees from the rest pose, both positive')
+    axis, out = _hinge(spec.get("axis", (1, 0, 0))); bones, balls = [], {}
+    for side, sg in SIDES:
+        flip = np.array([sg, 1, 1]); mine = [e for e in eyes if e["c"][0] * sg > 0]
+        want = None if spec.get("c") is None else np.asarray(spec["c"], float) * flip
+        ball = min(mine, key=lambda e: 0 if want is None else np.linalg.norm(want - e["c"]), default=None)
+        if ball is not None:
+            c, R = np.asarray(ball["c"], float), float(ball["R"]); off = 0 if want is None else np.linalg.norm(want - c)
+            if off > OFF * R:
+                raise ValueError(f'joints "lids": c is {off * 1000:.1f} mm off the {side.lower()} eyeball\'s centre {c.round(4).tolist()}: a lid '
+                                 "hinged there sinks into the ball as it turns. Leave c out")
+        elif want is None or not spec.get("R"):
+            raise ValueError(f'joints "lids": no {side.lower()} eyeball is known: give retopo_primitives eyes=[{{c, R}}], or "c" and "R" here')
+        else:
+            c, R = want, float(spec["R"])
+        x, look = axis * [1, sg, sg], out * flip                     # a turn mirrors as a turn does
+        balls[side] = {"c": c.tolist(), "R": R, "look": look.tolist(), "axis": x.tolist()}
+        bones += [{"bone": side + LIDS[k][0], "parent": "Head", "head": c.tolist(), "tail": (c + look * R * 1.1).tolist(),
+                   "x": (x if k == "upper" else -x).tolist()} for k in LIDS if k in turn]
+    return bones, {"turn": turn, "eyes": balls}
+
+
+def resolve(joints: dict, eyes=()) -> dict:
+    """the joints with `extra` (the bones to build, in order) and `lids` worked out, everything checked; unchanged when
+    there is no tail, ear or lid. eyes: props.json's [{c, R}]"""
+    J = dict(joints); extra = []
+    if "tail" in J:
+        P = _points(J, "tail")
+        extra += [{"bone": f"Tail{k + 1}", "parent": f"Tail{k}" if k else "Hips", "head": P[k].tolist(), "tail": P[k + 1].tolist()}
+                  for k in range(len(P) - 1)]
+    if "ears" in J:
+        P = _points(J, "ears")
+        if P[0, 0] <= 0:
+            raise ValueError(f'joints "ears": the root is at x = {P[0, 0]}: give the LEFT ear (+x), the right one is mirrored')
+        extra += [{"bone": f"{s}Ear{k + 1}", "parent": f"{s}Ear{k}" if k else "Head", "head": (P[k] * [g, 1, 1]).tolist(),
+                   "tail": (P[k + 1] * [g, 1, 1]).tolist()} for s, g in SIDES for k in range(len(P) - 1)]
+    if "lids" in J:
+        bones, J["lids"] = _lids(J["lids"], eyes); extra += bones
+    return {**J, "extra": extra} if extra else J
+
+
+def chains(joints: dict) -> list:
+    """[(bones in order, cage group, side's sign or 0, the bone they hang from, the points)] of the tail and the ears"""
+    by = {e["bone"]: e for e in joints.get("extra", [])}; out = []
+    for stem, group, sg, home in (("Tail", "tail", 0, "Hips"), ("LeftEar", "ear", 1, "Head"), ("RightEar", "ear", -1, "Head")):
+        names = [f"{stem}{k}" for k in range(1, len(by) + 1) if f"{stem}{k}" in by]
+        if names:
+            out.append((names, group, sg, home, [by[n]["head"] for n in names] + [by[names[-1]]["tail"]]))
+    return out
+
+
+# ---- weights
+def along(P, line) -> np.ndarray:
+    """(point, bone): each point's share of the bones of a chain, by where it lies along the chain: whole on a bone at its
+    middle, handed over evenly to the next one's middle"""
+    P, L = np.asarray(P, float), np.asarray(line, float); d = np.diff(L, axis=0); size = np.linalg.norm(d, axis=1)
+    at = np.r_[0, np.cumsum(size)]; t = np.clip(np.einsum("nki,ki->nk", P[:, None] - L[:-1], d) / size ** 2, 0, 1)
+    k = np.linalg.norm(P[:, None] - (L[:-1] + t[..., None] * d), axis=2).argmin(1); s = at[k] + t[np.arange(len(P)), k] * size[k]
+    mid = (at[1:] + at[:-1]) / 2; eye = np.eye(len(mid))
+    return np.stack([np.interp(s, mid, eye[j]) for j in range(len(mid))], 1)
+
+
+def ramp(t, lo, hi):
+    u = np.clip((np.asarray(t, float) - lo) / (hi - lo), 0, 1); return u * u * (3 - 2 * u)
+
+
+def give(W, cols, share, home, leave=()) -> np.ndarray:
+    """W (vertex, bone) with `share` (vertex, len(cols)) on the bones `cols`, and what was there scaled into the rest. leave: bones
+    that lose their hold as the share grows, to `home`: at a half they have none (a tail's root does not follow the thighs)"""
+    W = W.copy(); share = share / np.maximum(share.sum(1, keepdims=True), 1); t = share.sum(1); on = t > 1e-3; share = share * on[:, None]
+    W[:, cols] = 0; leave = list(leave)
+    gone = W[:, leave] * np.minimum(1, 2 * t * on)[:, None]; W[:, leave] -= gone; W[:, home] += gone.sum(1)
+    rest = W.sum(1); W[on & (rest < 1e-6), home] = 1
+    W[on] *= ((1 - t[on]) / W[on].sum(1))[:, None]; W[:, cols] = share
+    return W
+
+
+# ---- poses
+def poses(joints: dict) -> dict:
+    """the range of motion's poses for these bones: only what the rig has"""
+    out = {}
+    for names, group, sg, _, line in chains(joints):
+        if sg < 0:
+            continue
+        d = np.subtract(line[-1], line[0]); d = d / np.linalg.norm(d); n = len(names)
+
+        def swing(to, deg, spare):                      # turned toward a direction, the same step at every joint
+            a = np.cross(d, to); a = np.cross(d, spare) if np.linalg.norm(a) < 0.2 else a
+            return [(b, tuple((a / np.linalg.norm(a)).round(6).tolist()), deg / n) for b in names]
+        if group == "tail":
+            out["tail_up_90"] = swing((0, 0, 1.0), 90, (0, 1.0, 0)); out["tail_side_90"] = swing((1.0, 0, 0), 90, (0, 1.0, 0))
+        else:
+            for k, to, spare in (("ears_back_40", (0, 1.0, 0), (0, 0, -1.0)), ("ears_down_40", (0.7, 0, -0.7), (0, 1.0, 0))):
+                left = swing(to, 40, spare)
+                out[k] = left + [("Right" + b[4:], (a[0], -a[1], -a[2]), v) for b, a, v in left]
+    if "turn" in (joints.get("lids") or {}):
+        out.update({f"lids_{k}": lids_at(joints, v) for k, v in (("half", 0.5), ("shut", 1.0), ("wide", -1.0))})
+    return out
+
+
+def lids_at(joints: dict, part: float) -> list:
+    """the lids `part` of the way from rest to shut (1) or to wide open (-1)"""
+    return [(s + LIDS[k][0], "lx", part * t["shut" if part > 0 else "wide"]) for k, t in joints["lids"]["turn"].items() for s, _ in SIDES]
+
+
+# ---- the closed-lid check, in words
+def sphere_of(P):
+    """(centre, radius) of the ball most of the points lie on: fitted again and again to the nearer 60 % of them (an eyeball may be drawn
+    in where the skin covers it, or be cut off at the back)"""
+    P = np.asarray(P, float); keep = np.arange(len(P))
+    for _ in range(20):
+        Q = P[keep]; m = Q.mean(0); q = np.linalg.lstsq(np.c_[2 * (Q - m), np.ones(len(Q))], ((Q - m) ** 2).sum(1), rcond=None)[0]
+        c, R = q[:3] + m, float(np.sqrt(q[3] + q[:3] @ q[:3])); new = np.sort(np.argsort(np.abs(np.linalg.norm(P - c, axis=1) - R))[:max(4, int(0.6 * len(P)))])
+        if np.array_equal(new, keep):
+            break
+        keep = new
+    return c, R
+
+
+SEEN, CUT = 0.5, 0.01                # % of the ball still seen that counts as shut; how deep (x R) a lid may sink or lift
+
+
+def lid_lines(rep: dict) -> list:
+    """what blender_artretopo_lids measured, as lines to act on"""
+    L = []
+    for side, r in rep.items():
+        s, R = r["seen"], r["R_mm"]
+        L.append(f"LIDS {side.lower()}: of the eyeball {s['rest']} % is seen at rest, {s['half']} % half shut, {s['shut']} % shut, {s['wide']} % wide "
+                 f"open; the lid sinks {r['sinks_mm']} mm into the ball and lifts {r['lifts_mm']} mm off it at most (ball radius {R} mm)")
+        if r["loose"]:
+            L.append(f"  NOTHING FOLLOWS {', '.join(r['loose'])}: draw the lid's vertices as c.groups[\"lid\"] (upper) / [\"lid_low\"] in the cage, or "
+                     "give a lid that is its own piece that \"bone\" in retopo_primitives; then retopo_armature")
+            continue
+        t = r["through"]
+        if max(t.values()) > SEEN:
+            L.append(f"  THE BALL POKES THROUGH THE LID ({t['rest']} % at rest, {t['shut']} % shut, by up to {r['poke_mm']} mm): the lid's skin lies inside the ball. "
+                     f"No angle cures it: in the cage put the lid's vertices {R * 1.03:.1f}-{R * 1.05:.1f} mm from the ball's centre and pin them (the press moves "
+                     "the others onto the sculpt), then press and bake again")
+        if s["shut"] - t["shut"] > SEEN:
+            b = r["best"]; turns = ", ".join(f"{k} shut {v}" for k, v in b["turn"].items())
+            L.append(f"  NOT SHUT: the ball shows {r['where']}. " + (
+                f"Turned further it does: joints lids {turns}" if b["seen"] <= SEEN and b["part"] > 1 else
+                f"It was shut at {turns} and has turned past: set that" if b["seen"] <= SEEN else
+                f"No turn shuts it (least {b['seen']} % at {turns}): the lid is too small. Carry its skin or piece further back under the "
+                "brow and out to the corners, or add the other lid"))
+        elif r["best"]["part"] < 0.8:
+            L.append("  It is shut long before: joints lids " + ", ".join(f"{k} shut {v}" for k, v in r["best"]["turn"].items()) + " is enough")
+        if r["sinks_mm"] > CUT * R:
+            L.append(f"  CUTS INTO THE BALL ({r['sinking']} points, deepest {r['sinks_pose']}, at {r['sinks_at']}): skin shared between lid and head is drawn "
+                     "inward as it turns. Give the lid's whole face share 1 and let the hand-over lie off the ball, under the brow; or it is "
+                     "a piece on the wrong bone")
+        if r["lifts_mm"] > CUT * R:
+            L.append(f"  GAPES: the lid lifts off the ball ({r['lifts_pose']}): it does not turn about the ball's centre: check the eyeball's c and "
+                     "R in retopo_primitives against the ball itself")
+        if s["wide"] <= s["rest"] and any(t for t in r["wide_deg"].values()):
+            L.append("  Wide open shows no more of the ball than rest: the brow covers it; give a smaller wide, or 0")
+    return L

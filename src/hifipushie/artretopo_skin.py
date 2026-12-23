@@ -89,9 +89,23 @@ def _mean_round(X, E, deg):
     return a / deg
 
 
-def limit(W, P, edges, M, chains=(), rounds: int = 10, reach: int = 3, near: float = 0.004) -> tuple[np.ndarray, int]:
+def _held(X, W, kept) -> np.ndarray:
+    """X with W's shares on the kept bones, the other bones in what room is left (as above: less the first one there is no
+    room for, so a bone fades out)"""
+    K = np.where(W[:, kept] > FAINT, W[:, kept], 0); X = X.copy(); X[:, kept] = 0; room = BONES - (K > 0).sum(1); on = room < BONES
+    if not on.any():
+        return X
+    top = -np.sort(-np.c_[X, np.zeros((len(X), BONES + 1))], axis=1)[np.arange(len(X)), np.maximum(room, 0)][:, None]
+    Y = np.maximum(X - np.where(on[:, None], top, 0), 0); s = Y.sum(1); left = 1 - K.sum(1); one = on & (s <= 1e-9) & (left > FAINT)
+    Z = W.copy(); Z[:, kept] = 0; Y[one] = 0; Y[one, Z[one].argmax(1)] = 1; s = Y.sum(1)
+    Y[on] *= (np.maximum(left[on], 0) / np.maximum(s[on], 1e-12))[:, None]; Y[:, kept] = np.where(on[:, None], K, 0)
+    return Y
+
+
+def limit(W, P, edges, M, chains=(), rounds: int = 10, reach: int = 3, near: float = 0.004, kept=()) -> tuple[np.ndarray, int]:
     """W (rows sum to 1) with at most four bones a row, and how many rows had more. Evened out for `rounds` where a bone
-    was lost, fading over `reach` edges round it. One row per place: weld a seam's doubles first. near: a share of the height"""
+    was lost, fading over `reach` edges round it. One row per place: weld a seam's doubles first. near: a share of the height. kept: bones (three a row at the
+    most) whose shares stay as given: the others make room"""
     W = np.asarray(W, float); P = np.asarray(P, float); E = np.asarray(edges, int).reshape(-1, 2); M = np.asarray(M, float)
     had = int(((W > FAINT).sum(1) > BONES).sum()); W = W / W.sum(1, keepdims=True)
     for c in chains:
@@ -104,5 +118,7 @@ def limit(W, P, edges, M, chains=(), rounds: int = 10, reach: int = 3, near: flo
         m[count == 0] = 0                       # a loose vertex has nothing to be evened out with
         for _ in range(rounds):
             X = shed(X * (1 - 0.5 * m) + _mean_round(X, E, deg) * 0.5 * m, P, M, near)
+    if len(kept):
+        X = _held(X, W, list(kept))
     X = np.where(X > FAINT, X, 0)               # what the exporter would leave out, so the file holds exactly this
     return X / X.sum(1, keepdims=True), had

@@ -1,0 +1,198 @@
+"""Artist retopo: a tail, ears and eyelids as bones (artretopo_extra), what follows them, the poses that move them and the
+closed-lid check. The sums run without Blender; the slow tests rig a small made-up figure: a body on two legs with a tail
+hanging between them, a head with two eyeballs standing out of it and a half shell over each as its lid."""
+import json
+
+import numpy as np
+import pytest
+from skimage.measure import marching_cubes
+
+from hifipushie import artretopo_extra as X
+from hifipushie import artretopo_poses as PO
+from hifipushie import artretopo_skin as SK
+from hifipushie.artretopo_steps import blender
+
+C, R = np.array([0.09, -0.16, 0.6]), 0.05
+EYES = [{"c": (C * [s, 1, 1]).tolist(), "R": R} for s in (1, -1)]
+TAIL = [[0.02, 0.1, 0.12], [0.02, 0.17, 0.03], [0.02, 0.2, -0.1], [0.02, 0.2, -0.24]]
+J0 = {"hips": [0, 0, 0.1], "spine": [0, 0, 0.17], "spine1": [0, 0, 0.24], "spine2": [0, 0, 0.32], "neck": [0, 0, 0.42], "head": [0, 0, 0.48],
+      "head_top": [0, 0, 0.76], "clavicle": [0.03, 0, 0.36], "shoulder": [0.12, 0, 0.36], "elbow": [0.2, 0, 0.36], "wrist": [0.28, 0, 0.36],
+      "hand_end": [0.34, 0, 0.36], "hip": [0.08, 0, 0.06], "knee": [0.08, 0, -0.12], "ankle": [0.08, 0, -0.28], "toe": [0.08, -0.05, -0.32],
+      "toe_end": [0.08, -0.09, -0.32]}
+
+
+def _turn(v, axis, deg):
+    t = np.radians(deg); a, v = np.asarray(axis, float), np.asarray(v, float)
+    return v * np.cos(t) + np.cross(a, v) * np.sin(t) + a * (a @ v) * (1 - np.cos(t))
+
+
+# ---- the joints
+def test_without_the_optional_joints_nothing_changes():
+    assert X.resolve(J0, EYES) == J0 and X.poses(J0) == {} and PO.standard(J0).keys() == {k for k in PO.POSES if k != "mouth_open_20"}
+
+
+@pytest.mark.parametrize("axis", [[1, 0, 0], [-0.946, -0.323, 0], [0, 1, 0]])          # ahead, partly outward, out to the side
+def test_a_positive_turn_shuts_every_lid(axis):
+    j = X.resolve({**J0, "lids": {"axis": axis, "upper": {}, "lower": {}}}, EYES); by = {e["bone"]: e for e in j["extra"]}
+    assert set(by) == {"LeftEyeLid", "LeftEyeLidLow", "RightEyeLid", "RightEyeLidLow"}
+    for n, e in by.items():
+        d = np.subtract(e["tail"], e["head"]); assert abs(d @ e["x"]) < 1e-9 and d[0] * (1 if "Left" in n else -1) > -1e-9 and d[1] < 1e-9
+        assert (_turn(d, e["x"], 30)[2] < 0) == (not n.endswith("Low")), n
+        assert np.allclose(e["head"], C * [1 if "Left" in n else -1, 1, 1])                    # the hinge is the ball's centre
+
+
+def test_joints_that_would_go_wrong_are_refused():
+    bad = [({"lids": {"upper": {}, "c": (C + [0, -0.004, 0]).tolist()}}, EYES, "4.0 mm off the left"), ({"lids": {"upper": {}}}, [], "no left eyeball"),
+           ({"lids": {"axis": [0, 0, 1], "upper": {}}}, EYES, "not a hinge"), ({"lids": {"axis": [1, 0, 0]}}, EYES, "one lid or both"),
+           ({"lids": {"upper": {"shut": -40}}}, EYES, "both positive"), ({"tail": [[0, 0, 0]]}, [], "2 or more"),
+           ({"ears": [[-0.1, 0, 1], [-0.2, 0, 1]]}, [], "LEFT ear")]
+    for more, eyes, said in bad:
+        with pytest.raises(ValueError, match=said):
+            X.resolve({**J0, **more}, eyes)
+    assert X.resolve({**J0, "lids": {"upper": {}, "c": [0.1, 0, 1], "R": 0.03}})["lids"]["eyes"]["Right"]["c"] == [-0.1, 0, 1]
+
+
+def test_a_tail_of_any_length_off_the_centre_and_mirrored_ears():
+    j = X.resolve({**J0, "tail": TAIL + [[0.1, 0.2, -0.3]], "ears": [[0.05, 0, 0.7], [0.09, 0, 0.8]]}); b = {e["bone"]: e for e in j["extra"]}
+    assert [n for n in b if "Tail" in n] == ["Tail1", "Tail2", "Tail3", "Tail4"] and b["Tail1"]["parent"] == "Hips" and b["Tail4"]["parent"] == "Tail3"
+    assert b["Tail4"]["tail"] == [0.1, 0.2, -0.3] and b["RightEar1"]["tail"] == [-0.09, 0, 0.8] and b["RightEar1"]["parent"] == "Head"
+
+
+def test_the_poses_move_them_the_way_they_say():
+    j = X.resolve({**J0, "tail": TAIL, "ears": [[0.05, 0, 0.7], [0.06, 0, 0.8]], "lids": {"upper": {"shut": 80}, "lower": {"shut": 20}}}, EYES)
+    P = PO.standard(j); tip = np.subtract(TAIL[-1], TAIL[0]); assert {"sit_tail_up", "lids_half", "lids_shut", "lids_wide"} <= set(P)
+
+    def end(name, bone, v):
+        for b, a, deg in P[name]:
+            if b.startswith(bone):
+                v = _turn(v, a, deg)
+        return v
+    assert end("tail_up_90", "Tail", tip)[2] > 0.1 + tip[2] and end("tail_side_90", "Tail", tip)[0] > 0.1
+    for s, g in (("Left", 1), ("Right", -1)):
+        ear = np.array([0.01 * g, 0, 0.1]); assert end("ears_back_40", s, ear)[1] > 0.05
+        low = end("ears_down_40", s, ear); assert low[2] < 0.09 and low[0] * g > 0.05
+    assert {(b, d) for b, _, d in P["lids_shut"]} == {(s + n, d) for s in ("Left", "Right") for n, d in (("EyeLid", 80), ("EyeLidLow", 20))}
+
+
+# ---- the shares
+def test_a_chain_hands_over_from_bone_to_bone():
+    S = X.along([[0, 0.01, 0.1], [0, 0, 1.0], [0, 0, 1.5], [0, 0, 9]], [[0, 0, 0], [0, 0, 1], [0, 0, 2]])
+    assert np.allclose(S, [[1, 0], [0.5, 0.5], [0, 1], [0, 1]])
+
+
+def test_the_tail_takes_its_skin_from_the_thighs():
+    W = np.array([[0.2, 0.8, 0.0], [0.2, 0.8, 0.0], [0.2, 0.8, 0.0], [0.0, 1.0, 0.0]])            # hips, thigh, tail
+    Y = X.give(W, [2], np.array([[0.0], [0.5], [1.0], [1.0]]), 0, leave=[1])
+    assert np.allclose(Y, [[0.2, 0.8, 0], [0.5, 0, 0.5], [0, 0, 1], [0, 0, 1]])
+
+
+def test_kept_bones_survive_the_four_bone_limit():
+    rng = np.random.default_rng(1); W = rng.random((40, 8)); W[:, 6:] *= 0.15; W[20:, 6:] = 0; W /= W.sum(1, keepdims=True)
+    P = rng.random((40, 3)); M = np.tile(np.eye(4), (2, 8, 1, 1)); M[1, :, :3, 3] = rng.random((8, 3)); E = np.c_[np.arange(39), np.arange(1, 40)]
+    free, _ = SK.limit(W, P, E, M); assert not np.allclose(free[:20, 6:], W[:20, 6:])
+    X4, _ = SK.limit(W, P, E, M, kept=[6, 7])
+    assert np.allclose(X4[:, 6:], W[:, 6:]) and ((X4 > 0).sum(1) <= 4).all() and np.allclose(X4.sum(1), 1)
+
+
+# ---- Blender: the figure
+def _cap(P, a, b, r):
+    a, b = np.array(a, float), np.array(b, float); t = np.clip(((P - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)
+    return np.linalg.norm(P - a - t[..., None] * (b - a), axis=-1) - r
+
+
+def _ball(r, half=False):
+    """a sphere of quads (the top half of one: open below)"""
+    a, b = np.meshgrid(np.linspace(0.01, np.pi / 2 if half else np.pi - 0.01, 13 if half else 25), np.arange(48) * np.pi / 24, indexing="ij")
+    V = r * np.stack([np.sin(a) * np.cos(b), np.sin(a) * np.sin(b), np.cos(a)], -1).reshape(-1, 3); at = lambda i, j: i * 48 + j % 48
+    return V, [[at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)] for i in range(len(V) // 48 - 1) for j in range(48)]
+
+
+def _ply(path, V, F):
+    head = f"ply\nformat ascii 1.0\nelement vertex {len(V)}\nproperty float x\nproperty float y\nproperty float z\nelement face {len(F)}\nproperty list uchar int vertex_indices\nend_header\n"
+    path.write_text(head + "\n".join(" ".join(f"{x:.6f}" for x in v) for v in V) + "\n" + "\n".join(" ".join(map(str, [len(f), *f])) for f in F) + "\n")
+
+
+def _figure(d, centre=C):
+    """low.ply (body + tail in one skin), a lid shell and an eyeball a side"""
+    lo, h = np.array([-0.45, -0.3, -0.42]), 0.018; n = np.ceil((np.array([0.45, 0.32, 0.85]) - lo) / h).astype(int)
+    P = np.stack(np.meshgrid(*[lo[k] + h * np.arange(n[k]) for k in range(3)], indexing="ij"), -1)
+    f = np.minimum(_cap(P, [0, 0, 0.12], [0, 0, 0.36], 0.12), _cap(P, [0, 0, 0.6], [0, 0, 0.62], 0.17))
+    for s in (1, -1):
+        f = np.minimum(f, np.minimum(_cap(P, [0.08 * s, 0, 0.06], [0.08 * s, 0, -0.32], 0.05), _cap(P, [0.1 * s, 0, 0.36], [0.34 * s, 0, 0.36], 0.04)))
+    for a, b in zip(TAIL, TAIL[1:]):
+        f = np.minimum(f, _cap(P, a, b, 0.032))
+    V, t, _, _ = marching_cubes(f, 0); V = V * h + lo; _ply(d / "low.ply", V, t[:, ::-1])
+    for k, (s, side) in enumerate(((1, "L"), (-1, "R"))):                           # the lid: a half shell over the ball's top, shut by a quarter turn
+        for name, (v, q), c in ((f"part_lid_{side}_low", _ball(1.05 * R, True), C), (f"eye_{k}", _ball(R), centre)):
+            _ply(d / f"{name}.ply", v + c * [s, 1, 1], q)
+    (d / "props.json").write_text(json.dumps({"eyes": EYES, "props": [], "cut_parts": [{"name": "lid_L", "bone": "LeftEyeLid"}, {"name": "lid_R", "bone": "RightEyeLid"}]}))
+    return V
+
+
+def _rig(d, more, groups=None, **fig):
+    d.mkdir(); V = _figure(d, **fig)
+    if groups:
+        (d / "low_groups.json").write_text(json.dumps(groups(V)))
+    j = X.resolve({**J0, **more}, EYES); parts = ["eye_0.ply", "eye_1.ply"] + (["part_lid_L_low.ply", "part_lid_R_low.ply"] if "lids" in more else [])
+    blender("rig", {"dir": str(d), "joints": j, "source": "low.ply", "parts": parts}, 4)
+    return V
+
+
+def _rom(d, poses):
+    blender("posecheck", {"dir": str(d), "poses": poses, "close_ups": False}, 4); return json.loads((d / "rom.json").read_text())
+
+
+def _glb(d):
+    """(bone names, skin points in Blender's axes, shares) of the body in rigged.glb"""
+    b = (d / "rigged.glb").read_bytes(); n = int.from_bytes(b[12:16], "little"); g = json.loads(b[20:20 + n]); raw = b[28 + n:]
+
+    def acc(i):
+        a = g["accessors"][i]; v = g["bufferViews"][a["bufferView"]]; w = {"SCALAR": 1, "VEC3": 3, "VEC4": 4}[a["type"]]
+        return np.frombuffer(raw, {5121: np.uint8, 5123: np.uint16, 5126: np.float32}[a["componentType"]], a["count"] * w, v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, w)
+    p = max((q["attributes"] for m in g["meshes"] for q in m["primitives"] if "WEIGHTS_0" in q["attributes"]), key=lambda a: g["accessors"][a["POSITION"]]["count"])
+    names = [g["nodes"][i]["name"].split(":")[-1] for i in g["skins"][0]["joints"]]; P, I, w = acc(p["POSITION"]), acc(p["JOINTS_0"]), acc(p["WEIGHTS_0"])
+    W = np.zeros((len(P), len(names))); np.add.at(W, (np.arange(len(P))[:, None], I), w)
+    return names, np.c_[P[:, 0], -P[:, 2], P[:, 1]], W
+
+
+def _on_tail(P):
+    return np.min([_cap(P, a, b, 0.032) for a, b in zip(TAIL[1:], TAIL[2:])], axis=0) < 0.01
+
+
+@pytest.mark.slow
+def test_a_tail_moves_by_itself_and_not_with_the_thighs(tmp_path):
+    legs = lambda d: (lambda n, P, W: W[_on_tail(P)][:, [k for k, x in enumerate(n) if "Leg" in x or "Foot" in x or "Toe" in x]].sum(1))(*_glb(d))
+    _rig(tmp_path / "none", {}); assert legs(tmp_path / "none").max() > 0.5, "the tail no longer follows the legs without bones: this test shows nothing"
+    drawn = lambda V: {"tail": X.ramp(-np.min([_cap(V, a, b, 0) for a, b in zip(TAIL, TAIL[1:])], axis=0), -0.05, -0.036).tolist()}
+    for name, groups in (("heat", None), ("group", drawn)):
+        d = tmp_path / name; _rig(d, {"tail": TAIL}, groups); n, P, W = _glb(d); on = _on_tail(P); tail = [k for k, x in enumerate(n) if x.startswith("Tail")]
+        assert len(tail) == 3 and legs(d).max() < 0.02 and W[on][:, tail].sum(1).min() > 0.95, name
+        assert W[P[:, 2] < -0.15][:, tail].max(0).min() > 0 or W[on][:, tail].max(0).min() > 0.5, name                # every bone has skin of its own
+        assert (W > 0).sum(1).max() <= 4 and W[(P[:, 2] < -0.25) & (np.abs(P[:, 0]) > 0.075) & (P[:, 1] < 0.03)][:, tail].max() < 0.02, name     # nor the legs the tail
+        rom = _rom(d, ["sit", "tail_up_90", "tail_side_90", "sit_tail_up"]); assert set(rom["poses"]) >= {"sit", "tail_up_90", "sit_tail_up"} and "lids" not in rom
+
+
+@pytest.mark.slow
+def test_the_lid_check_says_shut_short_and_off_its_hinge(tmp_path):
+    look = lambda d: _rom(d, ["lids_shut"])["lids"]
+    _rig(tmp_path / "good", {"lids": {"upper": {"shut": 90, "wide": 30}}}); r = look(tmp_path / "good")
+    for side in ("Left", "Right"):
+        e = r[side]; s = e["seen"]; assert s["shut"] <= X.SEEN and s["wide"] > s["rest"] > s["half"] > 5 and e["lifts_mm"] < 0.1 and e["sinks_mm"] < 0.1 and not e["loose"], (side, e)
+    assert len(X.lid_lines(r)) == 2, X.lid_lines(r)                                               # one line an eye: nothing to do
+    _rig(tmp_path / "short", {"lids": {"upper": {"shut": 60}}}); r = look(tmp_path / "short"); said = "\n".join(X.lid_lines(r))
+    assert r["Left"]["seen"]["shut"] > 5 and "below the middle" in said and 84 <= r["Left"]["best"]["turn"]["upper"] <= 96 and "Turned further it does" in said, said
+    off = C + [0, -0.006, 0.006]                                                                  # the ball is not where the hinge is
+    _rig(tmp_path / "off", {"lids": {"upper": {"shut": 90}}}, centre=off); r = look(tmp_path / "off"); said = "\n".join(X.lid_lines(r))
+    assert r["Left"]["sinks_mm"] > 1 and "CUTS INTO THE BALL" in said and r["Left"]["lifts_mm"] > 1 and "GAPES" in said, said
+
+
+@pytest.mark.slow
+def test_a_lid_in_the_body_skin_follows_its_group_alone(tmp_path):
+    """the group's shares arrive as drawn, the two eyes apart; without a group nothing follows, and the check says so"""
+    near = lambda V, s: np.linalg.norm(V - C * [s, 1, 1], axis=1) < 1.3 * R
+    d = tmp_path / "skin"; _rig(d, {"lids": {"upper": {}, "lower": {}}}, lambda V: {"lid": ((near(V, 1) | near(V, -1)) & (V[:, 2] > C[2])).astype(float).tolist()})
+    n, P, W = _glb(d); up = P[:, 2] > C[2] + 1e-4
+    for s, side in ((1, "Left"), (-1, "Right")):
+        w = W[:, n.index(side + "EyeLid")]; on = near(P, s) & up; assert on.sum() > 10 and np.allclose(w[on], 1) and np.allclose(w[~near(P, s)], 0)
+        assert np.allclose(W[:, n.index(side + "EyeLidLow")], 0)
+    r = _rom(d, ["rest"])["lids"]; assert r["Left"]["loose"] == ["LeftEyeLidLow"] and "NOTHING FOLLOWS LeftEyeLidLow" in "\n".join(X.lid_lines(r))

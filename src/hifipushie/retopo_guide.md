@@ -307,11 +307,28 @@ inside on the head (+ jaw) only, empty vertices copying their nearest weighted n
 (eyes to Head; a held prop to Jaw), LOD1 weights copied from the full mesh. No vertex, body or LOD1, keeps more than four
 bones (all a game file holds), so rigged.glb moves exactly as the rigged.blend the range of motion checks.
 
+### A tail, ears, eyelids (optional joints)
+Left out, nothing changes. With the cage's groups, drawn when you build those rings (both sides in one group, share 1 on
+the part, 0.5 on its root ring):
+| joints | bones | cage group |
+|---|---|---|
+| `"tail": [[x, y, z], ...]` root to tip, any number, on or off the centre line | Tail1.. under Hips | `tail` |
+| `"ears": [[x, y, z], ...]` the LEFT ear, root to tip | LeftEar1.., RightEar1.. under Head | `ear` |
+| `"lids": {"axis": [1, 0, 0], "upper": {"shut": 45, "wide": 15}, "lower": {...}}` the LEFT eye, either lid or both | LeftEyeLid (upper), LeftEyeLidLow, and the right ones, under Head | `lid`, `lid_low` |
+Points run down the MIDDLE of the tail or ear, a joint where it should bend (3-5 for a tail). A tail or ear without a group
+takes the skin bone heat gives it (a softer root); a lid needs its group. Where the tail's share is a half or more, the thighs have none.
+A LID IS PART OF A BALL round the eyeball's centre, so that it slides over the eye: a skin fold or a half shell 3-5 % outside
+the ball, reaching far enough back under the brow to cover the eye when it has turned down. It hinges at the centre of the eyeball
+`retopo_primitives` knows; `axis` runs from corner to corner of the eye (turned, for an eye that faces outward);
+`shut` / `wide` are degrees from rest. In the game a POSITIVE turn about the bone's own x shuts any lid, upper or lower,
+left or right. Give the whole lid share 1: skin shared with the head is drawn into the ball as it turns, so let the
+hand-over lie off the ball. A lid that is its own piece: `retopo_primitives(parts=[{"name": "lid_L", "cut": [...], "bone": "LeftEyeLid"}])`.
+
 ### Weighting passes (automatic, in order)
 Bone heat, then: half-angle helpers (shoulder, elbow, knee); the jaw from the cage's group (what bone heat gave the
 jaw beyond it goes to Head); feather fingers by geometry (tents along the tip, gaussians across the finger lanes: bone
 heat blurs them into each other); head_only to Head; SHOULDERS NEVER OWN THE MIDLINE (a clavicle's weight fades to
-Spine2 from 15 % to 60 % of the shoulder's |x|: bone heat gave a chin on the chest to both clavicles); `neck_ramp`;
+Spine2 from 15 % to 60 % of the shoulder's |x|: bone heat gave a chin on the chest to both clavicles); `neck_ramp`; tail, ears, lids;
 empty vertices from their nearest neighbour; every short total normalised to 1; four bones a vertex. All of it runs on a
 copy welded along the UV seams, so a seam's two sides hold the same weights and never open.
 FOUR BONES: the spine's share (and clavicle + shoulder + arm's) goes to the two bones either side of its mean place; what
@@ -364,6 +381,11 @@ the leg's loops; huge heads stretch the shoulders in arms_up.
 LIMITS ARE PER CHARACTER, not one human table: a short wing paddle can't do elbows_120 (the stretch sits on 0.7 mm
 edges at the wing root), a neckless body turns its head 60 deg at most. Run the poses the character really needs,
 with its own angles (your own poses, below), and say which standard ones you dropped and why.
+With a tail: tail_up_90, tail_side_90, sit_tail_up; with ears: ears_back_40, ears_down_40; with lids: lids_half, lids_shut,
+lids_wide, and THE LID CHECK (close_lids.jpg + `LIDS` lines): how much of each eyeball shows at rest, half shut, shut and
+wide (from five directions round its gaze), and how far the lid sinks into the ball or lifts off it. Aim for 0 % shut, more
+than rest when wide, 0 mm sunk or lifted. A fault is followed by its cause and what to change: an angle in the joints (rig again) or
+the lid's skin in the cage (press, bake again). It measures the full mesh, not LOD1; look at the pictures for the lid's line.
 Your own poses: `poses=["rest", "arms_up_150", {"wave": [["LeftArm", "aim", [0.5, -0.3, 0.8]],
 ["LeftForeArm", [1, 0, 0], -60]]}]` (a bone, a world axis and degrees, or "aim" and a direction; the clavicle
 share and the half-angle helpers are added for you) and close-ups `close={"wave": {"view": [-0.6, -1, 0.2],
@@ -464,7 +486,7 @@ kept) and part_<name>.ply per part. cut shapes: {type: sphere, c, R} or
   `c.extreme_cone(origin, direction, deg=12, min_dist=0.03, box=None)`, `c.close_small(ring4, tip)`
 - `c.mouth(r1, r2, lip=[1, 2, 3], gap=0.0005, bag=((0.95, 0.005, 0.0015), (0.75, 0.018, 0.016), (0.5, 0.04,
   0.022)), jaw_extra=[])`
-- `c.seam(loop, closed=True)`, `c.groups[name] = {vertex: weight} | {vertices}`
+- `c.seam(loop, closed=True)`, `c.groups[name] = {vertex: weight} | {vertices}` (jaw, mouth_inside, freeze, head_only; tail, ear, lid, lid_low)
 Refused (nothing saved past the code) when edges are open, non-manifold, or a face isn't 4 distinct vertices. Notes
 (not refusals): inconsistent winding (the press fixes it), quads folded across a diagonal (look at them).
 
@@ -521,7 +543,8 @@ front / side / top sheet. The rebuilt skin takes its colour from the rim round i
 the sides if the character is patterned there (a soft shade of the old join can stay).
 
 ### `retopo_armature`
-`retopo_armature(name, joints, helpers=["Arm","ForeArm"])`: see Rig. ~1 minute. Rigs final.glb, else low_uv.glb
+`retopo_armature(name, joints, helpers=["Arm","ForeArm"])`: see Rig (optional joints: jaw + jaw_tip, fingers, neck_ramp, tail,
+ears, lids). ~1 minute. Rigs final.glb, else low_uv.glb
 (the raw bake: a trial only, with a `warning`; retopo_lod and retopo_report refuse it), when made from the low.ply there
 now; else the pressed cage itself (low.ply, its pressed parts and lod1.ply: the EARLY rig for the
 attachment test, no UVs). Writes rigged.glb, rigged.blend, rig.json (bones, helpers, jaw vertices, which bone holds

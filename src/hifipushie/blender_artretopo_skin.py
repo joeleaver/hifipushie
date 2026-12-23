@@ -56,6 +56,7 @@ def pose_moves(rig, J, BONES, HELP, PFX, names):
     """(pose, bone, 4, 4): what each bone does to a vertex, in the poses the range of motion checks, on either side (a table's one
     raised leg is the left), and with each finger curled in turn (no standard pose moves one)"""
     out = []; poses = POSES.standard(J["joints"], J.get("bind"))
+    poses = {k: v for k, v in poses.items() if not k.startswith("lids_")}         # a lid's skin is drawn: nothing there to fit
     for f in J["joints"].get("fingers") or {}:
         poses[f"curl_{f}"] = [(f"{side}Hand{f}{k}", "lx", 50) for side in ("Left", "Right") for k in (1, 2, 3)]
     specs = list(poses.values()); specs += [m for m in map(POSES.mirrored, specs) if sorted(m, key=str) not in [sorted(s, key=str) for s in specs]]
@@ -69,16 +70,19 @@ def pose_moves(rig, J, BONES, HELP, PFX, names):
 
 def fitted(o, rig, J, BONES, HELP, PFX, own=False) -> dict:
     """the shares worked out over the poses (artretopo_posefit), four bones a vertex and one set of weights per place; returns
-    the counts. The jaw's share, and what the head holds alone, stay as the passes made them. own: each vertex keeps to the bones it
+    the counts. The shares of the jaw, a tail, the ears and the lids, and what the head holds alone, stay as the passes made them. own: each vertex keeps to the bones it
     has (LOD1, weighted from the fitted body)"""
     P, place = _places(o); names = [g.name for g in o.vertex_groups]; W = np.zeros((len(P), len(names)))
     np.add.at(W, place, table(o)); W /= np.bincount(place)[:, None]; W /= W.sum(1, keepdims=True)
     chains = [[names.index(PFX + b) for b in c if PFX + b in names] for c in CHAINS]; chains = [c for c in chains if len(c) > 1]
     E = place[np.array([e.vertices[:] for e in o.data.edges]).reshape(-1, 2)]; E = np.unique(np.sort(E, 1), axis=0); E = E[E[:, 0] != E[:, 1]]
     faces = [f for f in (list(dict.fromkeys(int(place[i]) for i in p.vertices)) for p in o.data.polygons) if len(f) > 2]
-    M = pose_moves(rig, J, BONES, HELP, PFX, names); four = lambda w: SK.limit(w, P, E, M, chains)[0]
+    M = pose_moves(rig, J, BONES, HELP, PFX, names)
+    own_bones = [e["bone"] for e in J["joints"].get("extra", []) if PFX + e["bone"] in names]; drawn = [names.index(PFX + b) for b in own_bones]
+    four = lambda w: SK.limit(w, P, E, M, chains, kept=drawn)[0]
     had = int(((W > SK.FAINT).sum(1) > SK.BONES).sum()); share = lambda *b: W[:, [names.index(PFX + n) for n in b if PFX + n in names]].sum(1)
-    free = share("Head", "Jaw") < 0.999; kept = [names.index(PFX + "Jaw")] if PFX + "Jaw" in names else []
+    free = share("Head", "Jaw", *own_bones) < 0.999
+    kept = ([names.index(PFX + "Jaw")] if PFX + "Jaw" in names else []) + drawn
     X, said = FIT.fit(four(W) if own else W, P, faces, M, free, None if own else four, kept)
     write(o, names, X[place])
     return {"over_4_before": had, "max_bones": int((X > 0).sum(1).max()), **said}

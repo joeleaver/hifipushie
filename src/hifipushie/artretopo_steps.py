@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import artretopo_extra as extra
 from . import artretopo_fill as fill_mod
 from . import artretopo_made as made
 from . import artretopo_sheets as sheets
@@ -173,9 +174,11 @@ def rig(name: str, joints: dict, helpers=HELPERS, helper_smooth: int = 6, jaw_sm
         if joints[j][0] <= 0:
             raise ValueError(f"joint {j} is at x = {joints[j][0]}: paired joints are given for the LEFT side (+x)")
     lows = _part_lows(d) if src == "low" else []; of = made.begin(d, "rig", src, *lows)
+    known = json.loads((d / "props.json").read_text()) if (d / "props.json").exists() else {}
+    built = extra.resolve(joints, known.get("eyes", []))
     (d / "joints.json").write_text(json.dumps(joints, indent=1))
     bind = {k: r.entry["how"][k] for k in ("theta", "pivot")} if r.entry["by"] == "repose" else None
-    blender("rig", {"dir": str(d), "joints": joints, "helpers": list(helpers), "helper_smooth": helper_smooth,
+    blender("rig", {"dir": str(d), "joints": built, "helpers": list(helpers), "helper_smooth": helper_smooth,
                     "jaw_smooth": jaw_smooth, "source": made.FILES[src][0], "parts": [f"part_{s[4:]}_low.ply" for s in lows],
                     "bind": bind}, GB["rig"], timeout=3600)
     made.done(d, "rig", of)
@@ -195,7 +198,7 @@ def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict
         job["poses"] = poses
     if close:
         job["close"] = close
-    for f in list(d.glob("close_*.png")) + list(d.glob("close_*.jpg")):
+    for f in list(d.glob("close_*.png")) + list(d.glob("close_*.jpg")) + list(d.glob("lids_*.png")):
         f.unlink()
     blender("posecheck", job, GB["posecheck"], timeout=5400)
     out = json.loads((d / "rom.json").read_text())
@@ -203,6 +206,8 @@ def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict
         out["early_rig"] = "the pressed cage (no bake): the attachment test; re-rig after retopo_assemble"
     sheets.rom_sheet(d, list(out["poses"]))
     sheets.close_sheet(d)
+    if out.get("lids"):
+        sheets.lid_sheet(d)
     lines = [f"{k} {v}" for k, v in out["poses"].items()]
     if out.get("lod1"):
         lines.append(f"LOD1 faces {out['lod1'].get('faces')} groups {out['lod1'].get('groups')}")
@@ -216,6 +221,7 @@ def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict
             continue
         lines.append(f"TURNED OVER, {part} (triangles inside out): {over}: the weights could not clear it; look there, then at the cage's loops "
                      "or a joint's place")
+    lines += extra.lid_lines(out.get("lids") or {})
     (d / "rom_final.txt").write_text("\n".join(lines) + "\n")
     made.done(d, "rom", of)
     if {"arms_up_150", "knee_up_100"} <= set(out["poses"]):     # the cage gate opens

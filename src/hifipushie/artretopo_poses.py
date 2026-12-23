@@ -15,6 +15,11 @@ from __future__ import annotations
 
 import math
 
+try:
+    from . import artretopo_extra as extra
+except ImportError:                                 # inside Blender the modules lie side by side
+    import artretopo_extra as extra
+
 
 def _d(deg_from_down, out_deg=0.0, fwd=0.0):
     """a LEFT arm's direction: deg_from_down lifts it out to the side (0 = hanging, 90 = horizontal), fwd tips it
@@ -97,12 +102,16 @@ def mirrored(spec) -> list:
 
 
 def standard(joints: dict, bind: dict | None = None) -> dict:
-    """the standard poses for this rig: POSES (mouth_open_20 only with a jaw) + arms_down when it was reposed"""
+    """the standard poses for this rig: POSES (mouth_open_20 only with a jaw) + arms_down when it was reposed + those of its
+    tail, ears and lids (artretopo_extra.poses: joints as `resolve` gave them)"""
     out = {k: v for k, v in POSES.items() if k != "mouth_open_20" or "jaw" in joints}
     down = arms_down(joints, bind)
     if down:
         out["arms_down"] = down
-    return out
+    swung = extra.poses(joints)
+    if "tail_up_90" in swung:                 # seated with the tail out of the way: thighs and tail both turned at the root
+        swung["sit_tail_up"] = _SIT + swung["tail_up_90"]
+    return {**out, **swung}
 
 
 def expand_names(want, joints: dict, bind: dict | None = None) -> list:

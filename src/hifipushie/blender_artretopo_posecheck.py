@@ -6,7 +6,7 @@ job: dir; mode "rom" (default) or "lod";
        whole standard set, + "wheel_grip" when the joints hold a "wheel" {c, r, tilt} and "fingers": a
        two-bone IK grip solved by a curl search), clavicle, close (your own close-ups {name: {view, target, scale}}; "name" is a
        pose name, "name#tag" for a second view of it), close_ups (true: the standard close-ups as well).
-  Writes rom.json, rom_<pose>_{front,3q}.png, lod1_<pose>.png, close_<pose>.png.
+  Writes rom.json, rom_<pose>_{front,3q}.png, lod1_<pose>.png, close_<pose>.png; with lids: rom.json's "lids" (blender_artretopo_lids.py), lids_<pose>_{front,side}.png.
   lod: writes lod1_rigged.glb (LOD1 + the rig + the props) and lod1_rest.png.
 artretopo_poses.py holds the poses; blender_artretopo_rom.py the measures and the framing."""
 import json
@@ -18,6 +18,7 @@ import bpy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blender_artretopo_common as C  # noqa: E402
 import artretopo_poses as POSES  # noqa: E402
+import blender_artretopo_lids as LIDS  # noqa: E402
 import blender_artretopo_rom as ROM  # noqa: E402
 
 J = C.job(); D = J["dir"]
@@ -70,6 +71,9 @@ if "wheel" in J["joints"] and J["joints"].get("fingers") and (not J.get("poses")
 rom = ROM.run(J, sc, rig, body, LODS, props, BONES, HELP, PFX, poses, wheel=WHEEL)
 if grip:
     rom["wheel_grip"] = {"curl_deg": grip[1], "tips_from_rim_cm": round(grip[0] * 100, 2)}
+if "turn" in (J["joints"].get("lids") or {}):
+    rom["lids"] = LIDS.check(rig, body, props, J, BONES, HELP, PFX)
+    LIDS.pictures(sc, rig, body, LODS, J, BONES, HELP, PFX)
 rom["rig"] = RJ["info"]; rom["lod1"] = RJ["info"].get("lod1", {})
 json.dump(rom, open(f"{D}/rom.json", "w"), indent=1)
 if J.get("close_ups", True) or J.get("close"):

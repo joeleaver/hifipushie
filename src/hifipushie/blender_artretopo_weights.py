@@ -15,6 +15,7 @@ Each is a lesson from the spike (Mabel, Scraps, Hettie); guide(topic="retopo") "
    the shoulder joint's |x| (bone heat gave a chin on the chest to both clavicles, 0.3 + 0.33).
 6. neck_ramp [z0, z1] (joints): a character with no neck: over the band each vertex's Spine2 + Neck + Head share is
    re-laid by height as (1-f)^2, 2f(1-f), f^2 (smoothstep f): a head turn twists through the collar softly.
+   Then a tail, the ears and the lids (blender_artretopo_extra.py), over everything above.
 7. empty: a vertex left with no weight copies its nearest weighted neighbour.
 8. normalise: every vertex whose total is between 1e-3 and 0.999 is scaled to 1 (a short total leaves part of the
    vertex behind when its bones move).
@@ -29,6 +30,7 @@ from mathutils import Vector
 from mathutils.kdtree import KDTree
 
 import blender_artretopo_common as C
+import blender_artretopo_extra as X
 
 
 def _subtree(BONES, n):
@@ -278,7 +280,7 @@ def run(J, D, body, rig, BONES, PFX):
     JT = J["joints"]
     HELP = {j: {"Arm": "Shoulder", "ForeArm": "Arm", "UpLeg": None, "Leg": "UpLeg"}[j]
             for j in J.get("helpers", ["Arm", "ForeArm"])}
-    info = {"helpers": list(HELP)}
+    info = {"helpers": list(HELP)}; heat = X.set_aside(body, JT, PFX) if "extra" in JT else {}
     if HELP:
         helpers(body, rig, BONES, HELP, PFX, J.get("helper_smooth", 6))
     G = json.load(open(f"{D}/low_groups.json")) if os.path.exists(f"{D}/low_groups.json") else {}
@@ -292,6 +294,8 @@ def run(J, D, body, rig, BONES, PFX):
     info["shoulder_midline_verts"] = shoulder_midline(body, JT, PFX)
     if "neck_ramp" in JT:
         info["neck_ramp_verts"] = neck_ramp(body, JT, PFX, inside)
+    if "extra" in JT:
+        info["extra_verts"] = X.lay(body, JT, G, look, heat, PFX)
     info["empty_filled"] = fill_empty(body)
     info["normalised"] = normalise(body)
     return HELP, info

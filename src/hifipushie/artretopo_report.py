@@ -14,7 +14,7 @@ from . import artretopo_made as made
 from .artretopo_state import Run
 
 FILES = ("final.glb", "rigged.glb", "lod1_rigged.glb", "bake_sheet.jpg", "close_custom.jpg", "rom_sheet.jpg",
-         "close_rom.jpg", "close_mouth.jpg", "final_cmp.jpg", "wire_sheet.jpg",
+         "close_rom.jpg", "close_mouth.jpg", "close_lids.jpg", "final_cmp.jpg", "wire_sheet.jpg",
          "rom.json", "rom_final.txt", "press.json", "bake.json", "cage_check.json", "joints.json",
          "props.json", "cage.py")
 NEED = ("final.glb", "rigged.glb", "lod1_rigged.glb", "rom_sheet.jpg", "final_cmp.jpg", "rom.json")

@@ -47,6 +47,11 @@ def close_sheet(d: Path):
         grid(d / "close_mouth.jpg", [d / f"close_{n}.png" for n in m], 3, 400, m)
 
 
+def lid_sheet(d: Path):
+    names = [f"{p}_{v}" for v in ("front", "side") for p in ("rest", "half", "shut", "wide")]
+    grid(d / "close_lids.jpg", [d / f"lids_{n}.png" for n in names], 4, 400, names)
+
+
 def final_cmp(d: Path):
     """the sculpt | the game mesh: whole figure front-3/4 and back on top, the head below"""
     rows = []

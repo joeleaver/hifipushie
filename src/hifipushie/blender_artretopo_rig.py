@@ -7,6 +7,7 @@ helpers (joints that get a half-angle bend helper: default Arm, ForeArm = should
 it made short legs rubbery), source (final.glb, low_uv.glb or low.ply: artretopo_steps.rig_source), bind (the
 repose: {theta, pivot}, kept in rig.json for the arms_down pose), clavicle (the share of an arm's lift past
 60 deg the clavicle takes: 0.3), helper_smooth, jaw_smooth, (nothing else).
+"extra" in the joints (artretopo_extra.resolve): a tail's, the ears' and the lids' bones.
 Reads the source (low.ply = the EARLY rig on the pressed cage: no UVs, its separately pressed parts part_<name>_low.ply
 and lod1.ply beside it), low.ply + low_groups.json (the jaw), props.json (which bone holds each prop).
 Writes rigged.glb, rigged.blend, rig.json (bones, helpers, joints, object names, weighting numbers).
@@ -64,6 +65,8 @@ for fname, pts in (JT.get("fingers") or {}).items():    # Mixamo finger chains (
         for k in range(3):
             JT[f"f_{fname}_{k}"], JT[f"f_{fname}_{k + 1}"] = pts[k], pts[k + 1]
             bn = f"{side}Hand{fname}{k + 1}"; BONES.append((bn, prev, f"f_{fname}_{k}.{sg}", f"f_{fname}_{k + 1}.{sg}")); prev = bn
+for e in JT.get("extra", []):                            # a tail, ears, lids (artretopo_extra.resolve)
+    at = f"at_{e['bone']}"; JT[at], JT[at + "_end"] = e["head"], e["tail"]; BONES.append((e["bone"], e["parent"], at, at + "_end"))
 
 
 def jp(name):
@@ -82,12 +85,18 @@ for n, par, h, t in BONES:
         b.parent = arm_d.edit_bones[PFX + par]; b.use_connect = (b.parent.tail - b.head).length < 1e-4
 for b in arm_d.edit_bones:          # rolls: z forward (-y), so bending forward is about local x for every limb
     b.align_roll(Vector((0, -1, 0)))
+LIDS = [e for e in JT.get("extra", []) if "x" in e]
+for e in LIDS:                      # a lid's own x is its hinge
+    b = arm_d.edit_bones[PFX + e["bone"]]; b.use_connect = False; b.align_roll(Vector(e["x"]).cross(b.tail - b.head))
+    b.use_deform = False            # bone heat cannot tell a lid from the brow
 bpy.ops.object.mode_set(mode="OBJECT")
 
 # ---- 2. bone heat, on a copy with no seams: every pass below sees one unbroken skin
 skin, place = SKIN.welded(body)
 C.select_only(skin, rig, active=rig)
 bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+for e in LIDS:
+    arm_d.bones[PFX + e["bone"]].use_deform = True
 
 # ---- 3-8: helpers, jaw, fingers, head_only, shoulder midline, neck ramp, empty, normalise (blender_artretopo_weights)
 J["joints"] = JT
@@ -100,9 +109,11 @@ body.modifiers.new("arm", "ARMATURE").object = rig
 for o in props:
     base = o.name.split(".")[0]
     key = base[5:-4] if base.startswith("part_") and base.endswith("_low") else base    # the early rig's part_<name>_low
-    bone = HOLD.get(key, HOLD.get(base, "Head")) if not base.startswith("eye") else "Head"
+    bone = HOLD.get(key, HOLD.get(base, "Head"))            # (the eyeballs, eye_0 and eye_1, are not in HOLD: Head)
     if bone == "Jaw" and "jaw" not in JT:
         bone = "Head"
+    if PFX + bone not in arm_d.bones:
+        raise SystemExit(f"{o.name} rides {bone!r}, which this rig does not have: {[b.name[len(PFX):] for b in arm_d.bones]}")
     mw = o.matrix_world.copy(); o.parent = rig; o.parent_type = "BONE"; o.parent_bone = PFX + bone
     bpy.context.view_layer.update(); o.matrix_world = mw
 info = {"source": os.path.basename(SRC), "bones": len(arm_d.bones), **winfo,
