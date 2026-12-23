@@ -1,9 +1,11 @@
 """Artist retopo (Blender side): where each texel of the low-detail mesh lies on the full mesh. LOD1 has its own UVs and
 bake; what that bake cannot see (a ray through a lid finds the head's inside, one beside an eye finds nothing) the full
 mesh has already mended, so the fill step (artretopo_fill.py) copies it from there, texel by texel. By vertex is too
-coarse: one lid vertex's colour spreads over half a brow. Which hits are wrong is told by how deep they lie (measured:
-right ones up to 8 mm behind the surface, those through a lid 16 and more), not by which skin was drawn: most rays there
-are right. The ray is the bake's own, along the smooth normal: along the face's, good hits on a coarse mesh look deep."""
+coarse: one lid vertex's colour spreads over half a brow. A hit is wrong when it lies deep AND the ray went past a much
+nearer piece of the sculpt to get there. Depth alone will not do: a coarse mesh can stand as far off the sculpt as a wrong
+hit lies (under a chin 12 to 15 mm, the nearest surface 10 to 13: right). Nor will which skin was drawn (most rays there are
+right), nor the distance to the full mesh (drawn skin stands up to 9 cm off the sculpt). The ray is the bake's own, along
+the smooth normal: along the face's, good hits on a coarse mesh look deep."""
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -20,8 +22,9 @@ def _triangles(o):
 def low_under(lod, low, high, res, extrusion, reach, facing=0.3, more=0.02):
     """(res, res, 3) float32, rows from the top, nan outside the islands: the full mesh's uv at each texel of the low-detail
     one, from the nearest surface that faces the same way (else the nearest of all), and 1 where the bake's ray (from
-    extrusion in front of it, reach long, 0: without end) ends farther behind it than it began in front, or nowhere. more: metres past
-    the nearest surface to look for one that faces the same way"""
+    extrusion in front of it, reach long, 0: without end) ends nowhere, or on another surface than the one it stands for:
+    farther behind it than it began in front, and more than twice as far as the sculpt's nearest point (a flat sculpt is hit
+    that deep only by a ray 60 degrees askew). more: metres past the nearest surface to look for one that faces the same way"""
     P, U, N, S = _triangles(lod); Q, W, M, _ = _triangles(low)
     tree = BVHTree.FromPolygons([Vector(p) for p in Q.reshape(-1, 3)], [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(Q))])
     sculpt = BVHTree.FromObject(high, bpy.context.evaluated_depsgraph_get())
@@ -48,5 +51,6 @@ def low_under(lod, low, high, res, extrusion, reach, facing=0.3, more=0.02):
                 if same:
                     _, hit, k = min(same, key=lambda s: s[0])
             at[res - 1 - j, i, :2] = shares(*Q[k], np.array(hit)) @ W[k]
-            way = Vector((1 - sb - sc) * sm[0] + sb * sm[1] + sc * sm[2]).normalized(); far = sculpt.ray_cast(q + way * extrusion, -way, reach or 1e6)[3]; at[res - 1 - j, i, 2] = far is None or far > 2 * extrusion
+            way = Vector((1 - sb - sc) * sm[0] + sb * sm[1] + sc * sm[2]).normalized(); far = sculpt.ray_cast(q + way * extrusion, -way, reach or 1e6)[3]
+            at[res - 1 - j, i, 2] = far is None or (far - extrusion > extrusion and far - extrusion > 2 * sculpt.find_nearest(q)[3])
     return at

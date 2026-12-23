@@ -10,7 +10,7 @@ lod1), <tag>_cover.png (rays that found nothing stay black), <tag>_island.png (t
 low_thin.png + *_thinbake.png (thin parts' short-offset bake), low_mouth.png (the mouth inside), low_invented.png +
 low_diffused.png (invented skin and its colour spread over the SURFACE, seeded only from skin the bake truly hit),
 low_beside.png (skin beside an eye, a prop, a cut part: only what the bake missed there takes that colour),
-<prop>_invented.png (prop texels touching the body), lod1_at.npy (where on low each of lod1's texels lies, and whether its ray went too deep).
+<prop>_invented.png (prop texels touching the body), lod1_at.npy (where on low each of lod1's texels lies, and whether its ray found nothing or a surface behind the right one).
 
 Rules learnt (guide(topic="retopo") "Bake"): artist seams survive Catmull-Clark; unwrap MINIMUM_STRETCH, even island scale, pack. Thin parts
 (horn / ear tips) read the far side with a long extrusion: a 2nd bake at 4 mm composited by a thickness mask. Invented

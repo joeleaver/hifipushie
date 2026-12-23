@@ -6,7 +6,7 @@ Per tag ("low", "lod1", every prop):
   misses         -> (coverage black inside an island: the rays found nothing) filled from the nearest texels that hold a
                     colour of the sculpt's (covered, not invented), then smoothed over the hole (the spike's TELEA
                     inpaint, approximated)
-  lod1           -> what its bake missed or hit too deep (a ray through a lid finds the head's inside) takes low's MENDED
+  lod1           -> what its bake missed or hit past a nearer surface (a ray through a lid: the head's inside) takes low's MENDED
                     colour at the same place (both in lod1_at.npy; low is repaired first), normals flat
   beside an eye, a prop, a cut part -> (<tag>_beside.png) what the bake hit stands; a miss wider than a few
                     texels, or whose nearest colour is another island's, takes the SURFACE-diffused colour

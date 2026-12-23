@@ -53,7 +53,7 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
   at the lid's inner corner, lumps on top of a raised tail's root; a separate lid piece is tested on a made-up shape only.
 
 ## 2026-12-23: colour round the eyes (branch claude/racer-smears)
-- Black smears, chin dashes and torn patch edges are gone on both racers, LOD1 too: it copies what its rays missed or hit too deep from the
+- Black smears, chin dashes and torn patch edges are gone on both racers, LOD1 too: what its rays missed, or hit deep past a nearer surface, comes from the
   finished full mesh (blender_artretopo_lod). By vertex, or by "invented skin", was worse. Proof: /mnt/data/hifipushie/racer-smears/f2.
 - Open: retopo_primitives keeps only the biggest piece and drops the rest unnamed (Mabel's horns); nothing says when a cage skips a feature
   (her nostrils: normal map only); fitting the cage to its own smoothed surface failed (creases doubled), so a brow needs its edge in the cage.

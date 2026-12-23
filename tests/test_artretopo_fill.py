@@ -178,8 +178,9 @@ def test_skin_beside_an_eye_a_prop_and_a_cut_part_keeps_its_own_bake(tmp_path):
     assert len(a) > 100 and (a.argmax(1) == 1).mean() > 0.9 and np.abs(b - c).max() <= 3      # the same mesh, the same uvs: the full mesh's mended texels, to the texel
     at = np.load(tmp_path / "lod1_at.npy"); spot = (px("low_invented.png")[..., 0] > 200) & (px("lod1_color.png").argmax(-1) == 1)      # drawn skin, but the ray hit right there: its own
     assert spot.sum() > 30 and (px("out/lod1_color.png")[spot] == px("lod1_color.png")[spot]).all() and not np.nan_to_num(at[..., 2])[spot].any()
-    assert np.nan_to_num(at[..., 2])[l1].mean() > 0.9
     from scipy import ndimage as nd
+    deep = nd.distance_transform_edt(l1); rim = l1 & (deep < 0.5 * deep.max())      # up to 6 mm from a 24 mm hole's rim, the far wall 14 mm down: past a nearer surface
+    assert rim.sum() > 100 and np.nan_to_num(at[..., 2])[rim].mean() > 0.9
     raw, out, hit, island, beside = px("color.png"), px("out/color.png"), px("low_cover.png")[..., 0] > 128, px("low_island.png")[..., 0] > 128, px("low_beside.png")[..., 0] > 64
     green = lambda a: (a[..., 1] > a[..., 0]) & (a[..., 1] > a[..., 2])
     hole = island & ~hit; blobs, n = nd.label(hole); size = nd.sum(hole, blobs, range(1, n + 1)); big = [k + 1 for k, s in enumerate(size) if s > 100]
@@ -190,29 +191,54 @@ def test_skin_beside_an_eye_a_prop_and_a_cut_part_keeps_its_own_bake(tmp_path):
     assert own.sum() > 1000 and np.abs(out - raw)[own].max() <= 3, np.abs(out - raw)[own].max()                      # colour edges and all
 
 
-@pytest.mark.slow
-def test_a_low_detail_texel_looks_up_its_own_side_of_a_thin_part(tmp_path):
-    """a low-detail sheet 3 mm inside a 4 mm thick part: the far side is nearer, its own side is the right one; half the sculpt lies 20 mm down"""
-    import subprocess, sys
+def _low_under(tmp_path, code):
+    """runs code in Blender beside low_under (L) and sheets(name, (x0, x1, y, u0, turned[, y at x1]) ...): upright sheets 0.1 high, 4 uv a metre"""
+    import subprocess
     from hifipushie import render
     code = f"""
 import sys; sys.path.insert(0, {os.path.dirname(fill.__file__)!r})
 import bpy, numpy as np, blender_artretopo_lod as L
 def sheets(name, *S):
     V, F, U = [], [], []
-    for x0, x1, y, u0, turned in S:
-        n = len(V); V += [(x0, y, 0), (x1, y, 0), (x1, y, .1), (x0, y, .1)]; q = [(u0, 0), (u0 + (x1 - x0) * 4, 0), (u0 + (x1 - x0) * 4, 1), (u0, 1)]; k = [3, 2, 1, 0] if turned else [0, 1, 2, 3]
+    for x0, x1, y, u0, turned, *y1 in S:
+        n = len(V); y1 = y1[0] if y1 else y; V += [(x0, y, 0), (x1, y1, 0), (x1, y1, .1), (x0, y, .1)]; q = [(u0, 0), (u0 + (x1 - x0) * 4, 0), (u0 + (x1 - x0) * 4, 1), (u0, 1)]; k = [3, 2, 1, 0] if turned else [0, 1, 2, 3]
         F.append([n + i for i in k]); U += [q[i] for i in k]
     m = bpy.data.meshes.new(name); m.from_pydata(V, [], F); m.uv_layers.new().data.foreach_set("uv", np.ravel(U)); o = bpy.data.objects.new(name, m); bpy.context.collection.objects.link(o); return o
-low = sheets("low", (0, .1, 0, 0, 0), (0, .1, .004, .5, 1)); lod = sheets("lod", (0, .1, .003, 0, 0)); high = sheets("high", (0, .05, 0, 0, 0), (.05, .1, .023, 0, 0))
-np.save({str(tmp_path / "at.npy")!r}, L.low_under(lod, low, high, 40, .01, .06))
+save = lambda name, at: np.save({str(tmp_path)!r} + "/" + name, at)
+""" + code
+    r = subprocess.run([render.BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "--python-expr", code], capture_output=True, text=True); assert r.returncode == 0, r.stderr[-800:]
+
+
+@pytest.mark.slow
+def test_a_low_detail_texel_looks_up_its_own_side_of_a_thin_part(tmp_path):
+    """a low-detail sheet 3 mm inside a 4 mm thick part: the far side is nearer, its own side is the right one; half the sculpt lies 20 mm down,
+    between blades that reach up to the sheet edge on: the rays pass them by"""
+    _low_under(tmp_path, """
+low = sheets("low", (0, .1, 0, 0, 0), (0, .1, .004, .5, 1)); lod = sheets("lod", (0, .1, .003, 0, 0))
+high = sheets("high", (0, .05, 0, 0, 0), (.05, .1, .023, 0, 0), *((x, x, .005, 0, 0, .023) for x in (.0625, .075, .0875, .1)))
+save("at", L.low_under(lod, low, high, 40, .01, .06))
 V = [(x, y, z) for z in (0, .1) for x, y in ((0, 0), (.05, .05), (.1, 0))]; U = [(0, 0), (.5, 0), (1, 0), (0, 1), (.5, 1), (1, 1)]; F = [(0, 1, 4, 3), (1, 2, 5, 4)]      # a coarse, smooth fold: 90 degrees
 m = bpy.data.meshes.new("fold"); m.from_pydata(V, [], F); m.uv_layers.new().data.foreach_set("uv", np.ravel([U[i] for f in F for i in f])); m.shade_smooth()
-fold = bpy.data.objects.new("fold", m); bpy.context.collection.objects.link(fold); wall = sheets("wall", (-.1, .2, .056, 0, 0))      # 6 mm behind the fold's bottom, straight along its smooth normal
-np.save({str(tmp_path / "fold.npy")!r}, L.low_under(fold, fold, wall, 40, .01, 0))
-"""
-    r = subprocess.run([render.BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "--python-expr", code], capture_output=True, text=True); assert r.returncode == 0, r.stderr[-800:]
+fold = bpy.data.objects.new("fold", m); bpy.context.collection.objects.link(fold)
+wall = sheets("wall", (-.1, .2, .056, 0, 0), (.05, .05, .052, 0, 0, .056), (.01, .01, .02, 0, 0, .05), (.09, .09, .02, 0, 0, .05))      # 6 mm behind the fold's bottom, straight along its smooth normal; blades edge on
+save("fold", L.low_under(fold, fold, wall, 40, .01, 0))
+""")
     at = np.load(tmp_path / "at.npy"); x, y = np.meshgrid((np.arange(40) + 0.5) / 40, 1 - (np.arange(40) + 0.5) / 40)
     assert np.abs(at[:, :16, :2] - np.dstack([x, y])[:, :16]).max() < 1e-3 and np.isnan(at[:, 17:]).all()
     assert (at[:, :7, 2] == 0).all() and (at[:, 9:16, 2] == 1).all()
     fold = np.load(tmp_path / "fold.npy"); assert (fold[:, 19:21, 2] == 0).all() and (fold[:, [0, 39], 2] == 1).all()      # at its bottom the wall is 7 mm off along the smooth normal, 10.3 along a face's
+
+
+@pytest.mark.slow
+def test_a_deep_hit_is_wrong_only_past_a_much_nearer_surface(tmp_path):
+    """a coarse sheet standing 25 mm (2.5 x extrusion) off the sculpt, level or at 45 degrees, hits the right place; a hit as deep beside a
+    nearer flap's edge is the wrong one; beside a flap over ground 8 mm down it is right; no sculpt at all is a miss"""
+    _low_under(tmp_path, """
+lod = sheets("lod", (0, .1, 0, 0, 0)); go = lambda name, *S: save(name, L.low_under(lod, lod, sheets(name, *S), 40, .01, 0))
+go("off", (-.1, .2, .025, 0, 0)); go("slope", (-.1, .2, -.075, 0, 0, .225)); go("flap", (0, .05, .003, 0, 0), (.05, .1, .025, 0, 0))
+go("low_flap", (0, .05, .002, 0, 0), (.05, .1, .008, 0, 0)); go("gone", (0, .05, .003, 0, 0))
+""")
+    off, slope, flap, low_flap, gone = (np.load(tmp_path / f"{k}.npy")[:, :16, 2] for k in ("off", "slope", "flap", "low_flap", "gone"))
+    assert (off == 0).all() and (slope == 0).all()
+    assert (flap[:, :8] == 0).all() and (flap[:, 8:10] == 1).all() and (flap[:, 11:] == 0).all()      # 3 and 9 mm beside the flap; from 18 mm on, the ground is what it stands for
+    assert (low_flap == 0).all() and (gone[:, :8] == 0).all() and (gone[:, 8:] == 1).all()
