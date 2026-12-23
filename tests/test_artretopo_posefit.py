@@ -191,3 +191,10 @@ def test_only_free_rows_and_those_on_a_kept_bone_give_way():
     assert (F.untwist(W, P, T, M, edges, ~none) != W)[head].any()                                 # let go, the head's own rows would move
     got, said = F.fit(W, P, faces, M, free=none, kept=[1])
     assert (got[head] == W[head]).all() and (got != W).any() and said["turned_over"] < before
+
+
+def test_a_firm_bone_never_gives_way():
+    """a lid drawn with a hard edge on the head: its triangles turn over as it shuts, and it stays whole all the same"""
+    P, faces = _tube(); W = _hard(P); M = _bend([0, 150])
+    soft, _ = F.fit(W, P, faces, M, kept=[1]); firm, _ = F.fit(W, P, faces, M, kept=[1], firm=[1])
+    assert np.abs(soft - W).max() > 0.05 and np.allclose(firm, W)

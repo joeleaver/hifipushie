@@ -174,9 +174,10 @@ def rig(name: str, joints: dict, helpers=HELPERS, helper_smooth: int = 6, jaw_sm
     for j in ("clavicle", "shoulder", "elbow", "wrist", "hand_end", "hip", "knee", "ankle", "toe", "toe_end"):
         if joints[j][0] <= 0:
             raise ValueError(f"joint {j} is at x = {joints[j][0]}: paired joints are given for the LEFT side (+x)")
+    read = lambda f: json.loads((d / f).read_text()) if (d / f).exists() else {}
+    known = read("props.json"); built = extra.resolve(joints, known.get("eyes", []))
+    extra.followed(built, read("low_groups.json"), [p.get("bone") for k in ("props", "cut_parts") for p in known.get(k, [])])
     lows = _part_lows(d) if src == "low" else []; of = made.begin(d, "rig", src, *lows)
-    known = json.loads((d / "props.json").read_text()) if (d / "props.json").exists() else {}
-    built = extra.resolve(joints, known.get("eyes", []))
     (d / "joints.json").write_text(json.dumps(joints, indent=1))
     bind = {k: r.entry["how"][k] for k in ("theta", "pivot")} if r.entry["by"] == "repose" else None
     blender("rig", {"dir": str(d), "joints": built, "helpers": list(helpers), "helper_smooth": helper_smooth,

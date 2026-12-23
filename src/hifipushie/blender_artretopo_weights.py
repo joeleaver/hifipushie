@@ -280,7 +280,9 @@ def run(J, D, body, rig, BONES, PFX):
     JT = J["joints"]
     HELP = {j: {"Arm": "Shoulder", "ForeArm": "Arm", "UpLeg": None, "Leg": "UpLeg"}[j]
             for j in J.get("helpers", ["Arm", "ForeArm"])}
-    info = {"helpers": list(HELP)}; heat = X.set_aside(body, JT, PFX) if "extra" in JT else {}
+    info = {"helpers": list(HELP)}
+    if "extra" in JT:
+        X.set_aside(body, JT, PFX)
     if HELP:
         helpers(body, rig, BONES, HELP, PFX, J.get("helper_smooth", 6))
     G = json.load(open(f"{D}/low_groups.json")) if os.path.exists(f"{D}/low_groups.json") else {}
@@ -295,7 +297,7 @@ def run(J, D, body, rig, BONES, PFX):
     if "neck_ramp" in JT:
         info["neck_ramp_verts"] = neck_ramp(body, JT, PFX, inside)
     if "extra" in JT:
-        info["extra_verts"] = X.lay(body, JT, G, look, heat, PFX)
+        info["extra_verts"] = X.lay(body, JT, G, look, PFX)
     info["empty_filled"] = fill_empty(body)
     info["normalised"] = normalise(body)
     return HELP, info

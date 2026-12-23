@@ -203,13 +203,14 @@ def untwist(W, P, T, M, edges, free, kept=(), rounds: int = 40) -> np.ndarray:
     return W
 
 
-def fit(W, P, faces, M, free=None, limit=None, kept=(), steps: int = STEPS) -> tuple[np.ndarray, dict]:
+def fit(W, P, faces, M, free=None, limit=None, kept=(), steps: int = STEPS, firm=()) -> tuple[np.ndarray, dict]:
     """W (rows sum to 1) fitted over the poses M (pose, bone, 4, 4), at most four bones a row, and the turned-over triangles
     per stage; a later stage that leaves more turned over than the one before is not taken. free: the rows that may move (all).
     kept: bones whose shares stay as given (a jaw's: the lips are drawn). Where a triangle turns over all the same they give way,
     at the corners there, and also in a row that is not free; a row neither free nor on a kept bone never moves.
     limit: the four-bone limit, W -> W (artretopo_skin.limit with its mesh);
-    None: W has four at the most already and each row keeps to its own bones (a LOD whose weights came from a fitted body)"""
+    None: W has four at the most already and each row keeps to its own bones (a LOD whose weights came from a fitted body).
+    firm: those of the kept bones that never give way (a lid's: it stays a piece of its ball, and what folds behind it is under the brow)"""
     W = np.asarray(W, float); P = np.asarray(P, float); M = np.asarray(M, float); T = triangles(faces)
     free = np.ones(len(W), bool) if free is None else np.asarray(free, bool)
     loose = np.bincount(T.ravel(), minlength=len(W)) == 0; free = free & ~loose                 # in no face: nothing to fit it by
@@ -231,6 +232,6 @@ def fit(W, P, faces, M, free=None, limit=None, kept=(), steps: int = STEPS) -> t
         again = _solve(W, P, faces, M, close, True, int(steps) // 2, thick, kept, turn)
         W = min(W, untwist(again, P, T, M, edges, close, kept), key=count)
     if len(kept):                                    # a lip's corner that still turns over: there alone the kept shares give way
-        W = min(W, untwist(W, P, T, M, edges, yields), key=count)
+        W = min(W, untwist(W, P, T, M, edges, yields, firm), key=count)
     said["turned_over"] = count(W)
     return W, said

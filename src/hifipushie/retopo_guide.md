@@ -315,8 +315,8 @@ the part, 0.5 on its root ring):
 | `"tail": [[x, y, z], ...]` root to tip, any number, on or off the centre line | Tail1.. under Hips | `tail` |
 | `"ears": [[x, y, z], ...]` the LEFT ear, root to tip | LeftEar1.., RightEar1.. under Head | `ear` |
 | `"lids": {"axis": [1, 0, 0], "upper": {"shut": 45, "wide": 15}, "lower": {...}}` the LEFT eye, either lid or both | LeftEyeLid (upper), LeftEyeLidLow, and the right ones, under Head | `lid`, `lid_low` |
-Points run down the MIDDLE of the tail or ear, a joint where it should bend (3-5 for a tail). A tail or ear without a group
-takes the skin bone heat gives it (a softer root); a lid needs its group. Where the tail's share is a half or more, the thighs have none.
+Points run down the MIDDLE of the tail or ear, a joint where it should bend (3-5 for a tail). A tail or ear with neither
+its group nor a piece on its bones is refused; a lid needs its group too. Where the tail's share is a half or more, the thighs have none.
 A LID IS PART OF A BALL round the eyeball's centre, so that it slides over the eye: a skin fold or a half shell 3-5 % outside
 the ball (retopo_press leaves these groups where you draw them, not on the sculpt, and holds their outer face at least 3 %
 outside: subdividing draws a coarse shell inside),

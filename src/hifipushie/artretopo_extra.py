@@ -14,8 +14,9 @@ the known ball's centre is refused. The bone's own x axis is the hinge, and a po
 or lower, left or right.
 
 What follows them: a piece of its own rides its bone whole (retopo_primitives "bone": "LeftEyeLid"); body skin follows the
-cage's groups `lid`, `lid_low`, `ear`, `tail` ({vertex: share}, both sides in one group). A tail or ear without a group takes
-the skin bone heat gives it; a lid never does (bone heat cannot tell a lid from the brow)."""
+cage's groups `lid`, `lid_low`, `ear`, `tail` ({vertex: share}, both sides in one group). Bone heat is
+no substitute: it left a tail's very tip two fifths on the hips, and cannot tell a lid from the brow. So a tail or ear with
+neither is refused (`followed`); a lid with neither is named by the closed-lid check."""
 from __future__ import annotations
 
 import math
@@ -98,6 +99,15 @@ def resolve(joints: dict, eyes=()) -> dict:
     if "lids" in J:
         bones, J["lids"] = _lids(J["lids"], eyes); extra += bones
     return {**J, "extra": extra} if extra else J
+
+
+def followed(joints: dict, groups: dict, rides=()) -> None:
+    """refuse a tail or ears that nothing would follow. groups: low_groups.json; rides: the bones that pieces and props name"""
+    for bones, group, sg, _, _ in chains(joints):
+        if not np.any(groups.get(group, 0)) and not set(bones) & set(rides):
+            raise ValueError(f'joints "{"ears" if sg else "tail"}": nothing follows {bones[0]}: the cage has no group `{group}`. In the cage '
+                             f'code set c.groups["{group}"] = {{vertex: 1, ... , 0.5 on the root ring}}, then retopo_cage, retopo_press and the '
+                             f'bake again; or make it a piece of its own (retopo_primitives "bone": "{bones[0]}")')
 
 
 def chains(joints: dict) -> list:

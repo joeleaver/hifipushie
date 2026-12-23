@@ -12,7 +12,8 @@ from hifipushie import artretopo_poses as PO
 from hifipushie import artretopo_skin as SK
 from hifipushie.artretopo_steps import blender
 
-C, R = np.array([0.09, -0.16, 0.6]), 0.05
+C, R = np.array([0.0785, -0.1395, 0.6]), 0.05              # half out of the head
+OUT = [0.8715, 0.4904, 0]                                  # the hinge of an eye that looks straight out of it
 EYES = [{"c": (C * [s, 1, 1]).tolist(), "R": R} for s in (1, -1)]
 TAIL = [[0.02, 0.1, 0.12], [0.02, 0.17, 0.03], [0.02, 0.2, -0.1], [0.02, 0.2, -0.24]]
 J0 = {"hips": [0, 0, 0.1], "spine": [0, 0, 0.17], "spine1": [0, 0, 0.24], "spine2": [0, 0, 0.32], "neck": [0, 0, 0.42], "head": [0, 0, 0.48],
@@ -190,31 +191,39 @@ def _on_tail(P):
     return np.min([_cap(P, a, b, 0.032) for a, b in zip(TAIL[1:], TAIL[2:])], axis=0) < 0.01
 
 
+def test_a_tail_or_ears_nothing_would_follow_are_refused():
+    tail = X.resolve({**J0, "tail": TAIL}); ears = X.resolve({**J0, "ears": [[0.05, 0, 0.7], [0.09, 0, 0.8]]})
+    for j, g, says in ((tail, {}, "`tail`"), (tail, {"tail": [0.0, 0.0], "ear": [1.0]}, "`tail`"), (ears, {"tail": [1.0]}, "`ear`")):
+        with pytest.raises(ValueError, match=says):
+            X.followed(j, g, ["Head", None])
+    X.followed(tail, {"tail": [0.0, 1.0]}); X.followed(tail, {}, ["Tail2"]); X.followed(J0, {})
+
+
 @pytest.mark.slow
 def test_a_tail_moves_by_itself_and_not_with_the_thighs(tmp_path):
     legs = lambda d: (lambda n, P, W: W[_on_tail(P)][:, [k for k, x in enumerate(n) if "Leg" in x or "Foot" in x or "Toe" in x]].sum(1))(*_glb(d))
     _rig(tmp_path / "none", {}); assert legs(tmp_path / "none").max() > 0.5, "the tail no longer follows the legs without bones: this test shows nothing"
     drawn = lambda V: {"tail": X.ramp(-np.min([_cap(V, a, b, 0) for a, b in zip(TAIL, TAIL[1:])], axis=0), -0.05, -0.036).tolist()}
-    for name, groups in (("heat", None), ("group", drawn)):
-        d = tmp_path / name; _rig(d, {"tail": TAIL}, groups); n, P, W = _glb(d); on = _on_tail(P); tail = [k for k, x in enumerate(n) if x.startswith("Tail")]
-        assert len(tail) == 3 and legs(d).max() < 0.02 and W[on][:, tail].sum(1).min() > 0.95, name
-        assert W[P[:, 2] < -0.15][:, tail].max(0).min() > 0 or W[on][:, tail].max(0).min() > 0.5, name                # every bone has skin of its own
-        assert (W > 0).sum(1).max() <= 4 and W[(P[:, 2] < -0.25) & (np.abs(P[:, 0]) > 0.075) & (P[:, 1] < 0.03)][:, tail].max() < 0.02, name     # nor the legs the tail
-        rom = _rom(d, ["sit", "tail_up_90", "tail_side_90", "sit_tail_up"]); assert set(rom["poses"]) >= {"sit", "tail_up_90", "sit_tail_up"} and "lids" not in rom
+    name = "group"
+    d = tmp_path / name; _rig(d, {"tail": TAIL}, drawn); n, P, W = _glb(d); on = _on_tail(P); tail = [k for k, x in enumerate(n) if x.startswith("Tail")]
+    assert len(tail) == 3 and legs(d).max() < 0.02 and W[on][:, tail].sum(1).min() > 0.95, name
+    assert W[P[:, 2] < -0.15][:, tail].max(0).min() > 0 or W[on][:, tail].max(0).min() > 0.5, name                # every bone has skin of its own
+    assert (W > 0).sum(1).max() <= 4 and W[(P[:, 2] < -0.25) & (np.abs(P[:, 0]) > 0.075) & (P[:, 1] < 0.03)][:, tail].max() < 0.02, name     # nor the legs the tail
+    rom = _rom(d, ["sit", "tail_up_90", "tail_side_90", "sit_tail_up"]); assert set(rom["poses"]) >= {"sit", "tail_up_90", "sit_tail_up"} and "lids" not in rom
 
 
 @pytest.mark.slow
 def test_the_lid_check_says_shut_short_and_off_its_hinge(tmp_path):
     look = lambda d: _rom(d, ["lids_shut"])["lids"]
-    _rig(tmp_path / "good", {"lids": {"upper": {"shut": 90, "wide": 30}}}); r = look(tmp_path / "good")
+    _rig(tmp_path / "good", {"lids": {"axis": OUT, "upper": {"shut": 90, "wide": 30}}}); r = look(tmp_path / "good")
     for side in ("Left", "Right"):
         e = r[side]; s = e["seen"]; assert s["shut"] <= X.SEEN and s["wide"] > s["rest"] > s["half"] > 5 and e["lifts_mm"] < 0.1 and e["sinks_mm"] < 0.1 and not e["loose"], (side, e)
     assert len(X.lid_lines(r)) == 2, X.lid_lines(r)                                               # one line an eye: nothing to do
-    _rig(tmp_path / "short", {"lids": {"upper": {"shut": 60}}}, lids=(1.05, 0.985)); r = look(tmp_path / "short"); said = "\n".join(X.lid_lines(r))
+    _rig(tmp_path / "short", {"lids": {"axis": OUT, "upper": {"shut": 60}}}, lids=(1.05, 0.985)); r = look(tmp_path / "short"); said = "\n".join(X.lid_lines(r))
     assert r["Left"]["seen"]["shut"] > 5 and "below the middle" in said and 84 <= r["Left"]["best"]["turn"]["upper"] <= 96 and "Turned further it does" in said, said
     assert max(r["Left"]["through"].values()) == 0 and r["Right"]["through"]["shut"] > 5 and "THE BALL POKES THROUGH THE LID" in said, said      # the right one lies in the ball
     off = C + [0, -0.006, 0.006]                                                                  # the ball is not where the hinge is
-    _rig(tmp_path / "off", {"lids": {"upper": {"shut": 90}}}, centre=off); r = look(tmp_path / "off"); said = "\n".join(X.lid_lines(r))
+    _rig(tmp_path / "off", {"lids": {"axis": OUT, "upper": {"shut": 90}}}, centre=off); r = look(tmp_path / "off"); said = "\n".join(X.lid_lines(r))
     assert r["Left"]["sinks_mm"] > 1 and "CUTS INTO THE BALL" in said and r["Left"]["lifts_mm"] > 1 and "GAPES" in said, said
 
 
