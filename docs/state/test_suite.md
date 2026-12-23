@@ -47,5 +47,12 @@ the fit makes many. Slow tier, timeout 1800.
   log /mnt/data/hifipushie/suite_sweep/full_green1.log, verdict /mnt/data/hifipushie/suite_sweep/full_green1.txt
   (last line exit code); not read by this run.
 
+## 2026-12-23: over budget (not worked on; measured while landing da3c688c, shared busy machine)
+Fast tier 18.8 min (rule 10), 1993 passed. Fast tests of 10 s and more, wall seconds: test_toile synthetic_toile_girths 74, sleeve_hem_from_the_trace 40;
+test_face_shapes upper_teeth_show 71; test_toile_open worn_open_the_fronts 60; test_facepose rest_in_the_glb 57, neutral_cached 41;
+test_denselm the_set_is_symmetric 25; test_recolour_masks setup 22; test_undefined_names no_module_reads 21; test_fieldjit blocks 18, lava 17,
+facets 12; test_head_route pose_is_parameters 17, offset_built_shapes[mouthSmileLeft] 14; test_clutter setup 16; test_moved no_script 14;
+test_disk every_stage_writer 11; test_disk_kills _skin_x take-in 11, back-again 10; test_artretopo all_pinned_part 10.
+
 NEXT: read suite_sweep/full_green1.txt: exit 0 -> land full-green; anything new -> triage it (leak first: run it with its
 neighbours), then `bin/suite --recut`, commit slow_tests.txt, and `bin/suite` on a quiet machine to prove the 10 minutes.
