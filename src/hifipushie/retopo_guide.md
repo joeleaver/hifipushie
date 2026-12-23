@@ -296,6 +296,8 @@ smears when the head turns.
 
 ### Eyes
 - An eyeball that stands out, its rim, the pocket behind it and the brow over it: `c.eye(hole, centre, R, brow)`.
+  - `n`: rim points, an even number more than the hole has. An edge that waves or comes to a point: more (18 to 20 round a big eye). Where the hole
+    runs close by (a muzzle's side) the rim keeps one point straight across from each of its vertices; the added ones go elsewhere.
 - An eyelid's edge: `c.lid(line, centre, R)` puts a drawn lid's edge on a line across the eye, usually the brow's traced edge; no vertex
   numbers. Draw the lid first, in rows from corner to corner, all in `c.groups["lid"]` (lower lid: "lid_low" and `group="lid_low"`):
   a shell over the ball, the edge, at least one row of lining behind it. It moves the edge and the row on each side, pins them, lands the

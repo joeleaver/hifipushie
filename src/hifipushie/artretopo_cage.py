@@ -370,7 +370,7 @@ class Cage:
         """remove the faces whose middle pick(point) says yes to, or that touch a set of vertices; the loops round what that leaves open, longest first, each in order"""
         return loops_.cut_out(self, pick)
 
-    def eye(self, hole, centre, R, brow=None, n=12, out=0.008, gap=0.003, lid=None, hold=(0.02,)):
+    def eye(self, hole, centre, R, brow=None, n=12, out=0.008, gap=0.002, lid=None, hold=(0.02,)):
         from .artretopo_eye import build
         return build(self, hole, centre, R, brow, n, out, gap, lid, hold)
 
