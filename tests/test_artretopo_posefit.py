@@ -1,5 +1,6 @@
 """Weights worked out over the poses (artretopo_posefit) and the turned-over check, on made-up shapes."""
 import numpy as np
+import pytest
 
 from hifipushie import artretopo_posefit as F
 from hifipushie import artretopo_poses as PO
@@ -64,8 +65,54 @@ def test_seven_soft_bones_end_as_four_with_nothing_turned_over():
         for b in range(1, 7):
             M[k, b] = M[k, b - 1] @ _bend([d], at=(c[b] + c[b - 1]) / 2)[0, 1]
     E = np.unique(np.sort([[f[k], f[(k + 1) % 4]] for f in faces for k in range(4)], 1), axis=0); assert (W > SK.FAINT).sum(1).max() > 4
-    got, said = F.fit(W, P, faces, M, limit=lambda w: SK.limit(w, P, E, M, [])[0])
+    T = F.triangles(faces); limit = lambda w: SK.limit(w, P, E, M, [])[0]
+    pulled = W.copy(); at = np.arange(len(P))[::7]; pulled[at] = np.roll(W[at], 3, 1)          # some rows follow a bone far along the chain
+    assert F.turned(limit(pulled), P, T, M).sum() > 20                                         # four bones alone do not clear it
+    got, said = F.fit(pulled, P, faces, M, limit=limit)
+    assert said["turned_over_before"] > 20 and F.turned(got, P, T, M).sum() == 0
     assert (got > 0).sum(1).max() <= 4 and np.allclose(got.sum(1), 1) and said["turned_over"] == 0
+
+
+TERMS = ("STRETCH", "SQUASH", "TURN", "ROUND", "THICK", "EVEN", "HOLD")
+
+
+def _faults(w, P, faces, M):
+    """what each term is there to lessen, by its name"""
+    E = np.unique(np.sort([[f[k], f[(k + 1) % 4]] for f in faces for k in range(4)], 1), axis=0); a, b = E.T; X = _posed(w, P, M)
+    q = np.linalg.norm(X[:, a] - X[:, b], axis=2) / np.linalg.norm(P[a] - P[b], axis=1)
+
+    def lap(x):                                                  # where the neighbours' middle lies from each vertex
+        m = np.zeros_like(x); np.add.at(m, a, x[b]); np.add.at(m, b, x[a]); return m / np.bincount(E.ravel())[:, None] - x
+    R = np.einsum("vb,kbij->kvij", w, M[:, :, :3, :3]); fold = [((lap(x) - np.einsum("vij,vj->vi", r, lap(P))) ** 2).sum() for x, r in zip(X, R)]
+    return {"STRETCH": (np.maximum(q - 1, 0) ** 2).sum(), "SQUASH": (np.maximum(1 - q, 0) ** 2).sum(), "ROUND": sum(fold),
+            "TURN": F.turned(w, P, F.triangles(faces), M).sum(), "EVEN": ((w[a] - w[b]) ** 2).sum()}
+
+
+def _solved(W, P, faces, M):
+    return F._solve(W, P, faces, M, np.ones(len(W), bool), False, F.STEPS, F.across(P, faces))
+
+
+@pytest.mark.parametrize("term", ["STRETCH", "SQUASH", "TURN", "ROUND", "EVEN"])
+def test_each_term_alone_lessens_its_own_fault(term, monkeypatch):
+    """alone, as in company one term hides another's absence (stretch and round also clear what turned over)"""
+    for other in TERMS:
+        if other != term:
+            monkeypatch.setattr(F, other, 0.0)
+    P, faces = _tube(); W = _hard(P); M = _bend([0, 60]); before = _faults(W, P, faces, M)[term]; assert before > 0
+    assert _faults(_solved(W, P, faces, M), P, faces, M)[term] < 0.5 * before
+
+
+def test_the_solve_itself_clears_what_turned_over():
+    P, faces = _tube(); M = _bend([0, 40, -40]); x = np.clip((P[:, 0] - 0.5) / 0.5 + 0.5, 0, 1)
+    x = np.clip(x + np.random.default_rng(1).normal(0, 0.12, len(P)), 0, 1)                      # shares as uneven as a bad paint job's
+    _, said = F.fit(np.c_[1 - x, x], P, faces, M); assert said["turned_over_before"] > 5 and said["turned_over_fitted"] == 0
+
+
+def test_a_wide_gentle_spread_is_held(monkeypatch):
+    """nothing bends it, and evening out alone would flatten it"""
+    P, faces = _tube(61, 8); x = 0.5 - 0.4 * np.cos(np.pi * P[:, 0]); W = np.c_[1 - x, x]; M = _bend([0])
+    moved = lambda: np.abs(_solved(W, P, faces, M) - W).max()
+    on = moved(); monkeypatch.setattr(F, "HOLD", 0.0); assert on < 0.12 < 0.18 < moved()
 
 
 def test_a_loose_point_and_a_row_all_on_a_kept_bone_stay():

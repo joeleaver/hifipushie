@@ -43,7 +43,7 @@ start from.
 
 You need:
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) (it fetches Python 3.12+ and the dependencies itself)
-- [Blender](https://www.blender.org/download/) 4.1 or newer, used headless for the clay renders (tested on 5.1).
+- [Blender](https://www.blender.org/download/) 4.3 or newer, used headless for the renders and the retopo steps (tested on 5.1).
   hifipushie runs `blender` from your `PATH`; if it isn't there (the macOS app usually isn't), set
   `HIFIPUSHIE_BLENDER` to the executable, e.g. `/Applications/Blender.app/Contents/MacOS/Blender`.
 

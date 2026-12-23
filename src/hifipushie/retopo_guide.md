@@ -319,7 +319,8 @@ a dropped bone held goes to the kept bones that move that vertex most alike in t
 evened out.
 OVER ALL POSES (round the four-bone limit): the shares are worked out with every standard pose, and its mirror image, at once: edges keep their length,
 no triangle turns over, folds stay round, the belly keeps its thickness under a raised thigh. Lips keep their drawn jaw share all but where a triangle would turn over. The
-answer's `turned_over_before` / `turned_over` count it (0 is normal). No knob to set: a rig that still tears needs its cage looked at. `skin.over_4_before` in the answer: how many
+answer's `turned_over_before` / `turned_over` count it: aim for 0; a handful can be left in
+the extreme leg poses, and `retopo_rom` says which poses and how many show. No knob to set: look there, then at the cage's loops. `skin.over_4_before` in the answer: how many
 vertices had more.
 NO NECK (a hen, a blob): give joints `"neck_ramp": [z0, z1]` (the collar band): Spine2 / Neck / Head are re-laid by
 height over it so a head turn twists softly through the collar instead of creasing one row. Its head_turn_60 still
@@ -351,8 +352,8 @@ What the two references reached (squashed / stretched edges of ~18k):
 | knee_up_100 | 34 / 2 | 133 / 29 |
 | crouch | 49 / 0 | 183 / 24 |
 | head_turn_60 | 2 / 0 | 13 / 55 |
-`turned_over` (`turned_over_seen`: not hidden in a crease; `lod1_turned_over`): triangles inside out against the bones' own turn. 0 in
-every pose, or fix it; `folds` compares a face with its neighbours and misses a patch that turned over whole.
+`turned_over` (`turned_over_seen`: not hidden in a crease; `lod1_turned_over`): triangles inside out against the bones' own turn. Aim
+for 0 in every pose; a handful can be left in an extreme leg pose: look at them there, they may show; `folds` compares a face with its neighbours and misses a patch that turned over whole.
 `seam_gap_mm` (and LOD1's) is how far a UV seam opens in that pose: 0, always; anything else is a slit in the skin (a rig
 from before 2026-12-22, or weights edited by hand on one side of a seam: run retopo_armature again). A line "more than four
 bones" means the same: the shipped file moves differently from these pictures.
@@ -469,7 +470,7 @@ Refused (nothing saved past the code) when edges are open, non-manifold, or a fa
 
 ### `retopo_press`
 `retopo_press(name, levels=1, relax=6, after=1, part=None)`: see Press (part: a separate part's cage, no LOD1). Returns cage volume, LOD1 quads, low quads, folds (and
-where), invented vertices; a sheet of the cage over the sculpt and the low mesh, 4 views.
+where), `unreached` (vertices with no sculpt within the press's reach, and `unreached_at`: 0, or bring the cage closer there), invented vertices; a sheet of the cage over the sculpt and the low mesh, 4 views.
 
 ### `retopo_measure`
 `retopo_measure(name, what, point=None, direction=None, lo=None, hi=None, radius=0.01, mesh="high")`: what "extreme"
