@@ -13,6 +13,8 @@ to the nearest point instead: only for a test.) Pinned cage vertices (cage_pinne
 surfaces) and the lids (groups lid, lid_low) carry press weight 0 (subdivision interpolates them); the `freeze` group (the designed mouth) isn't relaxed.
 eyes ([{c, R}]) and lid (this part is a lid: none of it is pressed): the lids' outer face (groups lid, lid_low) is held outside the eyeball after every
 subdivision, which draws it inside. press.json's lids_held_off_ball: how many vertices moved for it.
+Before the last subdivision (after), which is not pressed, the pressed points move out by what it will take, so the FORM lies on the sculpt
+(artretopo_round); LOD1 is written before that, its own points on the sculpt. press.json's rounded_out_mm: the furthest one moved.
 A cage with EVERY vertex pinned (a designed part, or a wholly designed body) is not relaxed: press.json gets
 relax_skipped. press.json's unreached: pressed vertices with no sculpt within 3 cm along their normal (the cage is too far off there).
 Fold check: a face whose normal disagrees with the nearest sculpt normal (dot < 0.2), invented faces skipped."""
@@ -28,6 +30,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import artretopo_extra as EXTRA  # noqa: E402
 import artretopo_onto as ONTO  # noqa: E402
+import artretopo_round as ROUND  # noqa: E402
 import blender_artretopo_common as C  # noqa: E402
 
 REACH = 0.03                    # how far along its normal a vertex looks for the sculpt (metres)
@@ -152,6 +155,25 @@ def unreached(o):
     return out
 
 
+def rounded_onto(o):
+    """o's points moved so that the last, unpressed subdivision lies on the sculpt instead of inside it (artretopo_round)"""
+    t = o.copy(); t.data = o.data.copy(); sc.collection.objects.link(t); s = t.modifiers.new("s", "SUBSURF"); s.levels = s.render_levels = 1
+    n = len(o.data.vertices); gp = o.vertex_groups["press"].index
+
+    def surface(X):                 # Blender's own subdivision: its first vertices lie over the mesh's own
+        t.data.vertices.foreach_set("co", X.ravel()); t.data.update(); t.update_tag()
+        me = t.evaluated_get(bpy.context.evaluated_depsgraph_get()).data; P, N = np.empty(3 * len(me.vertices)), np.empty(3 * len(me.vertices))
+        me.vertices.foreach_get("co", P); me.vertices.foreach_get("normal", N); return P.reshape(-1, 3)[:n], N.reshape(-1, 3)[:n]
+
+    def nearest(P):
+        h = [bvh.find_nearest(p) for p in P.tolist()]; return np.array([x[0][:] for x in h]), OUT * np.array([x[1][:] for x in h])
+
+    P = np.array([v.co[:] for v in o.data.vertices]); w = [next((x.weight for x in v.groups if x.group == gp), 0.0) for v in o.data.vertices]
+    X = ROUND.fit(P, w, surface, nearest); bpy.data.objects.remove(t)
+    o.data.vertices.foreach_set("co", X.ravel()); o.data.update()
+    return round(1e3 * float(np.linalg.norm(X - P, axis=1).max()), 1)
+
+
 def export_ply(o, path):
     C.select_only(o)
     bpy.ops.wm.ply_export(filepath=path, export_selected_objects=True, export_colors="NONE", export_uv=False,
@@ -166,6 +188,8 @@ if AFTER and ON == "low":   # the coarse pressed mesh is LOD1 (same loops); the 
     json.dump([list(e.vertices) for e in low.data.edges if e.use_seam], open(f"{D}/lod1_seams.json", "w"))
     out["lod1_faces"] = len(low.data.polygons)
 if AFTER:
+    if len(pin) < len(cage.data.vertices):
+        out["rounded_out_mm"] = rounded_onto(low)
     sub2 = low.modifiers.new("sub2", "SUBSURF"); sub2.levels = sub2.render_levels = AFTER
     C.apply_mod(low, sub2); held = max(held, lids_over_ball(low))
 if J.get("eyes") and held:

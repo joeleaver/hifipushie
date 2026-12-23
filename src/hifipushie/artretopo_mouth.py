@@ -66,7 +66,7 @@ def build(cage, r1, r2, lip, gap=0.0005, bag=BAG, jaw_extra=(), nose=None):
 
 def notes(cage, near=0.004) -> list:
     """what to tell the artist: `mouth_inside` that reaches out onto the skin. It is painted dark, and fades over the faces beside
-    it: from the lips' own line, a dark band over the lip (a cow's was 3 cm high)"""
+    it: from the lips' own line, a dark band over the whole upper lip"""
     inside = set(cage.groups.get("mouth_inside", ())); rim = sorted({i for q in cage.F if not inside.issuperset(q) for i in q if i in inside})
     if not rim or cage.body is None:
         return []

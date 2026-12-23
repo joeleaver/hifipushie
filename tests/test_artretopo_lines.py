@@ -89,4 +89,6 @@ def test_the_cage_and_the_press_report_it(tmp_path, monkeypatch):
     monkeypatch.setattr(S, "blender", fake); monkeypatch.setattr(S.sheets, "grid", lambda *a, **k: None)
     out = S.press(d); r = out["lines"]["rim"]
     assert not r["ok"] and 17 < r["strays_mm"] < 24 and out["lines_notes"] and json.loads((work(d) / "press.json").read_text())["lines"]
-    assert S.made.fault(work(d), "low") is None
+    assert S.made.fault(work(d), "low") is None and "notes" not in out
+    told = work(d) / "cage_check.json"; told.write_text(json.dumps({**json.loads(told.read_text()), "landed_mm": {"vertices": 4}, "press_levels": 1}))
+    assert "c.levels = 0" in S.press(d, levels=0)["notes"][0] and "notes" not in S.press(d, levels=1)       # landed for other levels than it is pressed with

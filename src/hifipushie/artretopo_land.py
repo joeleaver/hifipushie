@@ -13,6 +13,7 @@ import numpy as np
 
 from .artretopo_lines import smoothed
 from .artretopo_onto import choose
+from .artretopo_round import fit
 
 REACH = 0.03                # as far as the press looks for the sculpt
 FAR = 0.02
@@ -72,6 +73,18 @@ def pressed(V, F, free, mesh, near=None, out=1, levels=1):
     return P, G, w
 
 
+def finished(P, G, w, mesh, near=None, out=1):
+    """the pressed mesh as it is delivered: moved out by what the last subdivision takes (artretopo_round), then subdivided once more"""
+    if mesh is not None:
+        def surface(X):
+            S, H = smoothed(X, G, 1); return S[:len(X)], _normals(S, H)[:len(X)]
+
+        def nearest(p):
+            q, k = mesh.closest(p)[:2]; return q, out * mesh.face_normals[k]
+        P = fit(P, w if near is None else np.where(near, w, 0.0), surface, nearest)
+    return smoothed(P, G, 1)
+
+
 def _shared(w, F, levels):
     """a weight per vertex on the mesh subdivided `levels` times"""
     for _ in range(levels):
@@ -96,7 +109,7 @@ def settle(V, F, pinned, want: dict, mesh=None, levels=1) -> tuple[np.ndarray, d
         box = box if len(box.F) else None
     solve = np.linalg.solve(M.T @ M + 1e-3 * np.eye(len(ids)), M.T); best = None
     for r in range(ROUNDS + 1):
-        P, G1, _ = pressed(V, F, free, box, touch, out, levels); miss = goal - smoothed(P, G1, 1)[0][ids]; e = np.linalg.norm(miss, axis=1)
+        P, G1, w1 = pressed(V, F, free, box, touch, out, levels); miss = goal - finished(P, G1, w1, box, touch, out)[0][ids]; e = np.linalg.norm(miss, axis=1)
         if best is None or e.max() + e.mean() < best[0]:
             best = (e.max() + e.mean(), V.copy(), e)
         if r == ROUNDS or e.max() < 2e-4:

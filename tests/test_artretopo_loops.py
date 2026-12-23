@@ -76,7 +76,7 @@ def test_loops_lie_on_the_skin_at_their_share_of_the_way_along_it():
 
 
 def test_loops_follow_a_skin_with_a_hole_in_it_elsewhere():
-    """an eye cut out of the back of the ball leaves every slice through it open (Mabel's: the rings under her eyes ran through her muzzle)"""
+    """an eye cut out of the back of the ball leaves every slice through it open: a ring that finds no way round runs straight through the ball"""
     s = solid(lambda x, y, z: ball(x, y, z, (0, 0, 0), 0.04), np.full(3, -0.05), np.full(3, 0.05), 0.0025); m = s.m
     whole = len(m.F); m = m.submesh(np.linalg.norm(m.tri.mean(1) - [0, 0.04, 0], axis=1) > 0.015); assert 0 < len(m.F) < whole
     c = Cage(Sculpt(m)); a, b = (circle(c, 12, 0.04 * np.sin(t), y=-0.04 * np.cos(t)) for t in (1.4, 0.3)); ring, = c.loops(a, b, at=(0.5,)); P = np.array([c.V[i] for i in ring])
