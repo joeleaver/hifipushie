@@ -98,6 +98,10 @@ An artist turns the model round and measures it. You slice it.
 - Every position comes from the sculpt (a slice, a ray, `c.front(x, z)`, `c.closest(p)`) or is INVENTED on purpose
   and pinned (`c.pin`): pinned vertices are not pressed; subdivision interpolates them. Invent where the sculpt has no
   usable surface: under a fused arm, behind a prop, inside the mouth and eyes, across a deep crease.
+- An edge the eye reads (a brow over an eye, a lip, a crease) is a LINE on the sculpt: trace it there and tell the cage with
+  `c.follow(name, loop, line)`. A rim comes out inside the points it is drawn with: eight points round an eye turned a straight
+  brow 17 deg above the eye's centre into an arch at 60. The report says how far it strays and where. More points along
+  the line, a supporting loop 5-15 mm off on each side, then the points moved out by what is left.
 - Mirror by building both sides in one loop over `sd`. The cage is your code: comment each decision with its reason
   (the comments are your decision log's evidence).
 
@@ -492,13 +496,16 @@ kept) and part_<name>.ply per part. cut shapes: {type: sphere, c, R} or
   `c.extreme_cone(origin, direction, deg=12, min_dist=0.03, box=None)`, `c.close_small(ring4, tip)`
 - `c.mouth(r1, r2, lip=[1, 2, 3], gap=0.0005, bag=((0.95, 0.005, 0.0015), (0.75, 0.018, 0.016), (0.5, 0.04,
   0.022)), jaw_extra=[])`
+- `c.follow(name, loop, line, closed=False, within=0.004)`: loop (vertices, each joined to the next by an edge) is meant to lie on line
+  (points [x, y, z] in order). `lines_unpressed` here and `lines` in `retopo_press`: strays_mm and where (at), line_without_rim_mm
+  (the line runs on where the loop doesn't) and where (line_at), each drawn point's distance; a note when over `within` (metres)
 - `c.seam(loop, closed=True)`, `c.groups[name] = {vertex: weight} | {vertices}` (jaw, mouth_inside, freeze, head_only; tail, ear, lid, lid_low)
 Refused (nothing saved past the code) when edges are open, non-manifold, or a face isn't 4 distinct vertices. Notes
 (not refusals): inconsistent winding (the press fixes it), quads folded across a diagonal (look at them).
 
 ### `retopo_press`
 `retopo_press(name, levels=1, relax=6, after=1, part=None)`: see Press (part: a separate part's cage, no LOD1). Returns cage volume, LOD1 quads, low quads, folds (and
-where), `unreached` (vertices with no sculpt within the press's reach, and `unreached_at`: 0, or bring the cage closer there), invented vertices; a sheet of the cage over the sculpt and the low mesh, 4 views.
+where), `unreached` (vertices with no sculpt within the press's reach, and `unreached_at`: 0, or bring the cage closer there), invented vertices, `lines` (each `c.follow` loop on the pressed mesh: how far off its line, where); a sheet of the cage over the sculpt and the low mesh, 4 views.
 
 ### `retopo_measure`
 `retopo_measure(name, what, point=None, direction=None, lo=None, hi=None, radius=0.01, mesh="high")`: what "extreme"

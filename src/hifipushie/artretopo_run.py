@@ -6,7 +6,7 @@ ever overwritten, is artretopo_state's docstring. Everything below lies in the C
   props.json          eyes and props rebuilt as primitives + the cut shapes                       (props)
   high_body.ply       the sculpt with the props cut out (rays, press and bake land on it)        (props)
   cage_v<N>.py, cage.py   the artist's cage code: every version tried, and the one cage.ply is from (cage)
-  cage.ply + cage_{pinned,seams,groups}.json                                                     (cage)
+  cage.ply + cage_{pinned,seams,groups}.json, cage_lines.json (what each loop is to follow)      (cage)
   low.ply, lod1.ply, low_*.json, wire_*.png                                                      (press)
   color.png, normal.png, *_cover / island / invented / thin masks, low_uv.glb (bake)
   filled/             the repaired maps, under the same names                                     (fill)
@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from . import artretopo_check as check
+from . import artretopo_lines as lines_
 from . import artretopo_made as made
 from .artretopo_cage import X, Y, Z, Cage, az
 from .artretopo_mesh import Mesh, write_ply
@@ -177,6 +178,9 @@ def cage(name: str, code: str, part: str | None = None) -> dict:
     rep = check.check_cage(V, F)
     rep.update({"version": n, "pinned": len(c.pinned & {i for q in c.F for i in q}), "seam_edges": len(c.seams),
                 "groups": {k: len(v) for k, v in c.groups.items()}})
+    if c.lines and not rep["faults"]:         # not pressed yet: retopo_press says where the loops really came out
+        rep["lines_unpressed"] = lines_.report(*lines_.smoothed(V, F), json.loads((d / f"{stem}_lines.json").read_text()))
+        rep["notes"] += lines_.notes(rep["lines_unpressed"])
     (d / f"{stem}_check.json").write_text(json.dumps(rep, indent=1))
     if not rep["faults"]:                     # a cage with faults has no mark: nothing is pressed from it
         made.done(d, step, of, None if part else n)

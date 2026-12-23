@@ -12,18 +12,21 @@ What an artist does with RetopoFlow / Quad Draw, as functions on `Cage` (guide(t
   snap_to_sphere(loop, c, R, axis, th)  a loop onto the circle where an eyeball meets the skin (keeps each angle)
   mouth(r1, r2, ...)                 the lip slit, the mouth bag ("sock") and the jaw / mouth_inside / freeze groups
   pin(...) / seam(...) / groups      invented (not pressed) vertices, UV seams, weighted vertex groups
+  follow(name, loop, line)           the line a rim or loop is meant to lie on: the report says how far it strays
 Coordinates: z up, faces -y, left = +x, mirror plane x = 0. Ring directions: az(deg), 0 = front, 90 = +x.
 
-The cage is saved as cage.ply + cage_pinned.json + cage_seams.json + cage_groups.json; then press (Blender:
+The cage is saved as cage.ply + cage_{pinned,seams,groups}.json (and cage_lines.json); then press (Blender:
 subdivide, press onto the sculpt along normals, relax) and bake. `c.s` is the sculpt the rings are sliced from (the
 whole, closed sculpt); `c.body` the one rays and snaps land on (the body with the rebuilt eyes / props cut out)."""
 from __future__ import annotations
 
 import json
 import math
+from pathlib import Path
 
 import numpy as np
 
+from .artretopo_lines import steps
 from .artretopo_sculpt import Sculpt
 
 X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
@@ -39,7 +42,7 @@ class Cage:
     def __init__(self, sculpt: Sculpt, body: Sculpt | None = None):
         self.s, self.body = sculpt, body or sculpt
         self.V, self.F, self.names, self.pinned = [], [], {}, set()
-        self.seams, self.groups = set(), {}
+        self.seams, self.groups, self.lines = set(), {}, {}
 
     # ---- vertices
     def add(self, p):
@@ -336,10 +339,30 @@ class Cage:
         for k in range(n if closed else n - 1):
             a, b = loop[k], loop[(k + 1) % n]; self.seams.add((min(a, b), max(a, b)))
 
+    def follow(self, name, loop, line, closed=False, within=0.004):
+        """loop (vertices in order, each joined to the next by an edge) is meant to lie on line (points [x, y, z] in order, off the
+        sculpt: a brow's edge, a lip, a crease). Reported once subdivided, and again once pressed: how far it strays, and where.
+        within: how far it may (metres)"""
+        loop, line = [int(i) for i in loop], np.asarray(line, float)
+        if line.ndim != 2 or line.shape[1] != 3 or len(line) < 2 or not np.isfinite(line).all():
+            raise ValueError(f"follow {name!r}: line is 2 or more points [x, y, z]")
+        if len(loop) < 2 + closed or not within > 0:
+            raise ValueError(f"follow {name!r}: a loop of {2 + closed} or more vertices and within > 0 are needed")
+        self.lines[name] = {"loop": loop, "line": line.tolist(), "closed": bool(closed), "within": float(within)}
+
+    def _lines(self, remap):
+        """the lines with the saved cage's vertex numbers; a loop that isn't one of the cage's own edges is refused"""
+        edges = {frozenset(e) for q in self.F for e in zip(q, q[1:] + q[:1])}
+        for name, it in self.lines.items():
+            gap = [e for e in steps(it["loop"], it["closed"]) if frozenset(e) not in edges]
+            if gap:
+                raise ValueError(f"follow {name!r}: no edge of the cage joins vertices {gap[0][0]} and {gap[0][1]}: give the loop in order")
+        return {name: {**it, "loop": [remap[i] for i in it["loop"]]} for name, it in self.lines.items()}
+
     def save(self, path):
-        """cage.ply + _pinned / _seams / _groups json (unused vertices dropped, indices remapped)"""
+        """cage.ply + _pinned / _seams / _groups json, _lines json when `follow` was used (unused vertices dropped, indices remapped)"""
         path = str(path)
-        used = sorted({i for q in self.F for i in q}); remap = {o: n for n, o in enumerate(used)}
+        used = sorted({i for q in self.F for i in q}); remap = {o: n for n, o in enumerate(used)}; lines = self._lines(remap)
         V = np.array([self.V[i] for i in used]); F = [[remap[i] for i in q] for q in self.F]
         with open(path, "w") as f:
             f.write(f"ply\nformat ascii 1.0\nelement vertex {len(V)}\nproperty float x\nproperty float y\nproperty float z\n"
@@ -354,4 +377,7 @@ class Cage:
         json.dump({k: ({str(remap[i]): w for i, w in v.items() if i in remap} if isinstance(v, dict)
                        else sorted(remap[i] for i in v if i in remap)) for k, v in self.groups.items()},
                   open(path.replace(".ply", "_groups.json"), "w"))
+        kept = Path(path.replace(".ply", "_lines.json")); kept.unlink(missing_ok=True)      # not the last cage's
+        if lines:
+            kept.write_text(json.dumps(lines))
         return V, F

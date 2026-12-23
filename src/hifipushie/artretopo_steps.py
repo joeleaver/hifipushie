@@ -13,6 +13,7 @@ import numpy as np
 
 from . import artretopo_extra as extra
 from . import artretopo_fill as fill_mod
+from . import artretopo_lines as lines_
 from . import artretopo_made as made
 from . import artretopo_sheets as sheets
 from .artretopo_mesh import Mesh
@@ -88,6 +89,10 @@ def press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str 
         job["scale"] = round(float(max(hi - lo)) * 1.6, 4)
     blender("press", job, GB["press"])
     out = json.loads((d / ("press.json" if not part else f"{on}_press.json")).read_text())
+    followed = lines_.of_press(d, cn, on)
+    if followed:
+        out["lines"] = followed; out["lines_notes"] = lines_.notes(followed)
+        (d / ("press.json" if not part else f"{on}_press.json")).write_text(json.dumps(out, indent=1))
     vs = ("front", "side", "back", "3q"); pre = "wire" if not part else f"wire_{on}"
     sheet = d / ("wire_sheet.jpg" if not part else f"wire_{on}_sheet.jpg")
     sheets.grid(sheet, [d / f"{pre}_{t}_{v}.png" for t in ("cage", "low") for v in vs],
