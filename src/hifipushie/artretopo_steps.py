@@ -91,8 +91,11 @@ def press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str 
     out = json.loads((d / ("press.json" if not part else f"{on}_press.json")).read_text())
     followed = lines_.of_press(d, cn, on); told = d / f"{cn}_check.json"
     drawn = json.loads(told.read_text()) if told.exists() else {}; out["levels"] = levels
+    if drawn.get("landed_mm") and not after:            # after=2 or more: the smoothing left takes half a mm at most
+        out["notes"] = ["pressed with after=0, but the cage's landed vertices (c.land, c.lips, c.eye) are moved out by what the subdivision after the press takes: "
+                        "without it they come out 2 to 3 mm too far. Press with after=1"]
     if drawn.get("landed_mm") and drawn.get("press_levels", 1) != levels:
-        out["notes"] = [f"pressed with levels={levels}, but the cage's landed vertices (c.land, c.lips, c.eye) allow for levels={drawn.get('press_levels', 1)}: "
+        out["notes"] = out.get("notes", []) + [f"pressed with levels={levels}, but the cage's landed vertices (c.land, c.lips, c.eye) allow for levels={drawn.get('press_levels', 1)}: "
                         f"they come out elsewhere. Say c.levels = {levels} in the cage's code and make it again"]
     if followed:
         out["lines"] = followed; out["lines_notes"] = lines_.notes(followed)
