@@ -410,6 +410,7 @@ corners. Weight knobs (global smoothing, limb fades, a hip helper) made every on
   before weighting: it leaves the doubles whose normals differ (Duvet: 228), and those seams tore.
 - Bone heat already makes a vertex group named after the Jaw bone: reuse it; a second "Jaw.001" is never driven.
 - Un-subdividing triangles for a LOD leaves speckles: LOD1 is the coarse pressed mesh with its own unwrap and bake.
+  What its rays miss, or find deep inside the head (a lid), it copies from the finished full mesh: look at LOD1's pictures too.
 - Nearest-point pressing folds thin cupped ears and touching armpits: press along normals.
 - Texture-space filling pulls colour from unrelated UV neighbours (shards): fill on the surface.
 - final.glb / rigged.glb hold LOD1 on top of LOD0: every render but LOD1's own must hide the lod objects, or LOD1's

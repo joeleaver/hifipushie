@@ -10,11 +10,7 @@ Scraps); its lessons are in retopo_guide.md (the playbook) and the tools. Ledger
   PIL; no trimesh / shapely / cv2), blender_artretopo_{common,press,bake,assemble,compare,rig,rom,posecheck,look}.py,
   tools_retopo.py (18 tools: start, look, slices, measure, check, fit, fit_cylinder, primitives, cage, press, bake,
   fill, assemble, compare, armature, rom, lod, report), tests/test_artretopo.py.
-- Folded in from Hettie (oxidegen, 11-17): backface hits = coverage misses, diffusion seeded from true hits, ring_clip
-  for fused limbs, finger chains (wings = arms) weighted by geometry, pose-time aim, the wheel grip solved by IK + a
-  curl search, separate parts (cut, own cage + press, base clipped under the body, own bake reach / near, contact
-  shadow refilled), beak split + bag, head_only, shoulder midline fade, neck_ramp, normalise, foot hub + cone tips.
-  Weights module: blender_artretopo_weights.py. Rig re-run: Mabel arms_forward_90 stretched 16 -> 5, rest +-3.
+- Folded in from Hettie (oxidegen, 11-17): its rules are in the guide. Weights module: blender_artretopo_weights.py.
 - Playbook: guide(topic="retopo") = src/hifipushie/retopo_guide.md; worked cages: examples/retopo/{mabel,scraps}_cage.py
   (guide topics retopo_mabel / retopo_scraps). Blind kit: docs/blind/artist_retopo.md.
 - Regression: /mnt/data/hifipushie/artretopo/regression/ (run.py, scraps_props.json, mabel/, scraps/).
@@ -39,9 +35,7 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Still to do: port the regression kit (run.py: the old layout).
 
 ## 2026-12-22: weighed as it ships (branch retopo-rig-weights)
-- Weights are made on a copy welded along the UV seams, four bones a vertex on body and LOD1 (artretopo_skin,
-  blender_artretopo_skin); retopo_rom reports seam_gap_mm and any vertex over four bones. Duvet and Marmalade re-rigged on
-  copies: seams 76 / 21 mm -> 0; crouch's stretched edges 51 -> 6, 132 -> 32 against what the exporter's cut shipped.
+- Weights on a copy welded along the UV seams, four bones a vertex (artretopo_skin); retopo_rom reports seam_gap_mm: 76 / 21 mm -> 0.
 
 ## 2026-12-23: weights over all poses (branch claude/racer-improvements-6f92f0)
 - artretopo_posefit: shares solved over the 20 poses + mirror images; retopo_rom counts turned_over (seen; LOD1). Unwrap keeps
@@ -57,4 +51,10 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
   Turned over: 0 in every pose but lids_shut (skin folding under the brow: 190, 104; approved 78, 12).
 - Proof: /mnt/data/hifipushie/racer-lids. Open: a cream patch on Marmalade's dark lid (nose side, the sculpt's colour there), small crumples
   at the lid's inner corner, lumps on top of a raised tail's root; a separate lid piece is tested on a made-up shape only.
-NEXT: seat and grip at any wheel lock (hands on the rim, measured), if the coordinator wants it.
+
+## 2026-12-23: colour round the eyes (branch claude/racer-smears)
+- Black smears, chin dashes and torn patch edges are gone on both racers, LOD1 too: it copies what its rays missed or hit too deep from the
+  finished full mesh (blender_artretopo_lod). By vertex, or by "invented skin", was worse. Proof: /mnt/data/hifipushie/racer-smears/f2.
+- Open: retopo_primitives keeps only the biggest piece and drops the rest unnamed (Mabel's horns); nothing says when a cage skips a feature
+  (her nostrils: normal map only); fitting the cage to its own smoothed surface failed (creases doubled), so a brow needs its edge in the cage.
+NEXT: Marmalade's brow and muzzle balls in the cage (branch claude/racer-limitfit-da77e4); then dropped pieces and nostrils; then seat and grip.
