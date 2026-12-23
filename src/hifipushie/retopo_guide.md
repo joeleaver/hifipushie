@@ -290,9 +290,10 @@ the bake finds nothing there: move the cage nearer. `levels=0` presses a cage th
 ## Bake (`retopo_bake`)
 - extrusion / reach: a smooth sculpt 0.012 / 0.03; fur, drips, a lumpy coat 0.02 / 0.04.
 - Thin parts (ear and horn tips) get a second bake at 4 mm composited by a thickness mask (automatic).
-- Repairs (automatic): rays that found nothing are filled from their neighbours; invented skin and skin within
-  1.2 cm of a prop read the cut cavity (black), so their colour is diffused over the SURFACE from trusted skin
-  (sRGB -> linear first) and their normals are flat; the mouth inside is dark and flat.
+- Repairs (automatic): texels whose ray found nothing, or the sculpt from behind (its far wall, through the hole an eye or
+  a prop was cut out of), are filled from the nearest texels that hit it. Skin beside an eye, a prop or a cut part keeps
+  what it read; only a wide miss there, and invented (pinned) skin, takes a colour diffused over the SURFACE from trusted
+  skin (sRGB -> linear first), with flat normals; the mouth inside is dark and flat.
 - final_cmp.jpg: the sculpt (left) beside yours (right): whole figure, back, head. Judge it: the silhouette, the
   face, the colour patches. Black smudges = a bake miss or an invented area that should be smaller.
 - `head=[x, y, z]` frames the head close-up when the default (the top third's centre) misses it.

@@ -62,7 +62,7 @@ def _drop_maps(d: Path):
     taken for its own"""
     tags = {"low", "lod1"} | {f.name[:-len(e)] for e in ("_cover.png", "_island.png") for f in d.glob(f"*{e}")}
     for t in tags:
-        for k in ("color", "normal", "cover", "island", "thin", "invented", "mouth", "diffused"):
+        for k in ("color", "normal", "cover", "island", "thin", "invented", "beside", "mouth", "diffused"):
             for e in ("", "_thick", "_thinbake"):
                 (d / f"{t}_{k}{e}.png").unlink(missing_ok=True)
                 if t == "low":

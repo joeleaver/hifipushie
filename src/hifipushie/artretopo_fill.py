@@ -1,11 +1,15 @@
 """Artist retopo, step 3b: repair each bake (numpy / scipy / PIL; the spike used OpenCV).
 
 Per tag ("low", "lod1", every prop):
-  thin parts     -> the short-offset bake, where low_thin.png says the part is thin (both maps and the coverage)
-  small misses   -> (coverage black inside an island: the rays found nothing) filled from the nearest covered texels,
-                    then smoothed over the hole (the spike's TELEA inpaint, approximated)
-  invented skin  -> (pinned surfaces; skin touching a prop) colour: the SURFACE-diffused colour (low_diffused.png;
-                    else a pull-push of the trusted colour, for props); normals FLAT (no sculpted detail there)
+  thin parts     -> the short-offset bake, where low_thin.png says the part is thin AND that bake hit the sculpt (both
+                    maps and the coverage); where it hit nothing its maps are black, and the normal bake stands
+  misses         -> (coverage black inside an island: the rays found nothing) filled from the nearest texels that hold a
+                    colour of the sculpt's (covered, not invented), then smoothed over the hole (the spike's TELEA
+                    inpaint, approximated)
+  beside an eye, a prop, a cut part -> (low_beside.png) what the bake hit stands; a miss wider than a few texels is the
+                    hole the thing was cut out of: the SURFACE-diffused colour (low_diffused.png), flat normals
+  invented skin  -> (pinned surfaces, lids; prop texels touching the body) colour: the SURFACE-diffused colour (else a
+                    pull-push of the trusted colour, for props); normals FLAT (no sculpted detail there)
   mouth inside   -> dark (RGB 70, 22, 38), flat normals
   a cut part's contact shadow -> (texels darker than 0.6 x the part's median luminance: the splat baked the body's
                     shadow into it) refilled from the part's own colour. Only for cut parts: an eye's pupil is dark
@@ -50,11 +54,12 @@ def pull_push(img, known):
     return filled
 
 
-def inpaint(rgb, mask, passes=6):
-    """fill masked texels: copy the nearest unmasked texel, then average inside the hole a few times"""
-    if not mask.any():
+def inpaint(rgb, mask, source, passes=6):
+    """fill masked texels: copy the nearest `source` texel, then average inside the hole a few times. Without a source
+    there is nothing to copy: as it was"""
+    if not mask.any() or not source.any():
         return rgb
-    _, (iy, ix) = nd.distance_transform_edt(mask, return_indices=True)
+    iy, ix = nd.distance_transform_edt(~source, return_distances=False, return_indices=True)
     out = rgb[iy, ix].astype(np.float32)
     for _ in range(passes):
         sm = nd.uniform_filter(out, size=(3, 3, 1))
@@ -62,37 +67,47 @@ def inpaint(rgb, mask, passes=6):
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
+def over(base, base_hit, top, top_hit, share):
+    """top laid over base by share (0..1), each only where its bake hit the sculpt"""
+    w = np.where(top_hit, np.where(base_hit, share, share > 0), 0.0).astype(np.float32)[..., None]
+    return (base * (1 - w) + top * w).astype(np.uint8)
+
+
 def repair(D: str, tag: str, out_dir: str, part: bool = False) -> dict:
     j = lambda f: os.path.join(D, f)
     cpath = j("color.png") if tag == "low" else j(f"{tag}_color.png")
     npath = j("normal.png") if tag == "low" else j(f"{tag}_normal.png")
     col, nor = _read(cpath), _read(npath)
-    cov = _grey(_read(j(f"{tag}_cover.png")))
+    hit = _grey(_read(j(f"{tag}_cover.png"))) > 128
     island = _grey(_read(j(f"{tag}_island.png"))) > 128
-    thin = _grey(_read(j(f"{tag}_thin.png")))
-    if thin is not None and os.path.exists(cpath.replace(".png", "_thinbake.png")):
-        m = (thin.astype(np.float32) / 255)[..., None]
-        col = (col * (1 - m) + _read(cpath.replace(".png", "_thinbake.png")) * m).astype(np.uint8)
-        nor = (nor * (1 - m) + _read(npath.replace(".png", "_thinbake.png")) * m).astype(np.uint8)
-        c1 = _grey(_read(j(f"{tag}_cover_thinbake.png")))
-        if c1 is not None:
-            cov = (cov * (1 - m[..., 0]) + c1 * m[..., 0]).astype(np.uint8)
+    thin, short = _grey(_read(j(f"{tag}_thin.png"))), _grey(_read(j(f"{tag}_cover_thinbake.png")))
+    if thin is not None and short is not None:
+        short, share = short > 128, thin.astype(np.float32) / 255
+        col, nor = (over(a, hit, _read(p.replace(".png", "_thinbake.png")), short, share) for a, p in ((col, cpath), (nor, npath)))
+        hit = hit | (short & (share > 0))
     inv = _grey(_read(j(f"{tag}_invented.png")))
     invented = (inv > 64) & island if inv is not None else np.zeros_like(island)
     shadow = 0
     if part:     # a separate part is one coloured piece: where it touched the body the splat baked the CONTACT SHADOW
         lum = col[..., :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
-        ok = island & ~invented
+        ok = island & hit & ~invented
         med = float(np.median(lum[ok])) if ok.any() else 0.0
         sh = island & (lum < 0.6 * med); shadow = int(sh.sum()); invented = invented | sh
-    miss = (cov < 128) & island & ~invented
     rgb_c, rgb_n = col[..., :3].copy(), nor[..., :3].copy()
-    mk = nd.binary_dilation(miss, np.ones((3, 3), bool))
-    rgb_c = inpaint(rgb_c, mk); rgb_n = inpaint(rgb_n, mk)
+    lost = island & ~hit; miss = lost & ~invented
+    own = island & hit & ~invented; own = own if own.any() else island & hit      # the texels that hold the sculpt's own
+    mk = nd.binary_dilation(lost, np.ones((3, 3), bool))                          # invented misses too: their soft edge shows
+    rgb_c, rgb_n = (inpaint(a, mk, own & ~mk if (own & ~mk).any() else own) for a in (rgb_c, rgb_n))
+    beside, dif = _grey(_read(j(f"{tag}_beside.png"))), _read(j(f"{tag}_diffused.png"))
+    if beside is not None and dif is not None:
+        far = nd.distance_transform_edt(~own) if own.any() else np.full(own.shape, np.inf)
+        deep = np.clip((far - 2) / 6, 0, 1) * (miss & (beside > 64))
+        w = deep.astype(np.float32)[..., None]
+        rgb_c = (rgb_c * (1 - w) + dif[..., :3] * w).astype(np.uint8); rgb_n = (rgb_n * (1 - w) + FLAT * w).astype(np.uint8)
     if invented.any():
         grow = nd.binary_dilation(invented, np.ones((5, 5), bool))
-        dif = _read(j(f"{tag}_diffused.png"))
-        pp = dif[..., :3].astype(np.float32) if dif is not None else pull_push(rgb_c, island & ~grow)
+        known = own & ~grow
+        pp = dif[..., :3].astype(np.float32) if dif is not None else pull_push(rgb_c, known if known.any() else own)
         soft = nd.gaussian_filter(grow.astype(np.float32), 3)[..., None]
         rgb_c = (rgb_c * (1 - soft) + pp * soft).astype(np.uint8)
         rgb_n = (rgb_n * (1 - soft) + FLAT * soft).astype(np.uint8)

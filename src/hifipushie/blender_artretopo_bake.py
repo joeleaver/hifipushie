@@ -1,6 +1,6 @@
 """Artist retopo, step 3 (Blender, Cycles CPU): UVs on the low mesh from the artist's seams, then bake the sculpt onto
 it: tangent-space normals + base colour (an EMIT bake of the sculpt's vertex colours), plus the masks the repair step
-(artretopo_fill.py) needs. Coverage counts a ray that met the sculpt from BEHIND (its dark interior) as a miss. Props (eyes, held things) are rebuilt as primitives and bake from the WHOLE sculpt.
+(artretopo_fill.py) needs. Coverage counts a ray that met the sculpt from BEHIND (its far wall, its dark interior) as a miss. Props (eyes, held things) are rebuilt as primitives and bake from the WHOLE sculpt.
     blender -b --factory-startup --python blender_artretopo_bake.py -- job.json
 job: dir, high (the body sculpt: high_body.ply when props were cut), res, extrusion, reach (the cage extrusion and
 max ray distance of the main bake: ~1-2 cm / 3-4 cm; fur and drips need the longer reach), thin_extrusion,
@@ -8,14 +8,17 @@ thin_reach (the second bake for thin parts), lod_res.
 Writes low_uv.glb (low + props + lod1, maps wired in), color.png / normal.png (+ <tag>_color / _normal for props and
 lod1), <tag>_cover.png (rays that found nothing stay black), <tag>_island.png (texels inside a UV island),
 low_thin.png + *_thinbake.png (thin parts' short-offset bake), low_mouth.png (the mouth inside), low_invented.png +
-low_diffused.png (invented skin and its colour spread over the SURFACE, seeded only from skin the bake truly hit;
-skin within 2.5 cm of a cut part is invented too), <prop>_invented.png (prop texels touching the body).
+low_diffused.png (invented skin and its colour spread over the SURFACE, seeded only from skin the bake truly hit),
+low_beside.png (skin beside an eye, a prop, a cut part: only what the bake missed there takes that colour),
+<prop>_invented.png (prop texels touching the body).
 
 Rules learnt (guide(topic="retopo") "Bake"): artist seams survive Catmull-Clark; unwrap MINIMUM_STRETCH, even island scale, pack. Thin parts
 (horn / ear tips) read the far side with a long extrusion: a 2nd bake at 4 mm composited by a thickness mask. Invented
-surfaces (pinned) and skin within 1.2 cm of a prop read the cut cavity (black): their colour is diffused over the
-SURFACE per vertex from trusted neighbours (the bake's pixels are sRGB: convert to linear before diffusing, emission
-is linear) and baked back; texture-space filling pulls colour from unrelated UV neighbours (shards): never."""
+surfaces (pinned) have nothing of the sculpt's under them: their colour is diffused over the SURFACE per vertex from
+trusted neighbours (the bake's pixels are sRGB: convert to linear before diffusing, emission is linear) and baked back;
+texture-space filling pulls colour from unrelated UV neighbours (shards): never. Skin beside a prop can look through
+the hole the prop was cut out of: it finds nothing or the sculpt's far wall from behind, both misses to the coverage.
+Only those are repainted: one colour a vertex over skin the bake read well tears every colour edge there."""
 import json
 import math
 import os
@@ -122,26 +125,26 @@ def bake_onto(lo, hi, tag, res, extr, reach):
         tex[k].select = True; lt.nodes.active = tex[k]
         bpy.ops.object.bake(type=typ)
         imgs[k].filepath_raw = f"{D}/{k}.png" if tag == "low" else f"{D}/{tag}_{k}.png"; imgs[k].file_format = "PNG"; imgs[k].save()
-    # coverage: the source glows white on its FRONT faces only; a texel whose ray found nothing, or found the sculpt
-    # from behind (its dark, unseen interior), stays black
-    cov = bpy.data.images.new(f"{tag}_cover", res, res); cn = lt.nodes.new("ShaderNodeTexImage"); cn.image = cov
-    wm = C.emission_material("white", rgba=(1, 1, 1, 1)); wt = wm.node_tree
-    geo = wt.nodes.new("ShaderNodeNewGeometry"); inv_ = wt.nodes.new("ShaderNodeMath"); inv_.operation = "SUBTRACT"
-    inv_.inputs[0].default_value = 1.0; em_ = next(n for n in wt.nodes if n.type == "EMISSION")
-    wt.links.new(geo.outputs["Backfacing"], inv_.inputs[1]); wt.links.new(inv_.outputs[0], em_.inputs["Strength"])
-    keep = list(hi.data.materials); hi.data.materials.clear(); hi.data.materials.append(wm)
+    # coverage and islands from two bakes of normals: the sculpt's faces (true normals) as lo's rays met them, and lo's
+    # own. Black: no ray / no island. Facing away from lo's: found from behind (the far wall, seen through a hole)
+    met, own = (bpy.data.images.new(k, res, res, float_buffer=True) for k in ("met", "own"))
+    met.colorspace_settings.name = own.colorspace_settings.name = "Non-Color"
+    cn = lt.nodes.new("ShaderNodeTexImage"); cn.image = met
+    keep = list(hi.data.materials); hi.data.materials.clear(); hi.data.materials.append(C.normal_material("met", "True Normal"))
     for n in lt.nodes:
         n.select = False
     cn.select = True; lt.nodes.active = cn; bk.margin = 0
     bpy.ops.object.bake(type="EMIT"); bk.margin = 8
-    cov.filepath_raw = f"{D}/{tag}_cover.png"; cov.file_format = "PNG"; cov.save()
     hi.data.materials.clear()
     for m in keep:
         hi.data.materials.append(m)
-    # islands: the low mesh glowing white onto itself
-    isl = bpy.data.images.new(f"{tag}_island", res, res)
-    bake_emit_self(lo, C.emission_material("isl", rgba=(1, 1, 1, 1)), isl, margin=0)
-    isl.filepath_raw = f"{D}/{tag}_island.png"; isl.file_format = "PNG"; isl.save()
+    bake_emit_self(lo, C.normal_material("own", "Normal"), own, margin=0)
+    met_, own_ = EYES.pixels(met)[:, :3], EYES.pixels(own)[:, :3]
+    isl = own_.max(1) > 0.1; hit = (met_.max(1) > 0.1) & (((met_ - 0.5) * (own_ - 0.5)).sum(1) > 0)
+    lt.nodes.remove(cn); bpy.data.images.remove(met); bpy.data.images.remove(own)
+    for k, on in (("cover", hit), ("island", isl)):
+        i = bpy.data.images.new(f"{tag}_{k}", res, res); i.pixels.foreach_set(np.c_[np.repeat(on[:, None], 3, 1), np.ones(len(on))].astype(np.float32).ravel())
+        i.update(); i.filepath_raw = f"{D}/{tag}_{k}.png"; i.file_format = "PNG"; i.save()
     lo.data.materials.clear(); lo.data.materials.append(ml)
     nm = lt.nodes.new("ShaderNodeNormalMap")
     lt.links.new(tex["normal"].outputs["Color"], nm.inputs["Color"]); lt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
@@ -164,11 +167,10 @@ G = json.load(open(f"{D}/low_groups.json")) if os.path.exists(f"{D}/low_groups.j
 if "mouth_inside" in G:
     vertex_mask(low, {i: w for i, w in enumerate(G["mouth_inside"]) if w > 0}, "low_mouth", RES)
 inv = set(json.load(open(f"{D}/low_invented.json"))) if os.path.exists(f"{D}/low_invented.json") else set()
-near = set()                 # skin next to a prop / cut part (not pinned): its colour is the sculpt's own there
-pinned_inv = set(inv)
-NEAR = 0.012                 # skin touching a prop reads the cut-out cavity behind it: invented too
+near = set()                 # skin beside an eye, a prop or a cut part: it may look into the hole that was cut out
+NEAR = 0.012
 from mathutils.bvhtree import BVHTree as _BV  # noqa: E402
-CUT = []                     # parts cut out of the sculpt (a comb, a wattle): their cut edge reads raw interior
+CUT = []                     # parts cut out of the sculpt (a comb, a wattle)
 for cp in P.get("cut_parts", []):
     po = C.load_ply(f"{D}/{cp['file']}", "cut_part")
     CUT.append(_BV.FromObject(po, bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(po)
@@ -177,27 +179,34 @@ for v in low.data.vertices:
     for bv in CUT:
         h_ = bv.find_nearest(p)
         if h_[3] is not None and h_[3] < 0.025:
-            inv.add(v.index); near.add(v.index)
+            near.add(v.index)
     for e in P["eyes"]:
         if (p - mathutils.Vector(e["c"])).length < e["R"] + NEAR:
-            inv.add(v.index); near.add(v.index)
+            near.add(v.index)
     for it in P["props"]:
         c = mathutils.Vector(it["c"])
         if it["type"] == "sphere":
             if (p - c).length < it["R"] + NEAR:
-                inv.add(v.index); near.add(v.index)
+                near.add(v.index)
             continue
         a = "xyz".index(it["axis"]); o_ = [k for k in range(3) if k != a]
         r = math.hypot(p[o_[0]] - c[o_[0]], p[o_[1]] - c[o_[1]])
         if abs(p[a] - c[a]) < it["length"] / 2 + 2 * NEAR and r < it["R"] + 1.5 * NEAR:
-            inv.add(v.index); near.add(v.index)
-out["invented_verts"] = len(inv)
+            near.add(v.index)
+nv = len(low.data.vertices)
+LID = EYES.lid_colour(low, high, np.sum([G[g] for g in ("lid", "lid_low") if g in G] or [np.zeros(nv)], axis=0), P["eyes"])
+inv |= near & set(LID)       # a lid is drawn: its colour is lid_colour's, not what a ray through it finds
+near -= inv
+out["invented_verts"] = len(inv); out["beside_verts"] = len(near)
 if inv:
     vertex_mask(low, {i: 1.0 for i in inv}, "low_invented", RES)
+if near:
+    vertex_mask(low, {i: 1.0 for i in near}, "low_beside", RES)
+if inv or near:
     # colour for the invented skin, spread over the SURFACE from the trusted skin round it, then baked back
     cimg = bpy.data.images.load(f"{D}/color.png", check_existing=False); W_, H_ = cimg.size
     px = np.empty(W_ * H_ * 4, np.float32); cimg.pixels.foreach_get(px); px = px.reshape(H_, W_, 4)
-    uvl = low.data.uv_layers.active.data; nv = len(low.data.vertices)
+    uvl = low.data.uv_layers.active.data
     acc = np.zeros((nv, 3)); cnt = np.zeros(nv)
     for poly in low.data.polygons:
         for li in poly.loop_indices:
@@ -214,21 +223,20 @@ if inv:
             vi = low.data.loops[li].vertex_index; u, v = uvl[li].uv
             hitv[vi] += cpx[min(H_ - 1, int(v * H_)), min(W_ - 1, int(u * W_))]; hcnt[vi] += 1
     known = np.array([i not in inv for i in range(nv)]) & (hitv / np.maximum(hcnt, 1) > 0.6)
-    # skin beside a prop: its bake reads the cut cavity, but the sculpt's own vertex colour at the nearest body point
-    # is right (an eye's dark socket ring); only truly invented (pinned) surfaces are diffused
-    if near and high.data.color_attributes:
+    # skin beside a prop that its bake missed: the sculpt's own vertex colour at the nearest body point is right (an
+    # eye's dark socket ring); only truly invented (pinned) surfaces are diffused
+    lost = [i for i in near if not known[i]]
+    if lost and high.data.color_attributes:
         from mathutils.kdtree import KDTree as _KD
         hv = high.data.vertices; hca = high.data.color_attributes[0]
         kd = _KD(len(hv))
         for v in hv:
             kd.insert(v.co, v.index)
         kd.balance()
-        for i in near:
-            if i in pinned_inv:
-                continue
+        for i in lost:
             j = kd.find(low.data.vertices[i].co)[1]; c_ = hca.data[j].color
             vc[i] = (c_[0], c_[1], c_[2]); known[i] = True
-    for i, c_ in EYES.lid_colour(low, high, np.sum([G[g] for g in ("lid", "lid_low") if g in G] or [np.zeros(nv)], axis=0), P["eyes"]).items():
+    for i, c_ in LID.items():
         vc[i] = c_; known[i] = True
     nbrs = [[] for _ in range(nv)]
     for e in low.data.edges:

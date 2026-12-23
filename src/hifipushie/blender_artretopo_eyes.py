@@ -90,7 +90,8 @@ def lid_colour(low, high, share, eyes) -> dict:
     return got
 
 
-def _pixels(img):
+def pixels(img):
+    """an image's texels, n x 4"""
     a = np.empty(img.size[0] * img.size[1] * 4, np.float32); img.pixels.foreach_get(a); return a.reshape(-1, 4)
 
 
@@ -99,7 +100,7 @@ def _places(o, res, bake_self):
     P = np.array([v.co[:] for v in o.data.vertices]); lo, size = P.min(0), np.ptp(P, axis=0).max()
     ca = o.data.color_attributes.new("place", "FLOAT_COLOR", "POINT"); ca.data.foreach_set("color", np.c_[(P - lo) / size, np.ones(len(P))].astype(np.float32).ravel())
     img = bpy.data.images.new("places", res, res, float_buffer=True, alpha=True); img.colorspace_settings.name = "Non-Color"
-    bake_self(o, C.emission_material("place", "place"), img, 0); a = _pixels(img); o.data.color_attributes.remove(o.data.color_attributes["place"])
+    bake_self(o, C.emission_material("place", "place"), img, 0); a = pixels(img); o.data.color_attributes.remove(o.data.color_attributes["place"])
     bpy.data.images.remove(img); return a[:, :3] * size + lo
 
 
@@ -121,13 +122,13 @@ def bake_eye(o, full, skin, e, margin, bake_onto, bake_self, D, res=512, extr=0.
         if src is None:
             continue
         t = f"{tag}{name}"; bake_onto(o, src, t, res, extr, far)
-        got[name] = {k: _pixels(img(f"{t}_{k}")).copy() for k in ("color", "normal", "cover")}
+        got[name] = {k: pixels(img(f"{t}_{k}")).copy() for k in ("color", "normal", "cover")}
         for k in ("color", "normal", "cover", "island"):
             os.remove(f"{D}/{t}_{k}.png")
     if ball is not None:
         bpy.data.objects.remove(ball)
     bake_onto(o, full, tag, res, extr, reach)
-    now = {k: _pixels(img(f"{tag}_{k}")).copy() for k in ("color", "normal", "cover")}; island = _pixels(img(f"{tag}_island"))[:, 0] > 0.5
+    now = {k: pixels(img(f"{tag}_{k}")).copy() for k in ("color", "normal", "cover")}; island = pixels(img(f"{tag}_island"))[:, 0] > 0.5
     behind = got["behind"]["cover"][:, 0] > 0.5; seen = island & ~behind & (now["cover"][:, 0] > 0.5); ok = seen.copy()
     if "own" in got:
         use = island & ~seen & (got["own"]["cover"][:, 0] > 0.5); ok |= use

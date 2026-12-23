@@ -83,6 +83,16 @@ def emission_material(name, layer=None, rgba=None):
     return m
 
 
+def normal_material(name, output):
+    """an emitter of the surface's own normal, n / 2 + 1 / 2 a channel (never black). output: "Normal" (smooth) or "True Normal".
+    In a bake Cycles looks along the normal, so a geometry node's Backfacing is always 0: compare normals instead"""
+    m = emission_material(name, rgba=(0, 0, 0, 1)); t = m.node_tree
+    g, h = t.nodes.new("ShaderNodeNewGeometry"), t.nodes.new("ShaderNodeVectorMath"); h.operation = "MULTIPLY_ADD"
+    h.inputs[1].default_value = h.inputs[2].default_value = (0.5, 0.5, 0.5); t.links.new(g.outputs[output], h.inputs[0])
+    t.links.new(h.outputs[0], next(n for n in t.nodes if n.type == "EMISSION").inputs["Color"])
+    return m
+
+
 def sun_world(sc, strength=1.2, sun=3.0):
     sc.world = bpy.data.worlds.new("w"); sc.world.use_nodes = True
     sc.world.node_tree.nodes["Background"].inputs[1].default_value = strength
