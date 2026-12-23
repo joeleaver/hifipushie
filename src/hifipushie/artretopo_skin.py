@@ -122,3 +122,10 @@ def limit(W, P, edges, M, chains=(), rounds: int = 10, reach: int = 3, near: flo
         X = _held(X, W, list(kept))
     X = np.where(X > FAINT, X, 0)               # what the exporter would leave out, so the file holds exactly this
     return X / X.sum(1, keepdims=True), had
+
+
+def facing(normal, hits):
+    """which of the faces near a point it is a copy of: hits, (distance, the face's normal) each. The nearest that looks the same way;
+    none does: the nearest. Two sheets close together (an eyelid under the brow's underside) otherwise swap their weights"""
+    order = sorted(range(len(hits)), key=lambda k: hits[k][0])
+    return next((k for k in order if np.dot(hits[k][1], normal) > 0.3), order[0] if order else None)

@@ -19,6 +19,7 @@ import numpy as np
 LINING = 0.96               # of R: how far out the lining's first row lies
 UNDER = 0.85                # of R: how deep what goes on past the lid's ends lies beneath them
 
+ROOT = 0.05                 # of the lid's radius: skin this far out over a lid's root, and the root is inside the head
 STEP = 25.0                 # degrees round the ball from one row of the shell to the next, at most
 
 
@@ -52,6 +53,10 @@ def fill(cage, shell, edge, part, c, r) -> int:
     turn = lambda a, b: np.arccos(np.clip(unit(at(a)) @ unit(at(b)), -1, 1)); n = int(np.ceil(np.degrees(max(turn(*e) for e, k in zip(strip, lid) if k)) / STEP - 1e-9))
     if n < 2:
         return 0
+    for b in {b for (_, b), on in zip(strip, lid) if on}:           # a root inside the head turns with its lid: further out than the lid, it
+        d = np.linalg.norm(at(b)); t = np.asarray(cage.s.m.rays(c, unit(at(b))))                           # comes out of the forehead
+        if d > r and (t > d + ROOT * r).any():
+            cage.V[b] = c + r * unit(at(b))
     chain = {}
     for (a, b), on in zip(strip, lid):
         chain[a, b] = [a]; w = turn(a, b); ua, ub = unit(at(a)), unit(at(b))

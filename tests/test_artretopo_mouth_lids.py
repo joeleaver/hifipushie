@@ -126,6 +126,14 @@ def test_a_lids_skin_goes_round_the_ball_all_the_way_back(up):
     assert set(E.values()) == {2} and (len(c.F) - n) % 8 == 0                  # still closed: the new rows run right round
 
 
+@pytest.mark.parametrize("skin, root", ((2.0, 1.04), (1.0, 1.4)))
+def test_a_lids_root_inside_the_head_lies_on_the_ball(skin, root):
+    """it turns all the way with the lid: 1.2 x the ball's radius out, it came out of the forehead. A root on the skin or outside stays"""
+    c = Cage(Sculpt(_ball(skin * R, EYE))); _lid(c); x = np.linspace(-0.04, 0.04, 30)
+    c.lid(EYE + np.stack([x, np.full(30, -0.07), np.full(30, 0.01)], 1), EYE, R)
+    back = [np.linalg.norm(c.V[i] - EYE) / R for i in range(5)]; assert np.allclose(back, root, atol=0.01), back
+
+
 def test_a_lid_without_a_lining_is_refused():
     c = Cage(Sculpt(_ball(R, EYE))); edge = _lid(c); c.groups["lid"] = {i: 1.0 for i in c.groups["lid"] if i <= max(edge)}
     with pytest.raises(ValueError, match="lining"):
