@@ -318,7 +318,8 @@ the part, 0.5 on its root ring):
 Points run down the MIDDLE of the tail or ear, a joint where it should bend (3-5 for a tail). A tail or ear without a group
 takes the skin bone heat gives it (a softer root); a lid needs its group. Where the tail's share is a half or more, the thighs have none.
 A LID IS PART OF A BALL round the eyeball's centre, so that it slides over the eye: a skin fold or a half shell 3-5 % outside
-the ball (retopo_press holds the outer face of these groups at least 3 % outside: subdividing draws a coarse shell inside),
+the ball (retopo_press leaves these groups where you draw them, not on the sculpt, and holds their outer face at least 3 %
+outside: subdividing draws a coarse shell inside),
 reaching far enough back under the brow to cover the eye when it has turned down. It hinges at the centre of the eyeball
 `retopo_primitives` knows; `axis` runs from corner to corner of the eye (turned, for an eye that faces outward);
 `shut` / `wide` are degrees from rest. In the game a POSITIVE turn about the bone's own x shuts any lid, upper or lower,

@@ -143,7 +143,7 @@ def _ply(path, V, F):
     path.write_text(head + "\n".join(" ".join(f"{x:.6f}" for x in v) for v in V) + "\n" + "\n".join(" ".join(map(str, [len(f), *f])) for f in F) + "\n")
 
 
-def _figure(d, centre=C):
+def _figure(d, centre=C, lids=(1.05, 1.05)):
     """low.ply (body + tail in one skin), a lid shell and an eyeball a side"""
     lo, h = np.array([-0.45, -0.3, -0.42]), 0.028; n = np.ceil((np.array([0.45, 0.32, 0.85]) - lo) / h).astype(int)
     P = np.stack(np.meshgrid(*[lo[k] + h * np.arange(n[k]) for k in range(3)], indexing="ij"), -1)
@@ -154,7 +154,7 @@ def _figure(d, centre=C):
         f = np.minimum(f, _cap(P, a, b, 0.032))
     V, t, _, _ = marching_cubes(f, 0); V = V * h + lo; _ply(d / "low.ply", V, t[:, ::-1])
     for k, (s, side) in enumerate(((1, "L"), (-1, "R"))):                           # the lid: a half shell over the ball's top, shut by a quarter turn
-        for name, (v, q), c in ((f"part_lid_{side}_low", _ball(1.05 * R, True), C), (f"eye_{k}", _ball(R), centre)):
+        for name, (v, q), c in ((f"part_lid_{side}_low", _ball(lids[k] * R, True), C), (f"eye_{k}", _ball(R), centre)):
             _ply(d / f"{name}.ply", v + c * [s, 1, 1], q)
     (d / "props.json").write_text(json.dumps({"eyes": EYES, "props": [], "cut_parts": [{"name": "lid_L", "bone": "LeftEyeLid"}, {"name": "lid_R", "bone": "RightEyeLid"}]}))
     return V
@@ -210,8 +210,9 @@ def test_the_lid_check_says_shut_short_and_off_its_hinge(tmp_path):
     for side in ("Left", "Right"):
         e = r[side]; s = e["seen"]; assert s["shut"] <= X.SEEN and s["wide"] > s["rest"] > s["half"] > 5 and e["lifts_mm"] < 0.1 and e["sinks_mm"] < 0.1 and not e["loose"], (side, e)
     assert len(X.lid_lines(r)) == 2, X.lid_lines(r)                                               # one line an eye: nothing to do
-    _rig(tmp_path / "short", {"lids": {"upper": {"shut": 60}}}); r = look(tmp_path / "short"); said = "\n".join(X.lid_lines(r))
+    _rig(tmp_path / "short", {"lids": {"upper": {"shut": 60}}}, lids=(1.05, 0.985)); r = look(tmp_path / "short"); said = "\n".join(X.lid_lines(r))
     assert r["Left"]["seen"]["shut"] > 5 and "below the middle" in said and 84 <= r["Left"]["best"]["turn"]["upper"] <= 96 and "Turned further it does" in said, said
+    assert max(r["Left"]["through"].values()) == 0 and r["Right"]["through"]["shut"] > 5 and "THE BALL POKES THROUGH THE LID" in said, said      # the right one lies in the ball
     off = C + [0, -0.006, 0.006]                                                                  # the ball is not where the hinge is
     _rig(tmp_path / "off", {"lids": {"upper": {"shut": 90}}}, centre=off); r = look(tmp_path / "off"); said = "\n".join(X.lid_lines(r))
     assert r["Left"]["sinks_mm"] > 1 and "CUTS INTO THE BALL" in said and r["Left"]["lifts_mm"] > 1 and "GAPES" in said, said
