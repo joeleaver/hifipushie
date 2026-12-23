@@ -1,5 +1,4 @@
 # Artist retopo (a fused concept sculpt -> rigged game character): STATE 2026-11-17
-
 Director 2026-11-17: cartoon / Pixar / non-realistic characters and most organic shapes go concept -> oxidegen
 make_point_cloud (mesh_ply) -> THIS -> rig -> ROM -> refine. It replaces loop-plan (branch loop-plan stays unmerged,
 untouched) and limb loops. Codified from the oxidegen spike artifacts/budget3d_spike/retopo/ (3 rounds, Mabel +
@@ -31,8 +30,7 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 ## 2026-12-21: told, not guessed; nothing overwritten (branch puddles-retopo-lessons)
 - retopo_repose: the caller marks each hand and a loop round the arm's root (artretopo_arm, artretopo_patch); no Blender.
 - start / clean / repose each make a new sculpt; state.json says which is current (artretopo_state); made.json ties cage
-  -> press -> bake -> fill -> rig -> rom by content (artretopo_made). Old run folders are refused.
-- Still to do: port the regression kit (run.py: the old layout).
+  -> press -> bake -> fill -> rig -> rom by content (artretopo_made). Old run folders are refused. Still to do: port run.py.
 
 ## 2026-12-22: weighed as it ships (branch retopo-rig-weights)
 - Weights on a copy welded along the UV seams, four bones a vertex (artretopo_skin); retopo_rom reports seam_gap_mm: 76 / 21 mm -> 0.
@@ -40,8 +38,7 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 ## 2026-12-23: weights over all poses (branch claude/racer-improvements-6f92f0)
 - artretopo_posefit: shares solved over the 20 poses + mirror images; retopo_rom counts turned_over (seen; LOD1). Unwrap keeps
   lengths; the gutter is filled whole; the press counts what is out of its reach. Proof: /mnt/data/hifipushie/racer-proof.
-- Turned over, 20 poses summed, ours / the scripts' approved file: Mabel 8 / 413, Marmalade 0 / 938; 14 unseen poses 9 / 442, 29 / 752.
-- Traps: a wholly pinned cage counts as invented skin and is baked without its colour (black).
+- Turned over, 20 poses summed, ours / the scripts' approved file: Mabel 8 / 413, Marmalade 0 / 938; 14 unseen poses 9 / 442, 29 / 752. Trap: a wholly pinned cage bakes black.
 - Blind look: a near tie with the approved files. More EVEN makes the back ridges worse (tried 20, 60). Open: faint ridges on the back beside a moved shoulder; Mabel's 8 (leg poses).
 
 ## 2026-12-23: tail, ears, eyelids (branch claude/racer-lids)
@@ -51,10 +48,13 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
   Turned over: 0 in every pose but lids_shut (skin folding under the brow: 190, 104; approved 78, 12).
 - Proof: /mnt/data/hifipushie/racer-lids. Open: a cream patch on Marmalade's dark lid (nose side, the sculpt's colour there), small crumples
   at the lid's inner corner, lumps on top of a raised tail's root; a separate lid piece is tested on a made-up shape only.
-
 ## 2026-12-23: colour round the eyes (branch claude/racer-smears)
 - Black smears, chin dashes and torn patch edges are gone on both racers, LOD1 too: what its rays missed, or hit deep past a nearer surface, comes from the
   finished full mesh (blender_artretopo_lod). By vertex, or by "invented skin", was worse. Proof: /mnt/data/hifipushie/racer-smears/f2.
 - Open: retopo_primitives keeps only the biggest piece and drops the rest unnamed (Mabel's horns); nothing says when a cage skips a feature
-  (her nostrils: normal map only); fitting the cage to its own smoothed surface failed (creases doubled), so a brow needs its edge in the cage.
-NEXT: Marmalade's brow and muzzle balls in the cage (branch claude/racer-limitfit-da77e4); then dropped pieces and nostrils; then seat and grip.
+  (her nostrils: normal map only); a brow needs its edge in the cage (fitting the cage to its own smoothed surface doubled creases).
+
+## 2026-12-23: a loop's own line (branch claude/racer-limitfit-da77e4)
+- `c.follow` + artretopo_lines: cage and press report how far a loop strays from its line. It only checks. Marmalade's face redrawn by hand outside the
+  repo, pressed in Blender: brow 16.5 deg (sculpt 17, was 52-62), muzzle 1.5 mm off (was 5.4), sharp edges 63 = 63; folded quads 10, was 2 (outer eye corners).
+NEXT: cage methods that DRAW it (trace a line, rings 8 to 12 / 16, land a rim, eye, ball / pit); then Mabel's nostrils; bake, rig, pose; seat and grip.
