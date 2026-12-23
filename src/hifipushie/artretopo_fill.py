@@ -102,7 +102,7 @@ def repair(D: str, tag: str, out_dir: str, part: bool = False) -> dict:
     inv = _grey(_read(j(f"{tag}_invented.png")))
     beside, dif = _grey(_read(j(f"{tag}_beside.png"))), _read(j(f"{tag}_diffused.png"))
     lod = tag == "lod1" and os.path.exists(j("lod1_at.npy"))
-    if lod:      # the full mesh, mended already, at the same place: its colour; a hit too deep is a miss
+    if lod:      # the full mesh, mended already, at the same place: its colour; a hit past a nearer surface is a miss
         at = np.load(j("lod1_at.npy")); known = np.isfinite(at[..., 0])
         y, x = nd.distance_transform_edt(~known, return_distances=False, return_indices=True); at = at[y, x]
         there = lambda a: a[np.clip(((1 - at[..., 1]) * a.shape[0]).astype(int), 0, a.shape[0] - 1), np.clip((at[..., 0] * a.shape[1]).astype(int), 0, a.shape[1] - 1)]
