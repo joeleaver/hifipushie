@@ -61,6 +61,14 @@ def test_an_invented_islands_edge_takes_no_other_islands_colour(tmp_path):
     assert np.abs(c[:, 26:] - cream).max() <= 2
 
 
+def test_an_invented_patch_the_bake_missed_is_its_own_colour_beside_a_plain_miss(tmp_path):
+    """the lid's missed texels, three more missed ones between them and the gutter, a cream island with tilted normals across it"""
+    dark, cream, tilt = (30, 26, 24), (230, 220, 200), (90, 128, 230); isl = FULL(); isl[:, 22:26] = 0; col, nor = FLAT(cream), FLAT(tilt); col[:, :26] = 0
+    cov, inv, dif = isl.copy(), FULL(0), FLAT(cream); cov[:, :22] = 0; inv[:, :19] = 255; dif[:, :24] = dark
+    c, n, _ = _maps(tmp_path, color=col, normal=nor, cover=cov, island=isl, invented=inv, diffused=dif)
+    assert np.abs(c[:, :19] - dark).max() <= 2 and np.abs(n[:, :19] - (128, 128, 255)).max() <= 2, (c[24, 12:22, 0], n[24, 12:22, 0])
+
+
 def test_what_the_bake_wrongly_hit_does_not_show_at_an_invented_islands_edge(tmp_path):
     """a dark lid whose rays hit the white eyeball: no white rim along its island's border"""
     dark = (30, 26, 24); isl, inv = FULL(), FULL(0); isl[:, 22:26] = 0; inv[:, :22] = 255; dif = FLAT(); dif[:, :24] = dark; col = FLAT(); col[:, :24] = 240
