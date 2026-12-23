@@ -25,6 +25,8 @@ import math
 import numpy as np
 
 BAG = ((0.95, 0.005, 0.0015), (0.75, 0.018, 0.016), (0.5, 0.04, 0.022))
+LIPS_BAG = ((0.8, 0.16, 0.12), (0.6, 0.36, 0.14))  # closed lips' bag: as BAG, but depth and height are shares of the line's width
+BACK = 0.4                       # how much of the jaw's opening the back of that bag takes
 
 
 def sock(cage, mouth, mc, shrink, depth, height):
@@ -67,13 +69,19 @@ def build(cage, r1, r2, lip, gap=0.0005, bag=BAG, jaw_extra=(), nose=None):
 
 def notes(cage, near=0.004) -> list:
     """what to tell the artist: `mouth_inside` that reaches out onto the skin. It is painted dark, and fades over the faces beside
-    it: from the lips' own line, a dark band over the whole upper lip"""
+    it: from the lips' own line, a dark band over the whole upper lip. And a bag that sticks out of the head"""
     inside = set(cage.groups.get("mouth_inside", ())); rim = sorted({i for q in cage.F if not inside.issuperset(q) for i in q if i in inside})
     if not rim or cage.body is None:
         return []
+    mesh = cage.body.m; B = np.array([cage.V[i] for i in sorted(inside)]); q, k = mesh.closest(B)[:2]; way = 1 if mesh.signed_volume() >= 0 else -1
+    far = way * ((B - q) * np.asarray(mesh.face_normals)[k]).sum(1); w = int(far.argmax())
+    poke = [f"mouth_inside: the bag sticks {1e3 * far[w]:.0f} mm out of the sculpt at {B[w].round(3).tolist()}: give c.lips (or c.mouth) a bag that is lower, "
+            "narrower or less deep"] if far[w] > 0.001 else []
     P = np.array([cage.V[i] for i in rim]); off = np.linalg.norm(cage.body.closest(P) - P, axis=1); out = np.flatnonzero(off < near)
-    return [f"mouth_inside: {len(out)} of its outermost vertices lie on the skin (first at {P[out[0]].round(3).tolist()}): the dark paint of the inside will "
-            "run out over the lips from there. End the group a ring behind the lips (c.lips and c.mouth do)"] if len(out) else []
+    if not len(out):
+        return poke
+    return poke + [f"mouth_inside: {len(out)} of its outermost vertices lie on the skin (first at {P[out[0]].round(3).tolist()}): the dark paint of the inside will "
+            "run out over the lips from there. End the group a ring behind the lips (c.lips and c.mouth do)"]
 
 
 def _groups(cage, mouth, rings, cap, jaw_extra=()):
@@ -89,12 +97,34 @@ def _groups(cage, mouth, rings, cap, jaw_extra=()):
     cage.groups["mouth_inside"] = (set(rings[-1]) | set(cap.values())) - set(mouth)
 
 
-def _share_opening(cage, rings, cap):
-    """the bag's sides and its back wall follow the jaw by their height, all of it at the floor and none at the roof: with the lower half
-    on the jaw and the upper on the head, the one row of quads between them took the whole opening (a curtain across the open mouth)"""
-    for ids in rings[:-1] + [list(rings[-1]) + list(cap.values())]:
-        z = np.array([cage.V[i][2] for i in ids]); lo, hi = z.min(), z.max()
-        cage.groups["jaw"].update({i: float(w) for i, w in zip(ids, (hi - z) / max(hi - lo, 1e-9))})
+def _shape_bag(cage, mouth, rings, cap, bag):
+    """each ring is the lips' own line drawn in, and as tall as asked: it keeps the line's bend and the lips' spacing. A flat ellipse
+    lies beside the corners of a mouth that runs round a muzzle, not behind them, and crowds its points together at its two
+    ends: slivers there that stretch many times over and turn over as the mouth opens"""
+    n = len(mouth); M = np.array([cage.V[i] for i in mouth]); mid = M.mean(0); tall = -0.5 * np.sin(2 * np.pi * np.arange(n) / n)
+    for ids, (shrink, depth, height) in zip(rings, bag):
+        for i, p in zip(ids, mid + (M - mid) * [shrink, 1, shrink] + np.outer(tall, [0, 0, height]) + [0, depth, 0]):
+            cage.V[i] = p
+    for (i, j), v in cap.items():                               # the wall's middle, between its floor and its roof
+        if v not in rings[-1]:
+            cage.V[v] = (np.asarray(cage.V[cap[i, 0]]) + cage.V[cap[i, 2]]) / 2
+
+
+def _share_opening(cage, lines, rings, cap):
+    """how much of the opening each point takes. Each lip bows away from its corners, which are half the jaw's, to its middle: with
+    the whole of it at the corner's first vertex, one short edge took half the opening. The bag's sides share it
+    out round the ring, the floor most and the roof least, and less of it further back: one row of quads between a floor that is all the
+    jaw's and a roof that is all the head's is a curtain across the open mouth.
+    lines: the loops that are the lips (the opening itself first)"""
+    P = np.array([cage.V[i] for i in lines[0]]); n = len(P); half = n // 2; jaw = cage.groups["jaw"]
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P[:half + 1], axis=0), axis=1))]
+    part = 0.5 * np.sin(np.pi * s / s[-1]); part = np.r_[part, -part[half - 1:0:-1]]
+    for ids in lines:
+        jaw.update({i: float(0.5 + d) for i, d in zip(ids, part)})
+    turn = 0.5 * np.sin(2 * np.pi * np.arange(n) / n)
+    for k, ids in enumerate(rings):
+        jaw.update({i: float(0.5 + (1 - (1 - BACK) * (k + 1) / len(rings)) * d) for i, d in zip(ids, turn)})
+    jaw.update({v: (jaw[cap[i, 0]] + jaw[cap[i, 2]]) / 2 for (i, j), v in cap.items() if v not in rings[-1]})
 
 
 def _beside(cage, P, out):
@@ -109,7 +139,7 @@ def _beside(cage, P, out):
     return np.array(Q)
 
 
-def lips(cage, line, n=16, out=0.012, tuck=0.0005, roll=0.003, bag=((0.75, 0.018, 0.016), (0.5, 0.04, 0.022))) -> dict:
+def lips(cage, line, n=16, out=0.012, tuck=0.0005, roll=0.003, bag=None) -> dict:
     """closed lips along a traced line, from one corner to the other: an opening of n vertices (corner, lower lip ..., corner, upper
     lip ...), all landed: the upper lip and the corners on the line, the lower lip `tuck` straight behind it. Shut to the eye, and still
     two lips: on the very same points, the rig, which joins what a UV seam cut apart, would sew the mouth up. Both
@@ -118,20 +148,21 @@ def lips(cage, line, n=16, out=0.012, tuck=0.0005, roll=0.003, bag=((0.75, 0.018
     Round them runs a supporting loop, `out` along the skin and square to the line (about as far as the lips' vertices stand apart;
     nearer, it folds at a corner): loops drawn from further out come in at a slant
     and fold where the line climbs to its corner. Join your loops to THAT one.
+    bag: (shrink, depth, height) per ring as for c.bag; left out, LIPS_BAG by the line's width. Each ring keeps the line's bend.
     Returns {"mouth": the opening, "support": the loop round it, in the same order}"""
     from .artretopo_trace import spread
     if n < 8 or n % 4:
         raise ValueError(f"lips: n {n}: 8, 12, 16 ... vertices round the opening")
     if roll <= 0 or out <= 0 or tuck <= 0:
         raise ValueError(f"lips: out {out}, tuck {tuck}, roll {roll}: metres, each more than 0")
-    half = n // 2; P = spread(line, half + 1)
+    half = n // 2; P = spread(line, half + 1); wide = float(np.linalg.norm(P[-1] - P[0])); bag = bag or [(a, b * wide, h * wide) for a, b, h in LIPS_BAG]
     low = [cage.add(p + [0, tuck if 0 < k < half else 0, 0]) for k, p in enumerate(P)]; high = [cage.add(P[k]) for k in range(half - 1, 0, -1)]
     mouth = low + high; cage.pin(mouth); cage.land(mouth); support = [cage.add(p) for p in _beside(cage, P, out)]; cage.bridge(support, mouth)
     inner = np.array([cage.V[i] for i in mouth]) + [0, roll, 0]; ends = [0, half]
     inner[ends] += 0.03 * (P.mean(0) - P[[0, -1]]) * [1, 0, 0]              # the corners a little in: the inside narrows from there
     inner[1:half, 2] -= 0.001; inner[half + 1:, 2] += 0.001
     ring = cage.bridge_new(mouth, list(inner), pin=True); had = cage.groups.get("jaw", {}); had = dict(had) if isinstance(had, dict) else dict.fromkeys(had, 1.0)
-    rings, cap = cage.bag(ring, bag); _groups(cage, mouth, [ring] + rings, cap); _share_opening(cage, rings, cap); cage.groups["jaw"] = {**had, **cage.groups["jaw"]}
-    cage.groups["jaw"].update({support[k]: 1.0 for k in range(1, half)} | {support[k]: 0.5 for k in (0, half)})
+    rings, cap = cage.bag(ring, bag); _shape_bag(cage, mouth, rings, cap, bag); _groups(cage, mouth, [ring] + rings, cap)
+    _share_opening(cage, [mouth, ring, support], rings, cap); cage.groups["jaw"] = {**had, **cage.groups["jaw"]}
     cage.seam(mouth); cage.follow("lower lip", low, line); cage.follow("upper lip", [low[0]] + high[::-1] + [low[-1]], line)
     return {"mouth": mouth, "support": support}

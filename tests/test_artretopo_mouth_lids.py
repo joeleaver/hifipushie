@@ -4,7 +4,7 @@ import pytest
 
 from hifipushie import artretopo_mouth as mouth
 from hifipushie.artretopo_cage import Cage
-from hifipushie.artretopo_land import _weights, _wound, pressed
+from hifipushie.artretopo_land import _shared, _weights, _wound, pressed
 from hifipushie.artretopo_lines import smoothed
 from hifipushie.artretopo_mesh import Mesh
 from hifipushie.artretopo_sculpt import Sculpt
@@ -43,10 +43,10 @@ def _head(shape):
     return Sculpt(_ball(HEAD, n=120, grow=grow))
 
 
-def _mouth(c, shape, **kw):
+def _mouth(c, shape, way=1, **kw):
     x = np.linspace(-0.05, 0.05, 41); line = np.array([c.front(a, b - 0.031) for a, b in zip(x, LINES[shape](x))]); a = np.arange(16) * np.pi / 8
     up = lambda x: float(LINES[shape](np.clip(x, -0.05, 0.05)))
-    hole = [c.add(c.front(0.095 * np.cos(t), up(0.095 * np.cos(t)) - 0.03 + 0.06 * np.sin(t))) for t in a]; lips = c.lips(line, **kw)
+    hole = [c.add(c.front(0.095 * np.cos(t), up(0.095 * np.cos(t)) - 0.03 + 0.06 * np.sin(t))) for t in a]; lips = c.lips(line[::way], **kw)
     c.loops(hole, lips["support"], at=(0.5,)); _rest(c, hole); return line, lips["mouth"]
 
 
@@ -82,12 +82,34 @@ def test_closed_lips_are_shut_and_end_where_the_line_does(shape, tmp_path):
     assert not len(folded)
 
 
-def test_the_bag_opens_as_a_whole():
-    """the jaw's share falls from the bag's floor to its roof step by step; one row between all and nothing was a curtain across the open mouth"""
-    c = Cage(_head("flat")); _, lips = _mouth(c, "flat"); jaw = c.groups["jaw"]; inside = set(c.groups["mouth_inside"])
-    e = np.array([(i, j) for q in c.F if inside.issuperset(q) for i, j in zip(q, q[1:] + q[:1])]); w = np.array([[jaw.get(int(i), 0.0) for i in x] for x in e])
-    z = np.array([c.V[i][2] for i in inside]); at = np.array([jaw.get(i, 0.0) for i in inside]); assert len(e) and np.abs(w[:, 0] - w[:, 1]).max() < 0.75
-    assert np.allclose(at, (z.max() - z) / np.ptp(z), atol=1e-6)
+def _opened(c, Q, H, at, hinge, deg=20.0):
+    """the pressed head with its jaw dropped, weighted as the rig weights it: the cage's shares, smoothed four times along the edges"""
+    jaw = c.groups["jaw"]; w = np.zeros(len(at)); w[[at[i] for i in jaw]] = list(jaw.values()); w = _shared(w, _wound([[at[i] for i in q] for q in c.F]), 2)
+    E = np.unique(np.sort(np.vstack([H[:, [j, (j + 1) % 4]] for j in range(4)]), 1), axis=0); n = np.bincount(E.ravel(), minlength=len(w))
+    for _ in range(4):
+        w = (w + (np.bincount(E[:, 0], w[E[:, 1]], len(w)) + np.bincount(E[:, 1], w[E[:, 0]], len(w))) / n) / 2
+    a = np.radians(deg); T = np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]]); d = Q - hinge; X = Q + w[:, None] * (d @ T.T - d)
+    size = lambda P: np.linalg.norm(P[E[:, 0]] - P[E[:, 1]], axis=1); return X, size(X) / size(Q)
+
+
+@pytest.mark.parametrize("way", (1, -1))
+@pytest.mark.parametrize("shape", ("flat", "smile", "sulk"))
+def test_lips_open_on_a_dark_hollow(shape, way, tmp_path):
+    """no wall behind the lips, and no short edge that takes the opening: whichever side the line was drawn from"""
+    c = Cage(_head(shape)); line, lips = _mouth(c, shape, way=way); Q, H, at, _ = _out(c, tmp_path); X, grown = _opened(c, Q, H, at, np.array([0, 0, 0.0]))
+    T = np.vstack([H[:, [0, 1, 2]], H[:, [0, 2, 3]]])
+    m = Mesh(X, T, weld=False); deep = []
+    for k in (3, 4, 5):                                          # between the lips, over the middle half of the mouth
+        up, low = X[at[lips[16 - k]]], X[at[lips[k]]]
+        for t in (0.25, 0.5, 0.75):
+            o = low + t * (up - low) - [0, 0.1, 0]; deep.append(m.rays(o, np.array([0, 1.0, 0])).min() - 0.1)
+    gap = min(X[at[lips[16 - k]]][2] - X[at[lips[k]]][2] for k in (3, 4, 5)); print(shape, way, "worst", grown.max().round(2), "deep", np.round(1e3 * min(deep), 1), "gap", np.round(1e3 * gap, 1))
+    assert gap > 0.03 and min(deep) > 0.015
+    assert grown.max() < 5                                       # a mouth half as high as wide; 9 to 17 with a flat bag and the whole jaw at the corners
+
+
+def test_a_bag_that_sticks_out_of_the_head_is_told():
+    c = Cage(_head("flat")); _mouth(c, "flat", bag=((0.8, 0.02, 0.02), (0.6, 0.04, 0.4))); assert any("sticks" in note for note in mouth.notes(c))
 
 
 def test_an_inside_that_reaches_the_lips_is_told():
