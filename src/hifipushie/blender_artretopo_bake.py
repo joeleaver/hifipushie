@@ -272,6 +272,8 @@ if full is not None:
         # bakes the skin colour)
         lim = cp.get("near", 0.01) if cp else 0.008
         near_ = EYES.unseen(o, bb, P["eyes"]) if lid else {v.index: 1.0 for v in o.data.vertices if bb.find_nearest(o.matrix_world @ v.co)[3] < lim}
+        if lid and not near_:
+            out.setdefault("lids_wholly_hidden_at_rest", []).append(o.name)     # no colour to read or to spread: paint it, or open the brow
         vertex_mask(o, near_, f"{o.name}_invented", res_)
 LOD = None
 if os.path.exists(f"{D}/lod1.ply"):          # LOD1: its own UVs on the same seams, its own (smaller) bake

@@ -263,13 +263,14 @@ def test_a_lid_that_is_its_own_piece_stays_on_its_ball(tmp_path, lid):
 
 @pytest.mark.slow
 def test_a_lid_that_is_its_own_piece_never_takes_the_eyes_colour(tmp_path):
-    """a red lid that shows below a blue brow, a white eyeball going on under both: the lid's hidden part is red too"""
+    """a red lid that shows below a blue brow, a white eyeball going on under both, and past the sculpt's lid by the cage's last 10 degrees:
+    the lid is red where it is hidden and where it shows"""
     from PIL import Image
 
     from hifipushie.artretopo_fill import repair
     from hifipushie.artretopo_mesh import write_ply
     paint = lambda V, c: np.tile((*c, 255), (len(V), 1))
-    bv, bf = _ball(R); bv = bv + C; sv, sf, _ = _band(1.05, 1.04, 58, 85); wv, wf, seams = _band(1.6, 1.55, 5, 60); lv, lf, cut = _band(1.05, 0.97, 15, 85)
+    bv, bf = _ball(R); bv = bv + C; sv, sf, _ = _band(1.05, 1.04, 58, 75); wv, wf, seams = _band(1.6, 1.55, 5, 60); lv, lf, cut = _band(1.05, 0.97, 15, 85)
     V, F, K = [], [], []
     for v, f, c in ((bv, bf, (240, 240, 240)), (sv, sf, (200, 20, 20)), (wv, wf, (20, 20, 200))):
         F += [[i + sum(map(len, V)) for i in q] for q in f]; V.append(v); K.append(paint(v, c))

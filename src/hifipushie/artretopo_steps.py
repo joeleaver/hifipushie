@@ -176,7 +176,7 @@ def rig(name: str, joints: dict, helpers=HELPERS, helper_smooth: int = 6, jaw_sm
             raise ValueError(f"joint {j} is at x = {joints[j][0]}: paired joints are given for the LEFT side (+x)")
     read = lambda f: json.loads((d / f).read_text()) if (d / f).exists() else {}
     known = read("props.json"); built = extra.resolve(joints, known.get("eyes", []))
-    rigged = {s[4:] for s in _part_lows(d)}; pieces = [c for c in known.get("cut_parts", []) if c["name"] in rigged]     # no cage yet: not in the rig
+    rigged = {s[4:] for s in (_part_lows(d) if src == "low" else made.read(d)["steps"]["bake"]["of"]) if s.startswith("low:")}; pieces = [c for c in known.get("cut_parts", []) if c["name"] in rigged]     # no cage yet: not in the rig
     alone = extra.followed(built, read("low_groups.json"), pieces)
     lows = _part_lows(d) if src == "low" else []; of = made.begin(d, "rig", src, *lows)
     (d / "joints.json").write_text(json.dumps(joints, indent=1))
