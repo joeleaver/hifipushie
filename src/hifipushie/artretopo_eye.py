@@ -1,16 +1,16 @@
 """Artist retopo: an eye that stands out as a ball (`Cage.eye`): its rim, a supporting loop, and the pocket behind it.
 
-On a sculpt the ball simply meets the face. So the rim lies on the line where it does (artretopo_trace.meets), a hair INSIDE the ball,
-and the skin runs straight in: a rim that stands off the ball, or turns into its pocket in front of it, is a ring round the eye like a
-goggle's. Where a brow hangs over the eye the rim is the brow's own lower edge (`brow`, a traced ridge) and the pocket goes up behind it,
+On a sculpt the ball simply meets the face. So from the line where it does (artretopo_trace.meets) the skin runs on in its own slope, the
+rim lies SINK deep INSIDE the ball, and only there does it turn into the pocket: a turn takes a few mm, and one that lies at the ball's
+surface or in front of it is a ring round the eye like a goggle's. Where a brow hangs over the eye the rim is the brow's own lower edge (`brow`, a traced ridge) and the pocket goes up behind it,
 with room for a lid between brow and ball. Outside in:
-  hole (yours, any count) -> loops `hold` from the support (half way where the hole is near) -> support (on the skin, `out` from the rim) -> rim -> pocket -> the lid's outer ring, or closed inside the ball.
+  hole (yours, any count) -> loops `hold` from the support (half way where the hole is near) -> support (on the skin, `out` from the line) -> rim -> pocket -> the lid's outer ring, or closed inside the ball.
 Rim and support are pinned and landed: they come out where they are drawn."""
 from __future__ import annotations
 
 import numpy as np
 
-SINK = 0.0005               # how far inside the ball the rim lies where the ball meets the face
+SINK = 0.003                # how far inside the ball the rim lies where the ball meets the face: a rim turns over a few mm, and the turn is not to be seen
 HOOD = 0.05                 # the pocket under a brow runs this far outside the ball (of its radius): a lid at 3-5 % turns beneath it
 
 
@@ -25,10 +25,16 @@ def _outward(P, axis):
 
 
 def _run_on(skin, p, before, after, way, c, r):
-    """from p on the skin, down its slope toward the ball, to where it is r from the ball's centre (straight in where it never is)"""
+    """(from p on the skin, down its slope toward the ball, to where it is r from the ball's centre, straight in where it never is; the
+    slope: the way the skin was going there)"""
     m = _unit(skin.normal_at(p)); s = _unit(np.cross(m, after - before)); s = -s if s @ way > 0 else s; w = p - c
     B, D = w @ s, (w @ s) ** 2 - (w @ w - r * r); t = -B - np.sqrt(D) if D > 0 else np.inf
-    return p + t * s if 0 <= t < 0.012 else c + r * _unit(w)
+    q = p + t * s if 0 <= t < 0.02 else c + r * _unit(w); return q, s
+
+
+def _under(P, c, r):
+    """points no further than r from c: the others straight in to it"""
+    w = P - c; return c + w * np.minimum(1, r / np.linalg.norm(w, axis=1))[:, None]
 
 
 def build(cage, hole, centre, R, brow=None, n=12, out=0.008, gap=0.003, lid=None, hold=(0.02,)) -> dict:
@@ -38,9 +44,9 @@ def build(cage, hole, centre, R, brow=None, n=12, out=0.008, gap=0.003, lid=None
         brow = np.asarray(brow, float); edge = splice(edge, brow); ends = brow[[0, -1]]
     P = spread(edge, n, closed=True, at=ends); axis = _unit(P.mean(0) - c)
     hood = np.zeros(n, bool) if brow is None else np.array([np.linalg.norm(brow - p, axis=1).min() < 0.003 for p in P])
-    way = _outward(P, axis)
+    way = _outward(P, axis); slope = -way; old = P.copy()
     for i in np.nonzero(~hood)[0]:                          # the skin, run on in its own slope until it is in the ball
-        P[i] = _run_on(cage.body, P[i], P[i - 1], P[(i + 1) % n], way[i], c, R - SINK)
+        P[i], slope[i] = _run_on(cage.body, old[i], old[i - 1], old[(i + 1) % n], way[i], c, R - SINK)
     S = []
     for p, o in zip(P, way):                                # seen from in front of the eye, so a brow's face and not its underside
         q = p + out * o
@@ -49,7 +55,7 @@ def build(cage, hole, centre, R, brow=None, n=12, out=0.008, gap=0.003, lid=None
         except ValueError:
             S.append(cage.closest(q))
     S = np.array(S); d = _unit(P - c); rim = P
-    pocket = np.where(hood[:, None], c + R * (1 + HOOD) * _unit(d + 0.14 * _unit(way - (way * d).sum(1)[:, None] * d)), c + 0.93 * R * d)
+    pocket = np.where(hood[:, None], c + R * (1 + HOOD) * _unit(d + 0.14 * _unit(way - (way * d).sum(1)[:, None] * d)), _under(P + out * slope, c, 0.93 * R))
     H = np.array([cage.V[i] for i in hole]); flat = lambda X: np.stack([(X - c) @ e for e in _frame(axis)], 1)
     from .artretopo_poly import Poly
     loop = Poly(flat(H)); bad = [i for i, q in enumerate(flat(S)) if not loop.contains(q)]
