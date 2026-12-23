@@ -142,6 +142,27 @@ def test_a_process_of_ours_that_cannot_be_read_may_be_using_it(tmp_path, monkeyp
         p.wait()
 
 
+def test_a_link_that_cannot_be_followed_on_a_command_line_stops_nothing(tmp_path):
+    """`stat /proc/1/exe` running anywhere refused every sweep: another user's process, whose links only its owner reads.
+    What the same command line names after it is still protected, through links too."""
+    try:
+        os.readlink("/proc/1/exe")
+        pytest.skip("this user may read process 1")
+    except PermissionError:
+        pass
+    f = tmp_path / "model.glb"
+    f.write_text("x")
+    (tmp_path / "way").symlink_to(f)
+    code = "import time; print(1, flush=True); time.sleep(60)"
+    p = subprocess.Popen([sys.executable, "-c", code, "/proc/1/exe", str(tmp_path / "way")], stdout=subprocess.PIPE)
+    try:
+        p.stdout.readline()
+        assert {"/proc/1/exe", os.path.realpath(f)} <= disk_protect.open_paths()
+    finally:
+        p.kill()
+        p.wait()
+
+
 def test_unmarked_folders_are_never_swept(tmp_path):
     d = tmp_path / "suite_home_old"
     d.mkdir()

@@ -152,7 +152,11 @@ def open_paths() -> set:
                 out.add(ln[i:])
         for x in text.split(b"\0"):
             if x[:1] == b"/":
-                out.add(os.path.realpath(os.fsdecode(x)))
+                name = os.fsdecode(x)
+                try:
+                    out.add(os.path.realpath(name))
+                except OSError:  # (goes through another user's /proc/<pid> link, or a process that just ended: kept as spelled)
+                    out.add(os.path.normpath(name))
     out.discard("/")
     return out
 
