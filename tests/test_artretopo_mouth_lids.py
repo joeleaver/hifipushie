@@ -171,6 +171,19 @@ def test_a_lids_root_inside_the_head_lies_on_the_ball(skin, root):
     back = [np.linalg.norm(c.V[i] - EYE) / R for i in range(5)]; assert np.allclose(back, root, atol=0.01), back
 
 
+@pytest.mark.parametrize("kind", (dict, set, list))
+def test_a_lids_new_rows_are_the_lids_whatever_kind_its_group_is(kind):
+    """left out of the group they stay behind when the lid shuts. A group beside it that the lid's vertices are partly in: shares"""
+    c = Cage(Sculpt(_ball(R, EYE))); _lid(c); root = range(5); n = len(c.V); lid = c.groups["lid"]; x = np.linspace(-0.04, 0.04, 30)
+    c.groups = {"lid": kind(lid), "freeze": kind(lid), "tail": kind(dict.fromkeys(root, 1.0))}
+    c.lid(EYE + np.stack([x, np.full(30, -0.07), np.full(30, 0.01)], 1), EYE, R)
+    added = set(range(n, len(c.V))); assert added and isinstance(c.groups["lid"], kind) and len(c.groups["lid"]) == len(set(c.groups["lid"]))
+    for name in ("lid", "freeze"):
+        got = added & set(c.groups[name]); assert len(got) == len(added) * 5 // 8, (name, len(got), len(added))      # five of each ring's eight
+    tail = c.groups["tail"]; near = next(iter(q for q in c.F if set(q) & set(root) and set(q) & added))
+    assert isinstance(tail, dict) and all(0 < tail.get(i, 0) < 1 for i in set(near) & added & set(c.groups["lid"])) and all(tail[i] == 1 for i in root)
+
+
 def test_a_lid_without_a_lining_is_refused():
     c = Cage(Sculpt(_ball(R, EYE))); edge = _lid(c); c.groups["lid"] = {i: 1.0 for i in c.groups["lid"] if i <= max(edge)}
     with pytest.raises(ValueError, match="lining"):
@@ -187,3 +200,11 @@ def test_a_mouth_line_and_its_reverse_give_the_same_bag():
         q = [np.array([c.V[i] for i in f]) for f in c.F if set(f) <= set(deep) | set(out["mouth"])]
         got.append(np.sort([np.linalg.norm(p - np.roll(p, 1, 0), axis=1).max() for p in q]))
     assert np.allclose(got[0], got[1], atol=1e-5), (got[0][-3:], got[1][-3:])
+
+
+@pytest.mark.parametrize("kind", (dict, set, list))
+def test_lips_add_to_the_groups_that_are_there(kind):
+    """a frozen patch and another mouth's inside are still theirs"""
+    c = Cage(_head("flat")); a, b = (c.add([0, 0.01 * k, 0]) for k in (1, 2)); c.groups = {"freeze": kind({a: 1.0, b: 1.0}), "mouth_inside": kind({a: 1.0}), "jaw": kind({b: 1.0})}
+    _, lips = _mouth(c, "flat"); g = c.groups; assert {a, b} | set(lips) <= set(g["freeze"]) and a in g["mouth_inside"] and len(g["mouth_inside"]) > 5
+    assert g["jaw"][b] == 1 and 0.5 < g["jaw"][lips[4]] <= 1

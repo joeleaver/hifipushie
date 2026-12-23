@@ -85,16 +85,18 @@ def notes(cage, near=0.004) -> list:
 
 
 def _groups(cage, mouth, rings, cap, jaw_extra=()):
-    """jaw, freeze and mouth_inside for an opening (corner, lower lip ..., corner, upper lip ...) and the bag behind it"""
+    """jaw, freeze and mouth_inside for an opening (corner, lower lip ..., corner, upper lip ...) and the bag behind it, added to what
+    these groups hold already: another mouth, a patch that is to stay as drawn"""
     half = len(mouth) // 2; jaw = {i: 1.0 for i in jaw_extra}
     for r_ in [mouth] + rings:
         jaw.update({r_[k]: 1.0 for k in range(1, half)})
     jaw.update({v: 1.0 for (_, j), v in cap.items() if j == 0})
     for r_ in [mouth] + rings:                    # corners stretch gradually
         jaw.update({r_[k]: 0.5 for k in (0, half)})
-    cage.groups["jaw"] = jaw
-    cage.groups["freeze"] = set(mouth) | {i for r_ in rings for i in r_} | set(cap.values())
-    cage.groups["mouth_inside"] = (set(rings[-1]) | set(cap.values())) - set(mouth)
+    new = {"jaw": jaw, "freeze": set(mouth) | {i for r_ in rings for i in r_} | set(cap.values()), "mouth_inside": (set(rings[-1]) | set(cap.values())) - set(mouth)}
+    for name, ids in new.items():
+        had = cage.groups.get(name, ()); weighted = lambda g: g if isinstance(g, dict) else dict.fromkeys(g, 1.0)
+        cage.groups[name] = {**weighted(had), **weighted(ids)} if isinstance(had, dict) or isinstance(ids, dict) else set(had) | ids
 
 
 def _shape_bag(cage, mouth, rings, cap, bag):
@@ -161,8 +163,8 @@ def lips(cage, line, n=16, out=0.012, tuck=0.0005, roll=0.003, bag=None) -> dict
     inner = np.array([cage.V[i] for i in mouth]) + [0, roll, 0]; ends = [0, half]
     inner[ends] += 0.03 * (P.mean(0) - P[[0, -1]]) * [1, 0, 0]              # the corners a little in: the inside narrows from there
     inner[1:half, 2] -= 0.001; inner[half + 1:, 2] += 0.001
-    ring = cage.bridge_new(mouth, list(inner), pin=True); had = cage.groups.get("jaw", {}); had = dict(had) if isinstance(had, dict) else dict.fromkeys(had, 1.0)
+    ring = cage.bridge_new(mouth, list(inner), pin=True)
     rings, cap = cage.bag(ring, bag); _shape_bag(cage, mouth, rings, cap, bag); _groups(cage, mouth, [ring] + rings, cap)
-    _share_opening(cage, [mouth, ring, support], rings, cap); cage.groups["jaw"] = {**had, **cage.groups["jaw"]}
+    _share_opening(cage, [mouth, ring, support], rings, cap)
     cage.seam(mouth); cage.follow("lower lip", low, line); cage.follow("upper lip", [low[0]] + high[::-1] + [low[-1]], line)
     return {"mouth": mouth, "support": support}

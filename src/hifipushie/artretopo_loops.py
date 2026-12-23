@@ -112,15 +112,32 @@ def join(cage, a, b, place=None, pin=False, plan=None) -> list:
     return new
 
 
-def _hand_on(cage, v, parts):
-    """a vertex between others takes its share of each weighted group from them"""
-    for name, g in cage.groups.items():
-        if isinstance(g, dict) and name not in DESIGNED:
-            w = sum(k * g.get(i, 0.0) for i, k in parts)
-            if w > 1e-6:
-                g[v] = float(w)
-        elif name == "head_only" and all(i in g for i, _ in parts):
-            g.add(v)
+def _weight(g, i) -> float:
+    """how much of a group vertex i is, whichever kind the group is: {vertex: weight}, or a set or list of vertices"""
+    return float(g.get(i, 0.0)) if isinstance(g, dict) else float(i in g)
+
+
+def _enter(cage, name, v, w):
+    """vertex v into a group by weight w. A set or list keeps its kind as long as all of v belongs; a share makes it {vertex: weight}"""
+    g = cage.groups[name]
+    if not isinstance(g, dict) and w < 1 - 1e-6:
+        g = cage.groups[name] = dict.fromkeys(g, 1.0)
+    if isinstance(g, dict):
+        g[v] = float(w)
+    elif isinstance(g, list):
+        g.append(v)
+    else:
+        cage.groups[name] = g = g if isinstance(g, set) else set(g); g.add(v)
+
+
+def _hand_on(cage, v, parts, designed=False):
+    """a vertex between others takes its share of each group from them; of one a vertex is in or not, only when all of them are in it
+    (head_only always; the DESIGNED ones when asked: a new row of a lid is the lid's)"""
+    for name in list(cage.groups):
+        got = [(k, _weight(cage.groups[name], i)) for i, k in parts]; w = sum(k * x for k, x in got)
+        whole = name in DESIGNED or name == "head_only"
+        if w > 1e-6 and (not whole or ((designed or name not in DESIGNED) and all(x > 0 for _, x in got))):
+            _enter(cage, name, v, w)
 
 
 def track(sculpt, p, q, axis, centre, n: int = 60) -> np.ndarray:

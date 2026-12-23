@@ -44,7 +44,7 @@ def _across(F, a, b) -> list:
 
 def fill(cage, shell, edge, part, c, r) -> int:
     """rows added between the shell's front row and what lies behind it, on the ball r from c, until none spans more than STEP; how many"""
-    from .artretopo_loops import DESIGNED, _hand_on
+    from .artretopo_loops import _hand_on
     at = lambda i: np.asarray(cage.V[i], float) - c; mid = shell[len(shell) // 2]; ring = set(shell) | set(edge)
     behind = sorted({w for q in cage.F if mid in q for w in (q[q.index(mid) - 1], q[(q.index(mid) + 1) % 4])} & part - ring)
     if not behind:
@@ -64,10 +64,7 @@ def fill(cage, shell, edge, part, c, r) -> int:
             p = (1 - s) * at(a) + s * at(b)
             if on:                                          # round the ball, and out to the root only at the end of the way
                 p = (np.sin((1 - s) * w) * ua + np.sin(s * w) * ub) / max(np.sin(w), 1e-6) * (r + s ** 4 * max(np.linalg.norm(at(b)) - r, 0))
-            v = cage.add(c + p); cage.pin(v); _hand_on(cage, v, [(a, 1 - s), (b, s)]); chain[a, b].append(v)
-            for g in (cage.groups.get(name) for name in DESIGNED):
-                if isinstance(g, dict) and a in g and b in g:
-                    g[v] = (1 - s) * g[a] + s * g[b]
+            v = cage.add(c + p); cage.pin(v); _hand_on(cage, v, [(a, 1 - s), (b, s)], designed=True); chain[a, b].append(v)
         chain[a, b].append(b); e = (min(a, b), max(a, b))
         if e in cage.seams:
             cage.seams.remove(e); cage.seams |= {(min(x, y), max(x, y)) for x, y in zip(chain[a, b], chain[a, b][1:])}
