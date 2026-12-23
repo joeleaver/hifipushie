@@ -226,8 +226,8 @@ class Mesh:
         return poly.polygons(loops)
 
     # ---- rays
-    def rays(self, origin, direction) -> np.ndarray:
-        """distances t > 0 of every hit along origin + t * direction (direction normalised here)"""
+    def rays(self, origin, direction, which: bool = False):
+        """distances t > 0 of every hit along origin + t * direction (direction normalised here); which: and the triangles hit"""
         o = np.asarray(origin, float); dvec = np.asarray(direction, float); dvec = dvec / np.linalg.norm(dvec)
         if getattr(self, "_edges", None) is None:
             t = self.tri; self._edges = (t[:, 0].copy(), t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
@@ -246,10 +246,10 @@ class Mesh:
         s = o - t0; uu = np.einsum("ij,ij->i", s, p) * inv
         q = np.cross(s, e1); vv = (q @ dvec) * inv; tt = np.einsum("ij,ij->i", e2, q) * inv
         hit = ok & (uu >= 0) & (vv >= 0) & (uu + vv <= 1) & (tt > 1e-9)
-        t = np.sort(tt[hit])
+        o = np.argsort(tt[hit], kind="stable"); t = tt[hit][o]; tri = np.nonzero(near)[0][hit][o]
         if len(t) > 1:              # a ray through a shared edge or vertex hits each triangle there: count it once
-            t = t[np.concatenate([[True], np.diff(t) > 1e-7])]
-        return t
+            once = np.concatenate([[True], np.diff(t) > 1e-7]); t, tri = t[once], tri[once]
+        return (t, tri) if which else t
 
     # ---- nearest
     def closest(self, pts, k: int = 12):

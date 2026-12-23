@@ -6,9 +6,9 @@ then the pressed mesh is also LOD1), centre, scale (render framing).
 Reads cage.ply + cage_{pinned,seams,groups}.json; writes low.ply, low_seams.json, low_groups.json, low_invented.json,
 lod1.ply + lod1_seams.json (when after > 0), press.json (numbers), wire_{cage,low}_{front,side,back,3q}.png.
 
-Pressing is ALONG each vertex's normal, both ways (shrinkwrap PROJECT, limit 3 cm), onto skin that faces the way the vertex does (the
-wall of an eye's socket lies a few mm behind the brow and faces the other way); any skin where there is none. So thin and touching parts keep
-their own side; nearest-point folds thin cupped ears and touching armpits. (mode "nearest" presses
+Pressing is ALONG each vertex's normal, both ways (shrinkwrap PROJECT, limit 3 cm), so thin and touching parts keep
+their own side; a vertex nearest to the back of a thin wall (the socket's, a few mm behind a brow) goes to the wall's front (artretopo_onto;
+press.json's through_a_wall: how many at the first press); nearest-point folds thin cupped ears and touching armpits. (mode "nearest" presses
 to the nearest point instead: only for a test.) Pinned cage vertices (cage_pinned.json: invented
 surfaces) and the lids (groups lid, lid_low) carry press weight 0 (subdivision interpolates them); the `freeze` group (the designed mouth) isn't relaxed.
 eyes ([{c, R}]) and lid (this part is a lid: none of it is pressed): the lids' outer face (groups lid, lid_low) is held outside the eyeball after every
@@ -23,9 +23,11 @@ import sys
 import bpy
 import bmesh
 import numpy as np
+from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import artretopo_extra as EXTRA  # noqa: E402
+import artretopo_onto as ONTO  # noqa: E402
 import blender_artretopo_common as C  # noqa: E402
 
 REACH = 0.03                    # how far along its normal a vertex looks for the sculpt (metres)
@@ -34,6 +36,8 @@ CN, ON = J.get("cage", "cage"), J.get("out", "low")      # a separate part: part
 sc = C.reset()
 high = C.load_ply(f"{D}/{J.get('high', 'high.ply')}", "high")
 cage = C.load_ply(f"{D}/{CN}.ply", "cage")
+bvh = BVHTree.FromObject(high, bpy.context.evaluated_depsgraph_get())
+bm = bmesh.new(); bm.from_mesh(high.data); OUT = 1 if bm.calc_volume(signed=True) >= 0 else -1; bm.free()       # -1: a sculpt wound inside out
 bm = bmesh.new(); bm.from_mesh(cage.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 if bm.calc_volume(signed=True) < 0:      # recalc guesses the side; a closed cage's signed volume doesn't
     bmesh.ops.reverse_faces(bm, faces=bm.faces)
@@ -72,25 +76,38 @@ if LEVELS:                      # 0: the cage is already as fine as the pressed 
 
 
 def press(o, nearest=False):
-    def wrap(group, cull):
-        sw = o.modifiers.new("sw", "SHRINKWRAP"); sw.target = high; sw.vertex_group = group
-        if nearest:
-            sw.wrap_method = "NEAREST_SURFACEPOINT"
-        else:
-            sw.wrap_method = "PROJECT"; sw.use_negative_direction = True; sw.use_positive_direction = True; sw.project_limit = REACH
-            sw.cull_face = "FRONT" if cull else "OFF"; sw.use_invert_cull = cull         # along +normal: only skin met from its inside
-        C.apply_mod(o, sw)
+    """onto the sculpt; returns how many vertices went through the back of a thin wall to its front"""
+    P = [(v.co.copy(), v.normal.copy()) for v in o.data.vertices]
+    sw = o.modifiers.new("sw", "SHRINKWRAP"); sw.target = high; sw.vertex_group = "press"
     if nearest:
-        return wrap("press", False)
-    at = lambda: np.array([v.co[:] for v in o.data.vertices])
-    P = at(); wrap("press", True); still = np.linalg.norm(at() - P, axis=1) < 1e-7
-    # skin that faces away from every vertex near it (a fold turned on itself): the nearest of any, as before
-    gp = o.vertex_groups["press"].index; again = o.vertex_groups.new(name="again")
-    for v in o.data.vertices:
-        w = next((x.weight for x in v.groups if x.group == gp), 0.0)
-        if still[v.index] and w > 0:
-            again.add([v.index], w, "REPLACE")
-    wrap("again", False); o.vertex_groups.remove(o.vertex_groups["again"])
+        sw.wrap_method = "NEAREST_SURFACEPOINT"
+    else:
+        sw.wrap_method = "PROJECT"; sw.use_negative_direction = True; sw.use_positive_direction = True
+        sw.project_limit = REACH; sw.cull_face = "OFF"
+    C.apply_mod(o, sw)
+    if nearest:
+        return 0
+    gp = o.vertex_groups["press"].index; through = 0
+    for v, (p, n) in zip(o.data.vertices, P):
+        w = next((x.weight for x in v.groups if x.group == gp), 0.0); hits = along(p, n) if w > 0 else []
+        t = ONTO.choose(hits)
+        if t is not None and t != min((h[0] for h in hits), key=abs):
+            v.co = p + w * t * n; through += 1
+    o.data.update()
+    return through
+
+
+def along(p, n):
+    """every skin of the sculpt within reach of p along n, both ways: [(distance, cosine between n and the skin's own normal)]"""
+    out = []
+    for s in (1, -1):
+        gone = 0.0
+        while gone < REACH:
+            _, m, _, d = bvh.ray_cast(p + n * s * gone, n * s, REACH - gone)
+            if d is None:
+                break
+            out.append((s * (gone + d), OUT * m.dot(n))); gone += d + 1e-5
+    return out
 
 
 def lids_over_ball(o):
@@ -107,7 +124,7 @@ def lids_over_ball(o):
     return int((np.linalg.norm(Q - P, axis=1) > 1e-5).sum())
 
 
-press(low, nearest=J.get("mode") == "nearest")
+out["through_a_wall"] = press(low, nearest=J.get("mode") == "nearest")
 if pin and len(pin) == len(cage.data.vertices):
     # a designed cage (a flat ribbon, a strap; any cage wholly pinned): nothing is pressed, so relax has nothing to settle and would only
     # smooth the designed outline away (it rounded a swallowtail notch into a curve)
@@ -141,8 +158,6 @@ def export_ply(o, path):
                           export_normals=False, apply_modifiers=True)
 
 
-from mathutils.bvhtree import BVHTree  # noqa: E402
-bvh = BVHTree.FromObject(high, bpy.context.evaluated_depsgraph_get())
 missed = unreached(low); out["unreached"] = len(missed)
 if missed:
     out["unreached_at"] = [[round(x, 3) for x in p] for p in missed[:12]]

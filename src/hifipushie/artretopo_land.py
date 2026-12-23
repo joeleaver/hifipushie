@@ -12,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 
 from .artretopo_lines import smoothed
+from .artretopo_onto import choose
 
 REACH = 0.03                # as far as the press looks for the sculpt
 FAR = 0.02
@@ -50,23 +51,24 @@ def _wound(F) -> np.ndarray:
     return np.array([q[::-1] if t else q for q, t in zip(F, turn)])
 
 
-def _onto(mesh, p, n):
-    """the press for one vertex: the nearest of the sculpt along its normal, either way, that faces the way it does (not the wall of
-    an eye's socket behind the skin); the nearest of any where none does"""
-    t = np.array(sorted((s * x for s in (1, -1) for x in mesh.rays(p, n * s) if x < REACH), key=abs))
-    if not len(t):
-        return p
-    out = [x for x in t if mesh.face_normals[mesh.closest([p + n * x])[1][0]] @ n > 0] if len(t) > 1 else t
-    return p + n * (out[0] if len(out) else t[0])
+def _onto(mesh, p, n, out=1):
+    """the press for one vertex: along its normal, either way, by the press's own rule (artretopo_onto). out: -1 for a sculpt wound inside out"""
+    hits = []
+    for s in (1, -1):
+        for t, k in zip(*mesh.rays(p, n * s, True)):
+            if t < REACH:
+                a, b, c = mesh.tri[k]; m = np.cross(b - a, c - a); hits.append((s * t, out * float(m @ n) / max(np.linalg.norm(m), 1e-30)))
+    t = choose(hits)
+    return p if t is None else p + n * t
 
 
-def pressed(V, F, free, mesh, near=None):
+def pressed(V, F, free, mesh, near=None, out=1):
     """(the coarse pressed mesh, its faces, its press weights): one subdivision, then onto the sculpt (mesh; None: no press).
-    near: the vertices to press (a mask over the subdivided mesh)"""
+    near: the vertices to press (a mask over the subdivided mesh). out: as in _onto"""
     P, G = smoothed(V, F, 1); w = _weights(np.asarray(free, float), F)
     if mesh is not None:
         N = _normals(P, G); do = np.nonzero((w > 1e-4) & (True if near is None else near))[0]
-        P = P.copy(); P[do] = [P[i] + w[i] * (_onto(mesh, P[i], N[i]) - P[i]) for i in do]
+        P = P.copy(); P[do] = [P[i] + w[i] * (_onto(mesh, P[i], N[i], out) - P[i]) for i in do]
     return P, G, w
 
 
@@ -81,13 +83,13 @@ def settle(V, F, pinned, want: dict, mesh=None) -> tuple[np.ndarray, dict]:
     touch = np.zeros(len(P1), bool); touch[ids] = True                     # only the skin within two edges of them matters
     for _ in range(2):
         touch[np.unique(G[touch[G].any(1)])] = True
-    box = None
+    box = None; out = 1
     if mesh is not None:
-        lo, hi = goal.min(0) - 0.08, goal.max(0) + 0.08; box = mesh.submesh(((mesh.tri >= lo) & (mesh.tri <= hi)).all((1, 2)))
+        out = 1 if mesh.signed_volume() >= 0 else -1; lo, hi = goal.min(0) - 0.08, goal.max(0) + 0.08; box = mesh.submesh(((mesh.tri >= lo) & (mesh.tri <= hi)).all((1, 2)))
         box = box if len(box.F) else None
     solve = np.linalg.solve(M.T @ M + 1e-3 * np.eye(len(ids)), M.T); best = None
     for r in range(ROUNDS + 1):
-        P, G1, _ = pressed(V, F, free, box, touch); miss = goal - smoothed(P, G1, 1)[0][ids]; e = np.linalg.norm(miss, axis=1)
+        P, G1, _ = pressed(V, F, free, box, touch, out); miss = goal - smoothed(P, G1, 1)[0][ids]; e = np.linalg.norm(miss, axis=1)
         if best is None or e.max() + e.mean() < best[0]:
             best = (e.max() + e.mean(), V.copy(), e)
         if r == ROUNDS or e.max() < 2e-4:
