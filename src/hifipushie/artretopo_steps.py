@@ -210,9 +210,11 @@ def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict
         if n["over_4"]:
             lines.append(f"{part}: {n['over_4']} vertices with more than four bones (up to {n['max_bones']}): the shipped file "
                          "moves differently from this check; run retopo_armature again")
-    over = {k: v["turned_over"] for k, v in out["poses"].items() if v.get("turned_over")}
-    if over:
-        lines.append(f"TURNED OVER (triangles inside out): {over}: the weights could not clear it; look there, then at the cage's loops "
+    for part, key in (("body", "turned_over"), ("LOD1", "lod1_turned_over")):
+        over = {k: v[key] for k, v in out["poses"].items() if v.get(key)}
+        if not over:
+            continue
+        lines.append(f"TURNED OVER, {part} (triangles inside out): {over}: the weights could not clear it; look there, then at the cage's loops "
                      "or a joint's place")
     (d / "rom_final.txt").write_text("\n".join(lines) + "\n")
     made.done(d, "rom", of)

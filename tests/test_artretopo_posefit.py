@@ -3,6 +3,7 @@ import numpy as np
 
 from hifipushie import artretopo_posefit as F
 from hifipushie import artretopo_poses as PO
+from hifipushie import artretopo_skin as SK
 
 
 def _tube(n=25, m=12, r=0.12):
@@ -54,6 +55,25 @@ def test_frozen_rows_and_kept_bones_stay():
     W3 = np.c_[W * 0.8, np.full(len(P), 0.2)]; M3 = np.concatenate([M, np.tile(np.eye(4), (2, 1, 1, 1))], 1)
     got, said = F.fit(W3, P, faces, M3, kept=[2]); assert said["turned_over"] == 0 and np.allclose(got[:, 2], 0.2, atol=1e-6)
     assert not np.allclose(got[:, :2], W3[:, :2])
+
+
+def test_seven_soft_bones_end_as_four_with_nothing_turned_over():
+    P, faces = _tube(); c = np.linspace(0, 1, 7); W = np.exp(-((P[:, :1] - c) / 0.2) ** 2); W /= W.sum(1, keepdims=True)
+    M = np.tile(np.eye(4), (3, 7, 1, 1))
+    for k, d in ((1, 12), (2, -12)):                             # a chain, each bone turned on from the one before
+        for b in range(1, 7):
+            M[k, b] = M[k, b - 1] @ _bend([d], at=(c[b] + c[b - 1]) / 2)[0, 1]
+    E = np.unique(np.sort([[f[k], f[(k + 1) % 4]] for f in faces for k in range(4)], 1), axis=0); assert (W > SK.FAINT).sum(1).max() > 4
+    got, said = F.fit(W, P, faces, M, limit=lambda w: SK.limit(w, P, E, M, [])[0])
+    assert (got > 0).sum(1).max() <= 4 and np.allclose(got.sum(1), 1) and said["turned_over"] == 0
+
+
+def test_a_loose_point_and_a_row_all_on_a_kept_bone_stay():
+    P, faces = _tube(); P = np.r_[P, [[0.5, 0, 0.5]]]; W = np.r_[_hard(P[:-1]), [[0.3, 0.7]]]; W = np.c_[W, np.zeros(len(W))]; W[0] = 0, 0, 1
+    M = np.concatenate([_bend([0, 60]), np.tile(np.eye(4), (2, 1, 1, 1))], 1)
+    with np.errstate(all="raise", under="ignore"):
+        got, _ = F.fit(W, P, faces, M, kept=[2])
+    assert (got[-1] == W[-1]).all() and (got[0] == W[0]).all() and np.isfinite(got).all()
 
 
 def test_the_body_keeps_its_thickness(monkeypatch):

@@ -317,8 +317,8 @@ copy welded along the UV seams, so a seam's two sides hold the same weights and 
 FOUR BONES: the spine's share (and clavicle + shoulder + arm's) goes to the two bones either side of its mean place; what
 a dropped bone held goes to the kept bones that move that vertex most alike in the standard poses; the skin round it is
 evened out.
-OVER ALL POSES (last): the shares are then worked out with every standard pose, and its mirror image, at once: edges keep their length,
-no triangle turns over, folds stay round, the belly keeps its thickness under a raised thigh. Lips keep their drawn jaw share. The
+OVER ALL POSES (round the four-bone limit): the shares are worked out with every standard pose, and its mirror image, at once: edges keep their length,
+no triangle turns over, folds stay round, the belly keeps its thickness under a raised thigh. Lips keep their drawn jaw share all but where a triangle would turn over. The
 answer's `turned_over_before` / `turned_over` count it (0 is normal). No knob to set: a rig that still tears needs its cage looked at. `skin.over_4_before` in the answer: how many
 vertices had more.
 NO NECK (a hen, a blob): give joints `"neck_ramp": [z0, z1]` (the collar band): Spine2 / Neck / Head are re-laid by

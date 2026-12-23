@@ -260,7 +260,7 @@ def retopo_armature(name: str, joints: dict, helpers: list[str] | None = None) -
 def retopo_rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict | None = None,
                close_ups: bool = True):
     """Range of motion of a retopo character: pose, measure (triangles turned over, folds, edges squashed < 0.5 / stretched > 1.8, how far a UV seam opens) and render every pose
-    (the standard 16, or names and your own {name: [[bone, [axis], deg] | [bone, "aim", [dir]], ...]}); close-ups in
+    (the standard 20, or names and your own {name: [[bone, [axis], deg] | [bone, "aim", [dir]], ...]}); close-ups in
     clay with bad faces red (standard and / or close={name: {view, target, scale}}). Details: guide(topic="retopo_rom")."""
     from . import artretopo_steps as S
     rom = S.rom(name, poses, clavicle, close, close_ups)

@@ -92,9 +92,10 @@ def _spread(has, E, rings):
     return has
 
 
-def _solve(W, P, faces, M, free, own, steps, kept=(), turn=1.0, rings=4, most=8):
+def _solve(W, P, faces, M, free, own, steps, thick, kept=(), turn=1.0, rings=4, most=8):
     """W with the free rows' shares moved for `steps` (Adam, then back onto shares that sum to 1). own: a row keeps to the
-    bones it has; otherwise it may also take its neighbours' within `rings` edges, `most` bones at the most. kept: bones whose shares stay as they are. turn: how much more a turned triangle counts"""
+    bones it has; otherwise it may also take its neighbours' within `rings` edges, `most` bones at the most. kept: bones whose shares stay as they are. turn: how much more a turned triangle counts.
+    thick: across(P, faces)"""
     Q = np.array([f for f in faces if len(f) == 4], int).reshape(-1, 4); T = triangles(faces)
     side = np.unique(np.sort(np.concatenate([np.c_[f, np.roll(f, -1)] for f in faces]), 1), axis=0)
     kept = list(kept); has = W > FAINT; has[:, kept] = False; can = has if own else _spread(has & True, side, rings)
@@ -108,7 +109,7 @@ def _solve(W, P, faces, M, free, own, steps, kept=(), turn=1.0, rings=4, most=8)
     if not free.any() or not len(M):
         return W
     # the free vertices and all that share a face or two with them
-    zone = _spread(free[:, None], side, 2)[:, 0]; thick = across(P, faces); thick = thick[free[thick].any(1)]; zone[thick] = True
+    zone = _spread(free[:, None], side, 2)[:, 0]; thick = thick[free[thick].any(1)]; zone[thick] = True
     ids = np.nonzero(zone)[0]; at = -np.ones(len(W), int); at[ids] = np.arange(len(ids))
     cut = lambda a: at[a[zone[a].all(1) & free[a].any(1)]]
     ring = at[side[zone[side].all(1)]]; whole = np.bincount(ring.ravel(), minlength=len(ids)) == np.bincount(side.ravel(), minlength=len(W))[ids]
@@ -209,20 +210,23 @@ def fit(W, P, faces, M, free=None, limit=None, kept=(), steps: int = STEPS) -> t
     None: W has four at the most already and each row keeps to its own bones (a LOD whose weights came from a fitted body)"""
     W = np.asarray(W, float); P = np.asarray(P, float); M = np.asarray(M, float); T = triangles(faces)
     free = np.ones(len(W), bool) if free is None else np.asarray(free, bool)
-    count = lambda w: int(turned(w, P, T, M).sum())
+    loose = np.bincount(T.ravel(), minlength=len(W)) == 0; free = free & ~loose                 # in no face: nothing to fit it by
+    if len(kept):                                    # all on a kept bone: nothing left to move
+        free = free & (W[:, list(kept)].sum(1) < 0.999)
+    thick = across(P, faces); count = lambda w: int(turned(w, P, T, M).sum())
     said = {"turned_over_before": count(W)}
     if limit is not None:
-        W = limit(_solve(W, P, faces, M, free, False, int(steps), kept))
-    W = _solve(W, P, faces, M, free, True, int(steps) // 2, kept); said["turned_over_fitted"] = count(W)
+        W = limit(_solve(W, P, faces, M, free, False, int(steps), thick, kept))
+    W = _solve(W, P, faces, M, free, True, int(steps) // 2, thick, kept); said["turned_over_fitted"] = count(W)
     edges = np.unique(np.sort(np.concatenate([np.c_[f, np.roll(f, -1)] for f in faces]), 1), axis=0)
     W = untwist(W, P, T, M, edges, free, kept)
     for turn in (4, 12, 36):                         # still turned over: the skin round there again, the turn counting for more
         bad = np.zeros((len(W), 1), bool); bad[T[turned(W, P, T, M).any(0)]] = True
-        near = _spread(bad, edges, 4)[:, 0] & free
-        if not near.any():
+        close = _spread(bad, edges, 4)[:, 0] & free
+        if not close.any():
             break
-        W = untwist(_solve(W, P, faces, M, near, True, int(steps) // 2, kept, turn), P, T, M, edges, near, kept)
+        W = untwist(_solve(W, P, faces, M, close, True, int(steps) // 2, thick, kept, turn), P, T, M, edges, close, kept)
     if len(kept):                                    # a lip's corner that still turns over: there alone the kept shares give way
-        W = untwist(W, P, T, M, edges, np.ones(len(W), bool))
+        W = untwist(W, P, T, M, edges, ~loose)
     said["turned_over"] = count(W)
     return W, said
