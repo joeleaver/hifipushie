@@ -122,6 +122,14 @@ def test_the_hand_over_clears_the_ball_when_the_lid_has_turned():
     edge = X.over_ball(P, d, np.zeros(len(P)), EYES, beside=np.ones(len(P), bool)); assert np.allclose(np.linalg.norm(edge - C, axis=1), R * (1 + X.CLEAR))
 
 
+def test_the_hand_over_at_a_lids_corner_stays_under_the_skin_beside_the_eye():
+    """the skin there lies some 6 % off the ball; held as far out as in the middle (11 %) the corner came through it, a flap, as the lid went down"""
+    P, d = _shell(1.0 * R, 4000); d = d[(d[:, 2] > 0.5) & (d[:, 1] < 0.3)]; end = np.abs(d[:, 0]) > 0.7; share = np.where(end, 0.5, 1.0); assert end.sum() > 20
+    Q = X.over_ball(C + R * d, d, share, EYES); r = np.linalg.norm(Q - C, axis=1)[end] / R
+    turned = np.linalg.norm([0.5 * q + 0.5 * _turn(q, np.array([1.0, 0, 0]), X.SHUT) for q in Q[end] - C], axis=1) / R
+    assert r.max() < 1.055 and turned.min() > 0.995, (r.max(), turned.min())
+
+
 def test_a_reshaped_eyeball_is_no_ball():
     P, d = _shell(R); P[d[:, 2] > 0.4] -= 0.2 * R * d[d[:, 2] > 0.4]                             # drawn in under the brow: still a ball
     c, r = X.sphere_of(P); assert np.allclose(c, C, atol=1e-5) and abs(r - R) < 1e-5
