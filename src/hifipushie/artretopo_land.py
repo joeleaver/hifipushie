@@ -5,8 +5,8 @@ press puts free vertices back on the sculpt, but nothing puts back a pinned one 
 drawn points are moved out by what the smoothing will take: the smoothing is one known sum of the points, solved backwards. The
 free skin beside them is pressed in between, which moves them a little again, so it takes a few rounds.
 
-`settle(V, F, pinned, want, sculpt)`: V with the wanted vertices moved, and what is left. It follows retopo_press's usual
-levels=1, after=1. A point is never moved further than FAR: one that would have to be has nothing beside it to hold it."""
+`settle(V, F, pinned, want, sculpt, levels)`: V with the wanted vertices moved, and what is left. It follows retopo_press with after=1
+and the levels it is told (`Cage.levels`): the subdivisions before the press take as much again. A point is never moved further than FAR: one that would have to be has nothing beside it to hold it."""
 from __future__ import annotations
 
 import numpy as np
@@ -62,24 +62,31 @@ def _onto(mesh, p, n, out=1):
     return p if t is None else p + n * t
 
 
-def pressed(V, F, free, mesh, near=None, out=1):
-    """(the coarse pressed mesh, its faces, its press weights): one subdivision, then onto the sculpt (mesh; None: no press).
+def pressed(V, F, free, mesh, near=None, out=1, levels=1):
+    """(the coarse pressed mesh, its faces, its press weights): `levels` subdivisions, then onto the sculpt (mesh; None: no press).
     near: the vertices to press (a mask over the subdivided mesh). out: as in _onto"""
-    P, G = smoothed(V, F, 1); w = _weights(np.asarray(free, float), F)
+    P, G = smoothed(V, F, levels); w = _shared(np.asarray(free, float), F, levels)
     if mesh is not None:
         N = _normals(P, G); do = np.nonzero((w > 1e-4) & (True if near is None else near))[0]
         P = P.copy(); P[do] = np.reshape([P[i] + w[i] * (_onto(mesh, P[i], N[i], out) - P[i]) for i in do], (-1, 3))         # none: all of it pinned
     return P, G, w
 
 
-def settle(V, F, pinned, want: dict, mesh=None) -> tuple[np.ndarray, dict]:
+def _shared(w, F, levels):
+    """a weight per vertex on the mesh subdivided `levels` times"""
+    for _ in range(levels):
+        w, F = _weights(w, F), smoothed(np.zeros((len(w), 1)), F, 1)[1]
+    return w
+
+
+def settle(V, F, pinned, want: dict, mesh=None, levels=1) -> tuple[np.ndarray, dict]:
     """want: {pinned vertex: where it is to come out}. Returns (V, {vertex: mm left}). V[i] of a wanted vertex: its first guess"""
     V = np.array(V, float); F = _wound(F); ids = sorted(want); goal = np.array([want[i] for i in ids]); start = goal.copy()
     if not ids:
         return V, {}
     free = np.ones(len(V)); free[list(pinned)] = 0.0
     I = np.zeros((len(V), len(ids))); I[ids, range(len(ids))] = 1.0
-    P1, G = smoothed(I, F, 1); w = _weights(free, F); M = smoothed((1 - w)[:, None] * P1, G, 1)[0][ids]       # how each comes out with each
+    P1, G = smoothed(I, F, levels); w = _shared(free, F, levels); M = smoothed((1 - w)[:, None] * P1, G, 1)[0][ids]       # how each comes out with each
     touch = np.zeros(len(P1), bool); touch[ids] = True                     # only the skin within two edges of them matters
     for _ in range(2):
         touch[np.unique(G[touch[G].any(1)])] = True
@@ -89,7 +96,7 @@ def settle(V, F, pinned, want: dict, mesh=None) -> tuple[np.ndarray, dict]:
         box = box if len(box.F) else None
     solve = np.linalg.solve(M.T @ M + 1e-3 * np.eye(len(ids)), M.T); best = None
     for r in range(ROUNDS + 1):
-        P, G1, _ = pressed(V, F, free, box, touch, out); miss = goal - smoothed(P, G1, 1)[0][ids]; e = np.linalg.norm(miss, axis=1)
+        P, G1, _ = pressed(V, F, free, box, touch, out, levels); miss = goal - smoothed(P, G1, 1)[0][ids]; e = np.linalg.norm(miss, axis=1)
         if best is None or e.max() + e.mean() < best[0]:
             best = (e.max() + e.mean(), V.copy(), e)
         if r == ROUNDS or e.max() < 2e-4:

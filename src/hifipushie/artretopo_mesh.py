@@ -180,6 +180,12 @@ class Mesh:
 
     # ---- section
     def section(self, origin, normal, u, v) -> list[poly.Poly]:
+        """the regions the plane cuts, in its own axes u, v. An outline that a hole in the mesh leaves open bounds none: dropped"""
+        return poly.polygons([P for P, closed in self.outlines(origin, normal, u, v) if closed and len(P) >= 3])
+
+    def outlines(self, origin, normal, u, v) -> list[tuple[np.ndarray, bool]]:
+        """[(points in order, closed)]: every line the plane cuts out of the surface, in its own axes u, v. Open where it runs into
+        the mesh's border (a hole an eye was cut out of)"""
         o, n = np.asarray(origin, float), np.asarray(normal, float)
         d = (self.V - o) @ n
         d = np.where(np.abs(d) < 1e-12, 1e-12, d)         # a vertex on the plane counts as above it
@@ -203,27 +209,30 @@ class Mesh:
             a, b = e; t = d[a] / (d[a] - d[b]); return self.V[a] + t * (self.V[b] - self.V[a])
         seen = np.zeros(len(ends), bool); loops = []
         ek = [tuple(tuple(int(x) for x in e) for e in en) for en in ends]
+
+        def walk(k0, cur):
+            """the crossed edges from cur on, away from triangle k0; and whether that comes back to k0"""
+            chain, prev = [cur], k0
+            while (nxt := [j for j in keys[cur] if j != prev]):
+                j = nxt[0]
+                if j == k0:
+                    return chain, True
+                if seen[j]:
+                    break
+                seen[j] = True; e1, e2 = ek[j]; cur = e2 if e1 == cur else e1; prev = j; chain.append(cur)
+            return chain, False
         for k0 in range(len(ends)):
             if seen[k0]:
                 continue
-            seen[k0] = True
-            start, cur = ek[k0]
-            chain = [start]; prev = k0; closed = False
-            while True:
-                nxt = [j for j in keys[cur] if j != prev]
-                if not nxt:
-                    break                                   # an open chain (a cut mesh): dropped
-                j = nxt[0]
-                if j == k0:
-                    closed = True; break
-                if seen[j]:
-                    break
-                seen[j] = True; chain.append(cur)
-                e1, e2 = ek[j]; cur = e2 if e1 == cur else e1; prev = j
-            if closed and len(chain) >= 3:
-                P = np.array([point(e) for e in chain]) - o
-                loops.append(np.stack([P @ np.asarray(u, float), P @ np.asarray(v, float)], 1))
-        return poly.polygons(loops)
+            seen[k0] = True; start, end = ek[k0]
+            chain, closed = walk(k0, end)
+            if closed:
+                chain = [start] + chain[:-1]
+            else:                                           # it ran into the border: the rest lies the other way from the start
+                chain = walk(k0, start)[0][::-1] + chain
+            P = np.array([point(e) for e in chain]) - o
+            loops.append((np.stack([P @ np.asarray(u, float), P @ np.asarray(v, float)], 1), closed))
+        return loops
 
     # ---- rays
     def rays(self, origin, direction, which: bool = False):

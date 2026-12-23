@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 
+from hifipushie import artretopo_mouth as mouth
 from hifipushie.artretopo_cage import Cage
 from hifipushie.artretopo_land import _weights, _wound, pressed
 from hifipushie.artretopo_lines import smoothed
@@ -79,6 +80,12 @@ def test_closed_lips_are_shut_and_end_where_the_line_does(shape, tmp_path):
     assert max(seen.values()) == 0, seen
     assert off < 0.0015
     assert not len(folded)
+
+
+def test_an_inside_that_reaches_the_lips_is_told():
+    """the inside is painted dark and fades over the faces beside it: a group that ends on the lips' line paints them"""
+    c = Cage(_head("flat")); _, lips = _mouth(c, "flat"); assert not mouth.notes(c)
+    c.groups["mouth_inside"] = set(c.groups["mouth_inside"]) | set(range(lips[0], len(c.V))) & c.pinned; note, = mouth.notes(c); assert "16 of its outermost" in note
 
 
 EYE, R = np.array([0.06, -0.12, 0.02]), 0.05

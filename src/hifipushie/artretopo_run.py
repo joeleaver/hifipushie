@@ -25,6 +25,7 @@ import numpy as np
 from . import artretopo_check as check
 from . import artretopo_lines as lines_
 from . import artretopo_made as made
+from . import artretopo_mouth as mouth_
 from .artretopo_cage import X, Y, Z, Cage, az
 from .artretopo_mesh import Mesh, write_ply
 from .artretopo_sculpt import Sculpt, fit_sphere
@@ -175,13 +176,13 @@ def cage(name: str, code: str, part: str | None = None) -> dict:
     of = made.begin(d, step, *(["props"] if P0 else []), *(["low"] if part and read else []))      # read: clipped to the body
     (d / f"{stem}.py").write_text(code)              # only now: code that raised made no cage
     V, F = c.save(str(d / f"{stem}.ply"))
-    rep = check.check_cage(V, F); rep["notes"] += c.notes
+    rep = check.check_cage(V, F); rep["notes"] += c.notes + mouth_.notes(c)
     if c.landed:
         rep["landed_mm"] = {"vertices": len(c.landed), "worst": max(c.landed.values())}
-    rep.update({"version": n, "pinned": len(c.pinned & {i for q in c.F for i in q}), "seam_edges": len(c.seams),
+    rep.update({"version": n, "press_levels": c.levels, "pinned": len(c.pinned & {i for q in c.F for i in q}), "seam_edges": len(c.seams),
                 "groups": {k: len(v) for k, v in c.groups.items()}})
     if c.lines and not rep["faults"]:         # not pressed yet: retopo_press says where the loops really came out
-        rep["lines_unpressed"] = lines_.report(*lines_.smoothed(V, F), json.loads((d / f"{stem}_lines.json").read_text()))
+        rep["lines_unpressed"] = lines_.report(*lines_.smoothed(V, F, c.levels + 1), json.loads((d / f"{stem}_lines.json").read_text()))
         rep["notes"] += lines_.notes(rep["lines_unpressed"])
     (d / f"{stem}_check.json").write_text(json.dumps(rep, indent=1))
     if not rep["faults"]:                     # a cage with faults has no mark: nothing is pressed from it

@@ -123,17 +123,16 @@ def track(sculpt, p, q, axis, centre, n: int = 60) -> np.ndarray:
     if L < 1e-9 or np.linalg.norm(nn) < 1e-9:
         return straight
     nn = nn / np.linalg.norm(nn); nn -= nn @ d / L ** 2 * d; nn /= np.linalg.norm(nn); u = d / L; v = np.cross(nn, u); best = None
-    for poly in sculpt.slice(p, nn, u, v):
-        for ring in [poly.exterior, *poly.holes]:
-            R = np.asarray(ring, float); R = R[:-1] if np.allclose(R[0], R[-1]) else R
-            i, j = (int(np.linalg.norm(R - e, axis=1).argmin()) for e in ((0.0, 0.0), (L, 0.0)))
-            off = np.linalg.norm(R[i]) + np.linalg.norm(R[j] - [L, 0])
-            if i == j or off > max(0.012, 0.35 * L):
-                continue
-            for w in (np.roll(R, -i, 0)[:(j - i) % len(R) + 1], np.roll(R[::-1], i + 1, 0)[:(i - j) % len(R) + 1]):
-                s = np.linalg.norm(np.diff(w, axis=0), axis=1).sum() + 3 * off
-                if best is None or s < best[0]:
-                    best = (s, w)
+    for R, closed in sculpt.m.outlines(p, nn, u, v):          # an open one too: an eye cut out far from here leaves every slice through it open
+        i, j = (int(np.linalg.norm(R - e, axis=1).argmin()) for e in ((0.0, 0.0), (L, 0.0)))
+        off = np.linalg.norm(R[i]) + np.linalg.norm(R[j] - [L, 0])
+        if i == j or off > max(0.012, 0.35 * L):
+            continue
+        ways = (np.roll(R, -i, 0)[:(j - i) % len(R) + 1], np.roll(R[::-1], i + 1, 0)[:(i - j) % len(R) + 1]) if closed else (R[i:j + 1] if i < j else R[j:i + 1][::-1],)
+        for w in ways:
+            s = np.linalg.norm(np.diff(w, axis=0), axis=1).sum() + 3 * off
+            if best is None or s < best[0]:
+                best = (s, w)
     if best is None or best[0] > 4 * L:
         return straight
     from .artretopo_trace import spread
@@ -169,6 +168,19 @@ def loops(cage, a, b, at=(0.33, 0.67), hold=(), pin=False) -> list:
     for p, q in zip(rings, rings[1:] + [b]):
         join(cage, p, q, plan=(list(range(len(b))), []))
     return rings
+
+
+def slide(cage, loop, line):
+    """the loop's vertices onto a closed line, evenly along it: a hole cut out of quads is ragged, and what is drawn into it folds
+    at its teeth. Begun and turned so that they move least; a loop that crosses itself comes out in order"""
+    from .artretopo_trace import spread
+    held = [i for i in loop if i in cage.pinned]
+    if held:
+        raise ValueError(f"slide: {len(held)} of the loop's vertices are pinned (first: {held[0]}): drawn already, they stay")
+    A = np.array([cage.V[i] for i in loop]); P = spread(line, len(loop), closed=True)
+    P = min((np.roll(Q, r, 0) for Q in (P, P[::-1]) for r in range(len(P))), key=lambda Q: ((Q - A) ** 2).sum())
+    for i, q in zip(loop, P):
+        cage.put(i, q)
 
 
 def cut_out(cage, pick) -> list:

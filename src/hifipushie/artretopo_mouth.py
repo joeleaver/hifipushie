@@ -64,6 +64,17 @@ def build(cage, r1, r2, lip, gap=0.0005, bag=BAG, jaw_extra=(), nose=None):
     return {"mouth": mouth, "upper": r2u, "bag": rings, "cap": cap, "nose": ng}
 
 
+def notes(cage, near=0.004) -> list:
+    """what to tell the artist: `mouth_inside` that reaches out onto the skin. It is painted dark, and fades over the faces beside
+    it: from the lips' own line, a dark band over the lip (a cow's was 3 cm high)"""
+    inside = set(cage.groups.get("mouth_inside", ())); rim = sorted({i for q in cage.F if not inside.issuperset(q) for i in q if i in inside})
+    if not rim or cage.body is None:
+        return []
+    P = np.array([cage.V[i] for i in rim]); off = np.linalg.norm(cage.body.closest(P) - P, axis=1); out = np.flatnonzero(off < near)
+    return [f"mouth_inside: {len(out)} of its outermost vertices lie on the skin (first at {P[out[0]].round(3).tolist()}): the dark paint of the inside will "
+            "run out over the lips from there. End the group a ring behind the lips (c.lips and c.mouth do)"] if len(out) else []
+
+
 def _groups(cage, mouth, rings, cap, jaw_extra=()):
     """jaw, freeze and mouth_inside for an opening (corner, lower lip ..., corner, upper lip ...) and the bag behind it"""
     half = len(mouth) // 2; jaw = {i: 1.0 for i in jaw_extra}

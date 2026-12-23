@@ -9,6 +9,7 @@ from test_artretopo_face import ball, block, edges, sheet, solid
 from hifipushie import artretopo_land as land
 from hifipushie import artretopo_lines as lines
 from hifipushie.artretopo_cage import Cage
+from hifipushie.artretopo_sculpt import Sculpt
 
 FLAT = sheet(lambda x, z: 0.0, h=0.01)
 
@@ -72,6 +73,28 @@ def test_loops_lie_on_the_skin_at_their_share_of_the_way_along_it():
     t = 0.5 + 0.25 * way / R; assert np.allclose(P[1][:, 1], -R * np.cos(t), atol=0.002)           # up on the ball
     assert np.allclose(np.linalg.norm(P[2] - [c.V[i] for i in b], axis=1), 0.004, atol=3e-4)       # the supporting ring, in b's own order
     assert not c.pinned
+
+
+def test_loops_follow_a_skin_with_a_hole_in_it_elsewhere():
+    """an eye cut out of the back of the ball leaves every slice through it open (Mabel's: the rings under her eyes ran through her muzzle)"""
+    s = solid(lambda x, y, z: ball(x, y, z, (0, 0, 0), 0.04), np.full(3, -0.05), np.full(3, 0.05), 0.0025); m = s.m
+    whole = len(m.F); m = m.submesh(np.linalg.norm(m.tri.mean(1) - [0, 0.04, 0], axis=1) > 0.015); assert 0 < len(m.F) < whole
+    c = Cage(Sculpt(m)); a, b = (circle(c, 12, 0.04 * np.sin(t), y=-0.04 * np.cos(t)) for t in (1.4, 0.3)); ring, = c.loops(a, b, at=(0.5,)); P = np.array([c.V[i] for i in ring])
+    assert np.allclose(np.linalg.norm(P, axis=1), 0.04, atol=4e-4) and np.allclose(P[:, 1], -0.04 * np.cos(0.85), atol=1e-3)
+    (line, closed), = m.outlines((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)); assert not closed and not m.section((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1))
+    step = np.linalg.norm(np.diff(line, axis=0), axis=1); assert step.max() < 0.005 and abs(step.sum() - 0.04 * (2 * np.pi - 4 * np.arcsin(0.015 / 0.08))) < 0.01
+
+
+def test_slide_puts_a_ragged_hole_evenly_on_a_line():
+    """also one that crosses itself, turned the other way round than the line; a drawn vertex is never moved"""
+    c = Cage(FLAT); a = -np.arange(12) * np.pi / 6 + 0.1; r = 0.05 + 0.012 * (-1.0) ** np.arange(12); a[[4, 5]] = a[[5, 4]]
+    h = [c.add(p) for p in np.c_[r * np.cos(a), np.zeros(12), r * np.sin(a)]]; t = np.linspace(0, 2 * np.pi, 200, endpoint=False)
+    line = np.c_[0.04 * np.cos(t), np.zeros(200), 0.04 * np.sin(t)]; was = np.array(c.V); c.slide(h, line); P = np.array([c.V[i] for i in h])
+    assert np.allclose(np.linalg.norm(P, axis=1), 0.04, atol=1e-4) and np.allclose(np.linalg.norm(np.roll(P, -1, 0) - P, axis=1), 0.08 * np.sin(np.pi / 12), atol=2e-4)
+    assert np.linalg.norm(P - was, axis=1).max() < 0.04
+    c.pin(h[3])
+    with pytest.raises(ValueError, match="pinned"):
+        c.slide(h, line)
 
 
 def test_loops_from_a_coarse_loop_are_round():
@@ -178,6 +201,15 @@ def test_landed_vertices_come_out_where_they_were_drawn(tmp_path, some_backwards
     c.land([top]); V, F = c.save(tmp_path / "cage.ply"); P = out(V, F)
     assert np.linalg.norm(P[k] - goal) < 5e-4 and max(c.landed.values()) < 0.5 and c.notes == [] and np.array_equal(c.V[top], goal)
     c.land(top); W, _ = c.save(tmp_path / "cage.ply"); assert np.array_equal(V, W)         # asked and saved again: moved out once, not twice
+
+
+def test_land_allows_for_the_levels_the_cage_is_pressed_with(tmp_path):
+    """a cage as fine as the pressed mesh is to be is smoothed once, not twice: landed for twice, the rim came out proud of its line"""
+    c = Cage(None); ids = _cube(c); top = ids[2, 2, 4]; c.put(top, [0, 0, 0.055]); c.pin(list(ids.values())); c.land(top); V = {}
+    for c.levels in (0, 1, 2):
+        V[c.levels], F = c.save(tmp_path / "cage.ply"); P = lines.smoothed(V[c.levels], land._wound(F), c.levels + 1)[0]
+        assert np.linalg.norm(P - c.V[top], axis=1).min() < 5e-4 and max(c.landed.values()) < 0.5
+    assert V[0][:, 2].max() < V[1][:, 2].max() - 5e-4
 
 
 @pytest.mark.parametrize("some_backwards", [False, True])

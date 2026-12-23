@@ -53,6 +53,7 @@ class Cage:
         self.V, self.F, self.names, self.pinned = [], [], {}, set()
         self.seams, self.groups, self.lines = set(), {}, {}
         self.landing, self.landed, self.notes = {}, {}, []
+        self.levels = 1                      # the `levels` retopo_press will be called with: `land` allows for it
 
     # ---- vertices
     def add(self, p):
@@ -370,6 +371,10 @@ class Cage:
         """remove the faces whose middle pick(point) says yes to, or that touch a set of vertices; the loops round what that leaves open, longest first, each in order"""
         return loops_.cut_out(self, pick)
 
+    def slide(self, loop, line):
+        """the vertices of a (hole's) loop onto a closed line, evenly along it, each as near to where it was as that allows"""
+        loops_.slide(self, loop, line)
+
     def eye(self, hole, centre, R, brow=None, n=12, out=0.008, gap=0.003, lid=None, hold=(0.02,)):
         from .artretopo_eye import build
         return build(self, hole, centre, R, brow, n, out, gap, lid, hold)
@@ -426,7 +431,7 @@ class Cage:
         V = np.array([self.V[i] for i in used]); F = [[remap[i] for i in q] for q in self.F]
         want = {remap[i]: p for i, p in self.landing.items() if i in remap}
         if want and all(len(set(q)) == 4 for q in F):
-            V, self.landed = land_.settle(V, F, {remap[i] for i in self.pinned if i in remap}, want, self.body.m if self.body else None)
+            V, self.landed = land_.settle(V, F, {remap[i] for i in self.pinned if i in remap}, want, self.body.m if self.body else None, self.levels)
             self.notes += land_.notes(V, self.landed)
         with open(path, "w") as f:
             f.write(f"ply\nformat ascii 1.0\nelement vertex {len(V)}\nproperty float x\nproperty float y\nproperty float z\n"
