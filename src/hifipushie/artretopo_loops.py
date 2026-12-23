@@ -150,6 +150,8 @@ def loops(cage, a, b, at=(0.33, 0.67), hold=(), pin=False) -> list:
         raise ValueError(f"loops: at {at}: fractions of the way from the first loop to the second, rising, between 0 and 1")
     if any(h <= 0 for h in hold) or sorted(set(hold), reverse=True) != hold:
         raise ValueError(f"loops: hold {hold}: distances from the second loop in metres, falling")
+    if len(a) > len(b):
+        raise ValueError(f"loops: the first loop has {len(a)} vertices, the second {len(b)}: the coarser one comes first (`at` counts from it, `hold` from the finer one)")
     A, B = (np.array([cage.V[i] for i in x]) for x in (a, b)); order, triple = match(A, B); b = list(b); side = beside(A, B, order, triple, curved=True)
     axis = _area(A - A.mean(0)); axis /= max(np.linalg.norm(axis), 1e-12); T = [track(cage.body, side[k], B[o], axis, A.mean(0)) for k, o in enumerate(order)]
     n = len(T[0]) - 1; rings = [[None] * len(b) for _ in at + hold]; near = [(i, w) for i in range(len(a)) for w in ((0, 1 / 3, 2 / 3) if i in triple else (0,))]
@@ -171,7 +173,8 @@ def loops(cage, a, b, at=(0.33, 0.67), hold=(), pin=False) -> list:
 
 def cut_out(cage, pick) -> list:
     """take away the faces whose middle pick([x, y, z]) says yes to, or those that touch any of a set of vertices; returns the loops
-    round what is left open by it, longest first, each in order"""
+    round what is left open by it, longest first, each in order. Where the cut reaches the mesh's own border, its loop runs along that border"""
+    from .artretopo_land import _wound
     if not callable(pick):
         ids = set(pick); touch = lambda q: bool(ids & set(q))
     else:
@@ -179,7 +182,7 @@ def cut_out(cage, pick) -> list:
     gone = [q for q in cage.F if touch(q)]
     if not gone:
         raise ValueError("cut_out: no face lies there")
-    E = {(x, y) for q in gone for x, y in zip(q, q[1:] + q[:1])}; edge: dict = {}
+    E = {(x, y) for q in _wound(gone).tolist() for x, y in zip(q, q[1:] + q[:1])}; edge: dict = {}
     for x, y in E:
         if (y, x) not in E:
             if x in edge:
