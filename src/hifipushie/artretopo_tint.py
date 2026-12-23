@@ -10,8 +10,7 @@ import numpy as np
 
 SHOWN = 0.1                       # of a lid's outer vertices: drawn lids show 0.19 to 0.5 of them, one tucked under a brow 0.025
 LIP, DARK = 0.001, 0.005          # how far from the sculpt's skin the mouth begins to darken, and where it is all dark
-SEEN, RAYS = 0.03, 128            # of the ways out from a vertex, the share that may be open and it still counts as hidden (the slit between shut lips
-#                                   is that much a few mm behind them; skin round the lips has 0.2 and more); directions tried, all round
+RAYS = 512                        # directions a vertex looks out in, all round; one open way and it shows (with 128, 8 vertices in an open slit slipped by)
 
 
 def nearest(at, colour):
@@ -32,12 +31,12 @@ def lid(at, outer, own, above):
     return nearest(np.asarray(at, float), own if shown.any() and (seen or not np.isfinite(above).any()) else above)
 
 
-def sight(at, normal, blocked, off=1e-4) -> float:
-    """the share of the ways out from a point of the skin, over the half of all directions its normal is in, that nothing blocks.
-    blocked(origin, direction): whether a ray meets the mesh"""
+def sight(at, normal, blocked, off=1e-4) -> bool:
+    """whether a point of the skin shows from outside: some way out from it, over the half of all directions its normal is in, that nothing
+    blocks. blocked(origin, direction): whether a ray meets the mesh"""
     k = np.arange(RAYS) + 0.5; z = 1 - 2 * k / RAYS; a = np.pi * (1 + 5 ** 0.5) * k; r = np.sqrt(1 - z * z)
-    D = np.stack([r * np.cos(a), r * np.sin(a), z], 1); D = D[D @ np.asarray(normal, float) > 0]; o = np.asarray(at, float) + off * np.asarray(normal, float)
-    return float(np.mean([not blocked(o, d) for d in D])) if len(D) else 0.0
+    D = np.stack([r * np.cos(a), r * np.sin(a), z], 1); o = np.asarray(at, float) + off * np.asarray(normal, float)
+    return any(not blocked(o, d) for d in D[D @ np.asarray(normal, float) > 0])
 
 
 def mouth(inside, drawn, edges, depth, seen):
@@ -52,6 +51,6 @@ def mouth(inside, drawn, edges, depth, seen):
             if b in out or b in asked or b not in drawn or depth[b] <= LIP:
                 continue
             asked.add(b)
-            if seen(b) <= SEEN:
+            if not seen(b):
                 out[b] = min((depth[b] - LIP) / (DARK - LIP), 1.0); todo.append(b)
     return out
