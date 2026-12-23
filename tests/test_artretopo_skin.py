@@ -145,8 +145,11 @@ def tear(b):                                                                  # 
     R = ROM.Rest(b); i = max((i for i in range(len(R.place)) if R.place[i] != i), key=lambda i: b.data.vertices[i].co.z)
     for g in list(b.data.vertices[i].groups): b.vertex_groups[g.group].remove([i])
     b.vertex_groups[RJ["prefix"] + "LeftFoot"].add([i], 1.0, "REPLACE")
+keep = SKIN.table(objs[0]); nm = [g.name for g in objs[0].vertex_groups]
 def look(): return ROM.run({"dir": D, "lod_renders": False, **J}, bpy.context.scene, rig, objs[0], objs[1:], [], B, RJ["helpers"], RJ["prefix"], {"knee_up_100": poses["knee_up_100"]})["poses"]["knee_up_100"]
 tear(objs[1]); r = look(); lod = [r["seam_gap_mm"], r["lod1_seam_gap_mm"]]; tear(objs[0]); out["torn"] = [*lod, look()["seam_gap_mm"]]
+W = keep.copy(); z = np.array([v.co.z for v in objs[0].data.vertices]); hi = (z > -0.45) & (z < -0.35); W[hi] = 0; W[hi, nm.index(RJ["prefix"] + "LeftFoot")] = 1   # a band on the wrong bone
+SKIN.write(objs[0], nm, W); r = look(); out["over"] = [r["turned_over"], r["turned_over_seen"], r["lod1_turned_over"]]
 json.dump(out, open(D + "/look.json", "w"))
 '''
 
@@ -172,14 +175,17 @@ def test_a_rigged_character_ships_as_it_was_checked(blob, tmp_path):  # noqa: F8
     r = subprocess.run([render.BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(tmp_path / "look.py"), "--",
                         str(w), str(HERE.parent / "src" / "hifipushie")], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
-    got = json.loads((w / "look.json").read_text()); torn = got.pop("torn"); assert len(got) == 2      # the body, LOD1
+    got = json.loads((w / "look.json").read_text()); torn = got.pop("torn"); over = got.pop("over"); assert len(got) == 2      # the body, LOD1
     assert got["body"]["doubles"] > 0, "no seam left cut in the body: this test shows nothing"
     for name, g in got.items():
         assert g["max_bones"] <= 4, name
         assert g["rest_off"] < 1e-5 and max(g["glb_off"].values()) < 5e-6, (name, g["glb_off"])     # blend and glb alike
         assert max(g["gap"].values()) < 1e-6, (name, g["gap"])
     assert torn[0] == 0 and torn[1] > 5 and torn[2] > 5   # the check names a seam that opens
+    assert over[0] > 0 and 0 < over[1] <= over[0] and over[2] == 0, over       # and skin turned inside out
+    assert info["skin"]["turned_over"] < 0.1 * info["skin"]["turned_over_before"], info["skin"]
     rom = S.rom(str(d), poses=["arms_up_150", "crouch"], close_ups=False); said = (w / "rom_final.txt").read_text()
-    assert all(p["seam_gap_mm"] == 0 and p["lod1_seam_gap_mm"] == 0 for p in rom["poses"].values())
+    assert all(p["seam_gap_mm"] == 0 and p["lod1_seam_gap_mm"] == 0 and p["turned_over_seen"] <= p["turned_over"] for p in rom["poses"].values())
     assert {k: v["over_4"] for k, v in rom["skin"].items()} == dict.fromkeys(got, 0)
+    assert ("TURNED OVER" in said) == any(p["turned_over"] for p in rom["poses"].values())
     assert "seam_gap_mm" in said and "more than four" not in said

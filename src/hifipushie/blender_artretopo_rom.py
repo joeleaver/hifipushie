@@ -5,15 +5,18 @@ motion; arms_down from the rig's bind). Each is [(bone, world axis, degrees)], [
 bone's own x: a finger's curl) or [(bone, "aim", direction)] (resolved from the bone's CURRENT direction), applied
 parent-first about each joint. Past 60 deg of arm lift about an axis the clavicle takes a share
 (0.3), never for an aimed arm; a helper bone turns half as far as its joint (half the aim, for an aim). Measured per pose on the body: folds (faces whose normal opposes their
-neighbours' mean), squashed edges (< 0.5 x rest length), stretched (> 1.8 x), min / max ratio, seam_gap_mm (the widest a
+neighbours' mean), turned_over (triangles inside out, and how many of them can be seen; LOD1's own beside it), squashed edges (< 0.5 x rest length), stretched (> 1.8 x), min / max ratio, seam_gap_mm (the widest a
 UV seam opens; LOD1's own beside it): anything over 0 is a slit you can see through. mouth_open_20's
 stretched edges are the mouth bag opening (expected), not a fault."""
 import math
 
 import bpy
 import bmesh
+import numpy as np
 from mathutils import Matrix, Quaternion, Vector
+from mathutils.bvhtree import BVHTree
 
+import artretopo_posefit as FIT
 import artretopo_skin as SK
 import blender_artretopo_common as C
 
@@ -72,6 +75,10 @@ def set_pose(rig, spec, J, BONES, HELP, PFX):
             turn(pb, Vector(ax), math.radians(deg))
 
 
+ROUND = [Vector((math.cos(a) * r, math.sin(a) * r, z)) for k in range(80)          # 80 directions evenly round a point
+         for z, a in [(1 - (2 * k + 1) / 80, math.pi * (1 + 5 ** 0.5) * (k + 0.5))] for r in [math.sqrt(1 - z * z)]]
+
+
 class Rest:
     def __init__(self, body):
         bm = bmesh.new(); bm.from_mesh(body.data); bm.verts.ensure_lookup_table()
@@ -103,6 +110,26 @@ def skin_counts(o):
     """bones per vertex: a file holds four, so with more it moves differently from what is measured here"""
     n = [sum(g.weight > 1e-6 for g in v.groups) for v in o.data.vertices]
     return {"max_bones": max(n), "over_4": sum(k > 4 for k in n)}
+
+
+def turned_over(o, rig, R, co) -> tuple[int, int]:
+    """the triangles whose posed normal points against their rest normal as the bones carry it, and how many of them can be seen
+    from outside (over 5 % of the directions round one are clear). `folds` compares a face with its neighbours, so a patch
+    that turned over whole passes there"""
+    P = np.array([v.co[:] for v in o.data.vertices]); o.data.calc_loop_triangles(); T = np.array([t.vertices[:] for t in o.data.loop_triangles])
+    names = [g.name for g in o.vertex_groups]; W = np.zeros((len(P), len(names)))
+    for v in o.data.vertices:
+        for g in v.groups:
+            W[v.index, g.group] = g.weight
+    B = rig.pose.bones; M = np.array([np.array(B[n].matrix @ B[n].bone.matrix_local.inverted()) if n in B else np.eye(4) for n in names])
+    bad = np.nonzero(FIT.turned(W / np.maximum(W.sum(1, keepdims=True), 1e-9), P, T, M[None])[0])[0]
+    if not len(bad):
+        return 0, 0
+    tree = BVHTree.FromPolygons([v[:] for v in co], T.tolist()); H = R.hi[2] - R.lo[2]; seen = 0
+    for t in bad:
+        c = sum((co[i] for i in T[t]), Vector()) / 3
+        seen += sum(tree.ray_cast(c + d * 3e-4 * H, d)[0] is None for d in ROUND) > 0.05 * len(ROUND)
+    return len(bad), seen
 
 
 def measure(body, R):
@@ -138,8 +165,9 @@ def run(J, sc, rig, body, LODS, props, BONES, HELP, PFX, poses, wheel=None):
         if wheel:
             wheel.hide_render = name != "wheel_grip"
         set_pose(rig, spec, J, BONES, HELP, PFX)
-        r, _ = measure(body, R)
+        r, _ = measure(body, R); r["turned_over"], r["turned_over_seen"] = turned_over(body, rig, R, posed(body))
         if LODS:
+            r["lod1_turned_over"] = sum(turned_over(o, rig, q, posed(o))[0] for o, q in zip(LODS, RL))
             r["lod1_seam_gap_mm"] = max(seam_gap(posed(o), q) for o, q in zip(LODS, RL))
         res[name] = r; print("POSE", name, r)
         for vn, d in (("front", (0, -1, 0)), ("3q", (-0.9, -1, 0.35))):

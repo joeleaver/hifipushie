@@ -44,13 +44,14 @@ def write(name: str, decisions: str, out_dir: str | None = None) -> str:
     L = [f"# {r.d.name}: artist retopo report", "",
          f"- cage: {cage.get('quads')} quads, {cage.get('vertices')} verts, version {cage.get('version')} "
          f"({len(list(d.glob('cage_v*.py')))} versions), pinned {cage.get('pinned')}, seam edges {cage.get('seam_edges')}",
-         f"- low: {press.get('low_faces')} quads, folds {press.get('folded')}, LOD1 {press.get('lod1_faces')} quads",
+         f"- low: {press.get('low_faces')} quads, folds {press.get('folded')}, LOD1 {press.get('lod1_faces')} quads, "
+         f"out of the sculpt's reach {press.get('unreached', '-')}",
          f"- bake: invented verts {bake.get('invented_verts')}, thin verts {bake.get('thin_verts')}, props {bake.get('props')}",
          f"- rig: {rom.get('rig', {}).get('bones')} bones, helpers {rom.get('rig', {}).get('helpers')}, jaw verts "
          f"{rom.get('rig', {}).get('jaw_verts')}, props on {rom.get('rig', {}).get('props')}", "",
-         "| pose | folds | squashed < 0.5 | stretched > 1.8 | min | max | seam gap mm (LOD1) |", "|---|---|---|---|---|---|---|"]
+         "| pose | turned over (seen; LOD1) | folds | squashed < 0.5 | stretched > 1.8 | min | max | seam gap mm (LOD1) |", "|---|---|---|---|---|---|---|---|"]
     for k, v in rom.get("poses", {}).items():
-        L.append(f"| {k} | {v['folds']} | {v['squashed']} | {v['stretched']} | {v['min_ratio']} | {v['max_ratio']} | {v.get('seam_gap_mm', '-')} ({v.get('lod1_seam_gap_mm', '-')}) |")
+        L.append(f"| {k} | {v.get('turned_over', '-')} ({v.get('turned_over_seen', '-')}; {v.get('lod1_turned_over', '-')}) | {v['folds']} | {v['squashed']} | {v['stretched']} | {v['min_ratio']} | {v['max_ratio']} | {v.get('seam_gap_mm', '-')} ({v.get('lod1_seam_gap_mm', '-')}) |")
     L += ["", "Files: " + ", ".join(copied + ["decisions.md"])]
     (out / "report.md").write_text("\n".join(L) + "\n")
     return f"report written to {out}:\n" + "\n".join(L)

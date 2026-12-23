@@ -5,10 +5,12 @@ welded: glTF import merges a UV seam's doubles only where their normals agree, s
 heat and every smoothing pass stop at a cut: the two sides got different weights, and the seam opened when posed. The
 weights are therefore made on a copy with one vertex per place, and take_from gives them back: doubles are equal because
 they ARE the same vertex.
-limit: four bones, on the welded copy and on LOD1 (whose weights are interpolated from the body, up to eight bones again)."""
+fitted: the shares worked out over all the poses, then four bones, on the welded copy and on LOD1 (whose weights are
+interpolated from the body, up to eight bones again)."""
 import bpy
 import numpy as np
 
+import artretopo_posefit as FIT
 import artretopo_poses as POSES
 import artretopo_skin as SK
 import blender_artretopo_rom as ROM
@@ -51,14 +53,13 @@ def take_from(body, skin, place):
 
 
 def pose_moves(rig, J, BONES, HELP, PFX, names):
-    """(pose, bone, 4, 4): what each bone does to a vertex, in the poses the range of motion checks, and with each finger curled
-    in turn (no standard pose moves one)"""
+    """(pose, bone, 4, 4): what each bone does to a vertex, in the poses the range of motion checks, on either side (a table's one
+    raised leg is the left), and with each finger curled in turn (no standard pose moves one)"""
     out = []; poses = POSES.standard(J["joints"], J.get("bind"))
     for f in J["joints"].get("fingers") or {}:
         poses[f"curl_{f}"] = [(f"{side}Hand{f}{k}", "lx", 50) for side in ("Left", "Right") for k in (1, 2, 3)]
-    for name, spec in poses.items():
-        if name == "mouth_open_20" and "jaw" not in J["joints"]:
-            continue
+    specs = list(poses.values()); specs += [m for m in map(POSES.mirrored, specs) if sorted(m, key=str) not in [sorted(s, key=str) for s in specs]]
+    for spec in specs:
         ROM.set_pose(rig, spec, {"clavicle": 0.3, **J}, BONES, HELP, PFX)
         out.append([np.array(rig.pose.bones[n].matrix @ rig.data.bones[n].matrix_local.inverted()) if n in rig.pose.bones
                     else np.eye(4) for n in names])
@@ -66,12 +67,18 @@ def pose_moves(rig, J, BONES, HELP, PFX, names):
     return np.array(out)
 
 
-def limit(o, rig, J, BONES, HELP, PFX) -> dict:
-    """four bones a vertex, and one set of weights per place; returns the counts"""
+def fitted(o, rig, J, BONES, HELP, PFX, own=False) -> dict:
+    """the shares worked out over the poses (artretopo_posefit), four bones a vertex and one set of weights per place; returns
+    the counts. The jaw's share, and what the head holds alone, stay as the passes made them. own: each vertex keeps to the bones it
+    has (LOD1, weighted from the fitted body)"""
     P, place = _places(o); names = [g.name for g in o.vertex_groups]; W = np.zeros((len(P), len(names)))
-    np.add.at(W, place, table(o)); W /= np.bincount(place)[:, None]
-    chains = [[names.index(PFX + b) for b in c if PFX + b in names] for c in CHAINS]
-    E = place[np.array([e.vertices[:] for e in o.data.edges]).reshape(-1, 2)]; E = np.unique(np.sort(E, 1), axis=0)
-    X, had = SK.limit(W, P, E[E[:, 0] != E[:, 1]], pose_moves(rig, J, BONES, HELP, PFX, names), [c for c in chains if len(c) > 1])
+    np.add.at(W, place, table(o)); W /= np.bincount(place)[:, None]; W /= W.sum(1, keepdims=True)
+    chains = [[names.index(PFX + b) for b in c if PFX + b in names] for c in CHAINS]; chains = [c for c in chains if len(c) > 1]
+    E = place[np.array([e.vertices[:] for e in o.data.edges]).reshape(-1, 2)]; E = np.unique(np.sort(E, 1), axis=0); E = E[E[:, 0] != E[:, 1]]
+    faces = [f for f in (list(dict.fromkeys(int(place[i]) for i in p.vertices)) for p in o.data.polygons) if len(f) > 2]
+    M = pose_moves(rig, J, BONES, HELP, PFX, names); four = lambda w: SK.limit(w, P, E, M, chains)[0]
+    had = int(((W > SK.FAINT).sum(1) > SK.BONES).sum()); share = lambda *b: W[:, [names.index(PFX + n) for n in b if PFX + n in names]].sum(1)
+    free = share("Head", "Jaw") < 0.999; kept = [names.index(PFX + "Jaw")] if PFX + "Jaw" in names else []
+    X, said = FIT.fit(four(W) if own else W, P, faces, M, free, None if own else four, kept)
     write(o, names, X[place])
-    return {"over_4_before": had, "max_bones": int((X > 0).sum(1).max())}
+    return {"over_4_before": had, "max_bones": int((X > 0).sum(1).max()), **said}

@@ -196,7 +196,7 @@ def test_press_and_bake_tiny(blob, tmp_path):
                    "g = c.cap_grid(T[-1], 6, 2, lambda i, j, p: c.top(p[0], p[1])); c.fill(g, 6, 2)\n"
                    "b = c.cap_grid(T[0], 6, 2, lambda i, j, p: c.bottom(p[0], p[1])); c.fill(b, 6, 2)\n"
                    "c.seam([t[8] for t in T], closed=False); c.seam(T[0]); c.seam(T[-1])\n")
-    p = S.press(str(d)); assert p["folded"] == 0 and p["low_faces"] > 1000
+    p = S.press(str(d)); assert p["folded"] == 0 and p["low_faces"] > 1000 and p["unreached"] == 0
     b = S.bake(str(d), res=256); assert b["seams"] > 0 and (work(str(d)) / "low_uv.glb").exists()
     S.fill(str(d)); S.assemble(str(d)); S.compare(str(d))
     assert (work(str(d)) / "final.glb").exists() and (work(str(d)) / "final_cmp.jpg").exists()

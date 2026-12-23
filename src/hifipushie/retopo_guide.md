@@ -64,7 +64,7 @@ Horizontal ring directions: `az(deg)`, 0 = front (-y), 90 = +x side, 180 = back,
    `retopo_assemble` (final.glb, shown beside the sculpt). `retopo_compare` renders any result beside the sculpt from
    any view; `retopo_look(mesh="final", style="flat")` shows the maps alone.
 7. `retopo_armature(name, joints)`: the skeleton from your joints, weights, LOD1 weights -> rigged.glb.
-8. `retopo_rom`: the range of motion (16 standard poses, or yours): numbers, a sheet, close-ups (red faces: edges
+8. `retopo_rom`: the range of motion (20 standard poses, or yours): numbers, a sheet, close-ups (red faces: edges
    squashed below half or stretched past 1.8 x their rest length). Fix the worst pose at its cause (a loop, a joint,
    a pin), not with a weight knob.
 9. `retopo_lod` (LOD1 rigged on its own), then `retopo_report`.
@@ -282,6 +282,8 @@ are the clumps the form doesn't follow (fine); a cluster on a limb or face is a 
 hole with twisted order). Look: `retopo_look(mesh="low", style="wire", centre=..., scale=...)`.
 A cage whose every vertex is pinned (a designed part) is not relaxed: its outline is kept exactly, and press.json
 says `relax_skipped`; give such a part `after=0` too.
+`unreached` (and `unreached_at`): pressed vertices with no sculpt within 3 cm along their normal. They stay where the cage put them and
+the bake finds nothing there: move the cage nearer. `levels=0` presses a cage that is already as fine as LOD1 should be.
 
 ## Bake (`retopo_bake`)
 - extrusion / reach: a smooth sculpt 0.012 / 0.03; fur, drips, a lumpy coat 0.02 / 0.04.
@@ -312,7 +314,10 @@ empty vertices from their nearest neighbour; every short total normalised to 1; 
 copy welded along the UV seams, so a seam's two sides hold the same weights and never open.
 FOUR BONES: the spine's share (and clavicle + shoulder + arm's) goes to the two bones either side of its mean place; what
 a dropped bone held goes to the kept bones that move that vertex most alike in the standard poses; the skin round it is
-evened out. No knob to set: a rig that still tears needs its cage looked at. `skin.over_4_before` in the answer: how many
+evened out.
+OVER ALL POSES (last): the shares are then worked out with every standard pose, and its mirror image, at once: edges keep their length,
+no triangle turns over, folds stay round, the belly keeps its thickness under a raised thigh. Lips keep their drawn jaw share. The
+answer's `turned_over_before` / `turned_over` count it (0 is normal). No knob to set: a rig that still tears needs its cage looked at. `skin.over_4_before` in the answer: how many
 vertices had more.
 NO NECK (a hen, a blob): give joints `"neck_ramp": [z0, z1]` (the collar band): Spine2 / Neck / Head are re-laid by
 height over it so a head turn twists softly through the collar instead of creasing one row. Its head_turn_60 still
@@ -331,9 +336,9 @@ are asked for the same motion; arms_down (reposed characters only) aims each arm
 `poses=["attach"]` runs the attachment test (arms_up_150, arms_down, arms_forward_90, knee_up_100, crouch,
 head_turn_60): on the FIRST pressed cage, rigged without a bake. (Before 2026-12-21 arms_side_80, arms_forward_90,
 arms_back_40 and elbows_120 turned from the bind: an A-posed character's numbers from then need a rerun.)
-16 standard poses: rest, arms_side_80, arms_up_150, arms_forward_90, arms_back_40, elbows_120, leg_forward_80, knee_up_100,
-leg_back_35, leg_side_40, crouch, spine_forward_40, spine_side_30, spine_twist_45, head_turn_60, head_down_up,
-mouth_open_20. The director's limits: arms "up" means each arm AIMED 30 deg off vertical, out to the side, not
+20 standard poses: rest, arms_side_80, arms_up_150, arms_forward_90, arms_back_40, elbows_120, leg_forward_80, knee_up_100,
+leg_back_35, leg_side_40, crouch, spine_forward_40, spine_side_30, spine_twist_45, head_turn_60, head_turn_back_60,
+sit, sit_head_turn (the driving seat), head_down_up, mouth_open_20. The director's limits: arms "up" means each arm AIMED 30 deg off vertical, out to the side, not
 straighter (that clips the head; these characters don't need it).
 What the two references reached (squashed / stretched edges of ~18k):
 | pose | Scraps (thin legs) | Mabel (stubby legs, huge head) |
@@ -344,6 +349,8 @@ What the two references reached (squashed / stretched edges of ~18k):
 | knee_up_100 | 34 / 2 | 133 / 29 |
 | crouch | 49 / 0 | 183 / 24 |
 | head_turn_60 | 2 / 0 | 13 / 55 |
+`turned_over` (`turned_over_seen`: not hidden in a crease; `lod1_turned_over`): triangles inside out against the bones' own turn. 0 in
+every pose, or fix it; `folds` compares a face with its neighbours and misses a patch that turned over whole.
 `seam_gap_mm` (and LOD1's) is how far a UV seam opens in that pose: 0, always; anything else is a slit in the skin (a rig
 from before 2026-12-22, or weights edited by hand on one side of a seam: run retopo_armature again). A line "more than four
 bones" means the same: the shipped file moves differently from these pictures.

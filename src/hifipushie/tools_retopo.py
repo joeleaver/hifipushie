@@ -197,7 +197,7 @@ def retopo_cage(name: str, code: str, part: str | None = None):
 @mcp.tool(structured_output=False)
 def retopo_press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str | None = None):
     """Subdivide the cage `levels` times, press it onto the fused mesh along normals (pinned vertices stay invented), relax
-    `relax` rounds, keep that as LOD1, subdivide `after` more levels unpressed (the form); count folds. part: a
+    `relax` rounds, keep that as LOD1, subdivide `after` more levels unpressed (the form); count folds and vertices the sculpt is out of reach of. part: a
     separate part's cage (no LOD1). Details: guide(topic="retopo_press")."""
     from . import artretopo_steps as S
     rep = S.press(name, levels, relax, after, part)
@@ -251,7 +251,7 @@ def retopo_compare(name: str, result: str = "final.glb", views: list[dict] | Non
 def retopo_armature(name: str, joints: dict, helpers: list[str] | None = None) -> str:
     """Build the Mixamo armature of a retopo character from your joints (LEFT side for paired joints; jaw + jaw_tip add
     a Jaw bone), weight it (bone heat, half-angle helpers, the cage's jaw group, empty vertices from their
-    neighbours, at most four bones a vertex, a UV seam's two sides alike), parent the accessories, weight LOD1; write rigged.glb and rigged.blend. Details: guide(topic="retopo_armature")."""
+    neighbours, at most four bones a vertex, a UV seam's two sides alike; the shares then worked out over all the test poses), parent the accessories, weight LOD1; write rigged.glb and rigged.blend. Details: guide(topic="retopo_armature")."""
     from . import artretopo_steps as S
     return _txt(S.rig(name, joints, tuple(helpers) if helpers else S.HELPERS)) + "\nnext: retopo_rom"
 
@@ -259,7 +259,7 @@ def retopo_armature(name: str, joints: dict, helpers: list[str] | None = None) -
 @mcp.tool(structured_output=False)
 def retopo_rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict | None = None,
                close_ups: bool = True):
-    """Range of motion of a retopo character: pose, measure (folds, edges squashed < 0.5 / stretched > 1.8, how far a UV seam opens) and render every pose
+    """Range of motion of a retopo character: pose, measure (triangles turned over, folds, edges squashed < 0.5 / stretched > 1.8, how far a UV seam opens) and render every pose
     (the standard 16, or names and your own {name: [[bone, [axis], deg] | [bone, "aim", [dir]], ...]}); close-ups in
     clay with bad faces red (standard and / or close={name: {view, target, scale}}). Details: guide(topic="retopo_rom")."""
     from . import artretopo_steps as S

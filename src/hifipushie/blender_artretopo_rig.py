@@ -13,7 +13,8 @@ Writes rigged.glb, rigged.blend, rig.json (bones, helpers, joints, object names,
 
 Weighting: import with merge_vertices=True, then on a copy welded along the UV seams (blender_artretopo_skin.py): Blender
 bone heat, then the passes in blender_artretopo_weights.py (helpers, jaw, fingers, head_only, shoulder midline, neck
-ramp, empty, normalise), then at most four bones a vertex, body and LOD1. No global smoothing and no limb fade: both made the ROM worse.
+ramp, empty, normalise), then the shares fitted over all the test poses together (artretopo_posefit.py: no triangle turned over, edges
+keep their length, folds round), at most four bones a vertex, body and LOD1. No global smoothing and no limb fade: both made the ROM worse.
 Props parent rigidly to a bone: eyes to Head, a prop held in the teeth to Jaw (props.json "bone")."""
 import json
 import os
@@ -91,7 +92,7 @@ bpy.ops.object.parent_set(type="ARMATURE_AUTO")
 # ---- 3-8: helpers, jaw, fingers, head_only, shoulder midline, neck ramp, empty, normalise (blender_artretopo_weights)
 J["joints"] = JT
 HELP, winfo = W.run(J, D, skin, rig, BONES, PFX)
-winfo["skin"] = {"seam_doubles": len(place) - len(skin.data.vertices), **SKIN.limit(skin, rig, J, BONES, HELP, PFX)}
+winfo["skin"] = {"seam_doubles": len(place) - len(skin.data.vertices), **SKIN.fitted(skin, rig, J, BONES, HELP, PFX)}
 SKIN.take_from(body, skin, place); bpy.data.objects.remove(skin)
 VG = body.vertex_groups
 mw = body.matrix_world.copy(); body.parent = rig; body.matrix_world = mw
@@ -113,7 +114,7 @@ for lo in LODS:
     C.select_only(lo, body, active=body)
     bpy.ops.object.data_transfer(use_reverse_transfer=False, data_type="VGROUP_WEIGHTS", vert_mapping="POLYINTERP_NEAREST",
                                  layers_select_src="ALL", layers_select_dst="NAME", use_create=True)
-    W.fill_empty(lo); W.normalise(lo); counts = SKIN.limit(lo, rig, J, BONES, HELP, PFX)
+    W.fill_empty(lo); W.normalise(lo); counts = SKIN.fitted(lo, rig, J, BONES, HELP, PFX, own=True)
     am = lo.modifiers.new("arm", "ARMATURE"); am.object = rig; lo.parent = rig
     info["lod1"] = {"faces": len(lo.data.polygons), "groups": len(lo.vertex_groups), **counts}
 json.dump({"bones": BONES, "helpers": HELP, "joints": JT, "prefix": PFX, "body": body.name, "rig": rig.name,

@@ -35,6 +35,9 @@ def _pair(bone, left):
 
 S30 = math.sin(math.radians(30)); C30 = math.cos(math.radians(30))
 S10 = math.sin(math.radians(10)); C10 = math.cos(math.radians(10))
+# seated, the hands held out in front of the chest: hips, shoulders and neck all bent at once, as in any vehicle or chair
+_SIT = ([(f"{s}UpLeg", (1, 0, 0), -85) for s in ("Left", "Right")] + [(f"{s}Leg", (1, 0, 0), 60) for s in ("Left", "Right")]
+        + _pair("Arm", (0.30, -0.80, -0.52)) + _pair("ForeArm", (-0.15, -0.95, 0.25)))
 POSES = {
     "rest": [],
     "arms_side_80": _pair("Arm", _d(80)),
@@ -52,6 +55,9 @@ POSES = {
     "spine_side_30": [("Spine", (0, 1, 0), 10), ("Spine1", (0, 1, 0), 10), ("Spine2", (0, 1, 0), 10)],
     "spine_twist_45": [("Spine", (0, 0, 1), 15), ("Spine1", (0, 0, 1), 15), ("Spine2", (0, 0, 1), 15)],
     "head_turn_60": [("Neck", (0, 0, 1), 25), ("Head", (0, 0, 1), 35)],
+    "head_turn_back_60": [("Neck", (0, 0, 1), -25), ("Head", (0, 0, 1), -35)],
+    "sit": _SIT,
+    "sit_head_turn": _SIT + [("Neck", (0, 0, 1), 25), ("Head", (0, 0, 1), 35)],
     "head_down_up": [("Neck", (1, 0, 0), 20), ("Head", (1, 0, 0), 20)],
     "mouth_open_20": [("Jaw", (1, 0, 0), 20)],
 }
@@ -75,6 +81,19 @@ def arms_down(joints: dict, bind: dict | None) -> list:
     v = [el[k] - sh[k] for k in range(3)]; n = math.sqrt(sum(x * x for x in v)) or 1.0
     left = tuple(round(x, 6) for x in unturn_dir([x / n for x in v], bind["theta"], +1))
     return _pair("Arm", left)
+
+
+def mirrored(spec) -> list:
+    """the same pose on the other side: Left <-> Right, directions and turns reflected in x = 0"""
+    out = []
+    for bone, ax, v in spec:
+        b = "Right" + bone[4:] if bone.startswith("Left") else "Left" + bone[5:] if bone.startswith("Right") else bone
+        if ax == "aim":
+            v = (-v[0], v[1], v[2])
+        elif ax != "lx":                       # a turn's axis is reflected as a turn is: along x it stays, across x it flips
+            ax = (ax[0], -ax[1], -ax[2])
+        out.append((b, ax, v))
+    return out
 
 
 def standard(joints: dict, bind: dict | None = None) -> dict:

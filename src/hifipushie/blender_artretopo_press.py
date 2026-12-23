@@ -11,7 +11,7 @@ their own side; nearest-point folds thin cupped ears and touching armpits. (mode
 to the nearest point instead: only for a test.) Pinned cage vertices (cage_pinned.json: invented
 surfaces) carry press weight 0 (subdivision interpolates them); the `freeze` group (the designed mouth) isn't relaxed.
 A cage with EVERY vertex pinned (a designed part, or a wholly designed body) is not relaxed: press.json gets
-relax_skipped.
+relax_skipped. press.json's unreached: pressed vertices with no sculpt within 3 cm along their normal (the cage is too far off there).
 Fold check: a face whose normal disagrees with the nearest sculpt normal (dot < 0.2), invented faces skipped."""
 import json
 import os
@@ -23,6 +23,7 @@ import bmesh
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blender_artretopo_common as C  # noqa: E402
 
+REACH = 0.03                    # how far along its normal a vertex looks for the sculpt (metres)
 J = C.job(); D = J["dir"]; LEVELS = J.get("levels", 1); RELAX = J.get("relax", 6); AFTER = J.get("after", 1)
 CN, ON = J.get("cage", "cage"), J.get("out", "low")      # a separate part: part_<name>_cage -> part_<name>_low
 sc = C.reset()
@@ -53,8 +54,9 @@ for name, ids in GROUPS.items():
     else:
         gg.add(ids, 1.0, "REPLACE")
 low = cage.copy(); low.data = cage.data.copy(); low.name = "low"; sc.collection.objects.link(low)
-sub = low.modifiers.new("sub", "SUBSURF"); sub.levels = sub.render_levels = LEVELS
-C.apply_mod(low, sub)
+if LEVELS:                      # 0: the cage is already as fine as the pressed mesh is to be
+    sub = low.modifiers.new("sub", "SUBSURF"); sub.levels = sub.render_levels = LEVELS
+    C.apply_mod(low, sub)
 
 
 def press(o, nearest=False):
@@ -63,7 +65,7 @@ def press(o, nearest=False):
         sw.wrap_method = "NEAREST_SURFACEPOINT"
     else:
         sw.wrap_method = "PROJECT"; sw.use_negative_direction = True; sw.use_positive_direction = True
-        sw.project_limit = 0.03; sw.cull_face = "OFF"
+        sw.project_limit = REACH; sw.cull_face = "OFF"
     C.apply_mod(o, sw)
 
 
@@ -80,12 +82,29 @@ for _ in range(RELAX):          # relax along the surface: smooth, then back ont
     press(low)
 
 
+def unreached(o):
+    """the vertices to be pressed that no longer have the sculpt within reach along their normal: they stayed where the cage put
+    them, and the bake finds nothing there either"""
+    gp = o.vertex_groups["press"].index; out = []
+    for v in o.data.vertices:
+        if next((x.weight for x in v.groups if x.group == gp), 1.0) < 0.5:
+            continue
+        if all(bvh.ray_cast(v.co - v.normal * 1e-5 * s, v.normal * s, REACH)[0] is None for s in (1, -1)):
+            out.append(v.co.copy())
+    return out
+
+
 def export_ply(o, path):
     C.select_only(o)
     bpy.ops.wm.ply_export(filepath=path, export_selected_objects=True, export_colors="NONE", export_uv=False,
                           export_normals=False, apply_modifiers=True)
 
 
+from mathutils.bvhtree import BVHTree  # noqa: E402
+bvh = BVHTree.FromObject(high, bpy.context.evaluated_depsgraph_get())
+missed = unreached(low); out["unreached"] = len(missed)
+if missed:
+    out["unreached_at"] = [[round(x, 3) for x in p] for p in missed[:12]]
 if AFTER and ON == "low":   # the coarse pressed mesh is LOD1 (same loops); the FORM is it subdivided further, unpressed
     export_ply(low, f"{D}/lod1.ply")
     json.dump([list(e.vertices) for e in low.data.edges if e.use_seam], open(f"{D}/lod1_seams.json", "w"))
@@ -95,8 +114,6 @@ if AFTER:
     C.apply_mod(low, sub2)
 if not AFTER and ON == "low" and os.path.exists(f"{D}/lod1.ply"):
     os.remove(f"{D}/lod1.ply")
-from mathutils.bvhtree import BVHTree  # noqa: E402
-bvh = BVHTree.FromObject(high, bpy.context.evaluated_depsgraph_get())
 gp = low.vertex_groups["press"].index
 pw = {v.index: next((x.weight for x in v.groups if x.group == gp), 1.0) for v in low.data.vertices}
 json.dump([list(e.vertices) for e in low.data.edges if e.use_seam], open(f"{D}/{ON}_seams.json", "w"))
