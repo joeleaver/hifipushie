@@ -130,3 +130,15 @@ def test_a_lid_without_a_lining_is_refused():
     c = Cage(Sculpt(_ball(R, EYE))); edge = _lid(c); c.groups["lid"] = {i: 1.0 for i in c.groups["lid"] if i <= max(edge)}
     with pytest.raises(ValueError, match="lining"):
         c.lid(np.array([[0.03, -0.2, 0.03], [0.09, -0.2, 0.03]]), EYE, R)
+
+
+def test_a_mouth_line_and_its_reverse_give_the_same_bag():
+    """laid from -x whichever way the line ran, the bag of a line drawn from +x twisted: a wall right behind the open lips"""
+    got = []
+    for way in (1, -1):
+        c = Cage(_head("smile")); x = np.linspace(-0.05, 0.05, 41)[::way]
+        out = c.lips(np.array([c.front(a, b - 0.031) for a, b in zip(x, LINES["smile"](x))]), n=8); half = 4
+        deep = [i for i, p in enumerate(c.V) if i not in out["mouth"] and i not in out["support"]]
+        q = [np.array([c.V[i] for i in f]) for f in c.F if set(f) <= set(deep) | set(out["mouth"])]
+        got.append(np.sort([np.linalg.norm(p - np.roll(p, 1, 0), axis=1).max() for p in q]))
+    assert np.allclose(got[0], got[1], atol=1e-5), (got[0][-3:], got[1][-3:])

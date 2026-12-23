@@ -29,13 +29,14 @@ BAG = ((0.95, 0.005, 0.0015), (0.75, 0.018, 0.016), (0.5, 0.04, 0.022))
 
 def sock(cage, mouth, mc, shrink, depth, height):
     """one bag ring: an ellipse `shrink` x the slit's width wide and `height` tall, `depth` behind its centre;
-    order follows the slit loop (corner, lower lip ..., corner, upper lip ...)"""
+    order follows the slit loop (corner, lower lip ..., corner, upper lip ...), whichever side its first corner is on: laid the
+    other way round, the bag twists into a wall close behind the lips"""
     n = len(mouth); half = n // 2
     xs = [np.asarray(cage.V[i])[0] for i in mouth]; w = (max(xs) - min(xs)) / 2 * shrink
-    out = []
+    side = 1 if xs[half] >= xs[0] else -1; out = []
     for k in range(n):
         lower = k <= half
-        x = mc[0] + w * math.cos(math.pi - (math.pi * k / half if lower else math.pi * (2 - k / half)))
+        x = mc[0] + side * w * math.cos(math.pi - (math.pi * k / half if lower else math.pi * (2 - k / half)))
         z = (mc[2] - (height / 2) * math.sin(math.pi * k / half) if lower
              else mc[2] + (height / 2) * math.sin(math.pi * (k - half) / half))
         out.append(np.array([x, mc[1] + depth, z]))
