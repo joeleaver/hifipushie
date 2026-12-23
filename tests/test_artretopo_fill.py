@@ -88,6 +88,13 @@ def test_beside_a_prop_only_the_misses_are_repainted(tmp_path):
     assert c.max(-1).min() > 85                                                             # no dark rim between
 
 
+def test_a_miss_beside_a_prop_never_takes_another_islands_colour(tmp_path):
+    """a small island the bake missed whole, two texels from one of another colour (a lid beside its pocket)"""
+    isl, cov, col = FULL(), FULL(), FLAT(); isl[:, 24:26] = 0; isl[:, 30:] = 0; cov[:, 24:] = 0; col[cov == 0] = 0
+    c, n, _ = _maps(tmp_path, "lod1", color=col, cover=cov, island=isl, beside=FULL(), diffused=FLAT((30, 30, 200)))
+    assert (c[:, 26:30] == (30, 30, 200)).all() and (c[:, :23] == SKIN).all()
+
+
 # ---- Blender: a slab, red over blue, with an eye, a cylinder, a sphere and a cut part standing on its front; its back is green
 RED, BLUE, GREEN = (200, 20, 20), (20, 20, 200), (20, 200, 20)
 THINGS = {"eye": (-0.12, 0.010), "rod": (-0.04, 0.010), "bead": (0.04, 0.010), "comb": (0.12, 0.010)}      # x, radius; all at z = 0
@@ -127,12 +134,15 @@ def test_skin_beside_an_eye_a_prop_and_a_cut_part_keeps_its_own_bake(tmp_path):
     used = sorted({i for q in keep(gone["comb"]) for i in q}); to = {i: k for k, i in enumerate(used)}
     write_ply(tmp_path / "part_comb.ply", V[used], [[to[i] for i in q] for q in keep(gone["comb"])], K[used])
     lv, lf, seams = _slab(0.01); write_ply(tmp_path / "low.ply", lv, lf, np.full((len(lv), 4), 255, np.uint8)); (tmp_path / "low_seams.json").write_text(json.dumps(seams))
+    write_ply(tmp_path / "lod1.ply", lv, lf, np.full((len(lv), 4), 255, np.uint8)); (tmp_path / "lod1_seams.json").write_text(json.dumps(seams))
     at = {k: {"c": [x, 0, 0], "R": r} for k, (x, r) in THINGS.items()}
     (tmp_path / "props.json").write_text(json.dumps({"eyes": [at["eye"]], "cut_parts": [{"name": "comb", "file": "part_comb.ply", "bone": "Head"}], "props": [
         {"name": "rod", "type": "cylinder", "axis": "y", "length": 0.02, **at["rod"]}, {"name": "bead", "type": "sphere", **at["bead"]}]}))
     blender("bake", {"dir": str(tmp_path), "high": "high_body.ply", "res": 512, "extrusion": 0.006, "reach": 0.024}, 4)
     (tmp_path / "out").mkdir(); fill.repair(str(tmp_path), "low", str(tmp_path / "out"))
     px = lambda f: np.asarray(Image.open(tmp_path / f).convert("RGB")).astype(int)
+    fill.repair(str(tmp_path), "lod1", str(tmp_path / "out")); l1 = (px("lod1_island.png")[..., 0] > 128) & (px("lod1_cover.png")[..., 0] < 128)
+    a = px("lod1_color.png")[l1]; b = px("out/lod1_color.png")[l1]; assert len(a) > 100 and (a.argmax(1) == 1).mean() > 0.9 and not (b.argmax(1) == 1).any()
     raw, out, hit, island, beside = px("color.png"), px("out/color.png"), px("low_cover.png")[..., 0] > 128, px("low_island.png")[..., 0] > 128, px("low_beside.png")[..., 0] > 64
     from scipy import ndimage as nd
     green = lambda a: (a[..., 1] > a[..., 0]) & (a[..., 1] > a[..., 2])

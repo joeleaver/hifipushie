@@ -10,7 +10,7 @@ lod1), <tag>_cover.png (rays that found nothing stay black), <tag>_island.png (t
 low_thin.png + *_thinbake.png (thin parts' short-offset bake), low_mouth.png (the mouth inside), low_invented.png +
 low_diffused.png (invented skin and its colour spread over the SURFACE, seeded only from skin the bake truly hit),
 low_beside.png (skin beside an eye, a prop, a cut part: only what the bake missed there takes that colour),
-<prop>_invented.png (prop texels touching the body).
+<prop>_invented.png (prop texels touching the body). lod1's misses take low's colours (lod1_diffused.png, lod1_beside.png: all of it).
 
 Rules learnt (guide(topic="retopo") "Bake"): artist seams survive Catmull-Clark; unwrap MINIMUM_STRETCH, even island scale, pack. Thin parts
 (horn / ear tips) read the far side with a long extrusion: a 2nd bake at 4 mm composited by a thickness mask. Invented
@@ -95,6 +95,16 @@ def vertex_mask(o, weights, tag, res):
     bake_emit_self(o, C.emission_material("m", "m"), img)
     img.filepath_raw = f"{D}/{tag}.png"; img.file_format = "PNG"; img.save()
     o.data.color_attributes.remove(o.data.color_attributes["m"])
+
+
+def vertex_colours(o, colours, tag, res):
+    """per-vertex linear colours baked as an image on o's own UVs"""
+    ca = o.data.color_attributes.new("diffused", "FLOAT_COLOR", "POINT")
+    ca.data.foreach_set("color", np.c_[colours, np.ones(len(colours))].astype(np.float32).ravel())
+    img = bpy.data.images.new(tag, res, res)
+    bake_emit_self(o, C.emission_material("dif", "diffused"), img, margin=4)
+    img.filepath_raw = f"{D}/{tag}.png"; img.file_format = "PNG"; img.save()
+    o.data.color_attributes.remove(o.data.color_attributes["diffused"])
 
 
 def thickness_weights(o, near=0.03, far=0.045):
@@ -202,6 +212,7 @@ if inv:
     vertex_mask(low, {i: 1.0 for i in inv}, "low_invented", RES)
 if near:
     vertex_mask(low, {i: 1.0 for i in near}, "low_beside", RES)
+SURFACE = []                 # low's vertices and their colours, the invented ones too
 if inv or near:
     # colour for the invented skin, spread over the SURFACE from the trusted skin round it, then baked back
     cimg = bpy.data.images.load(f"{D}/color.png", check_existing=False); W_, H_ = cimg.size
@@ -251,13 +262,7 @@ if inv or near:
             if ks:
                 new[i] = np.mean(val[ks], axis=0); have[i] = True
         val = new
-    ca = low.data.color_attributes.new("diffused", "FLOAT_COLOR", "POINT")
-    for i in range(nv):
-        ca.data[i].color = (val[i][0], val[i][1], val[i][2], 1)
-    imd = bpy.data.images.new("low_diffused", RES, RES); imd.colorspace_settings.name = cimg.colorspace_settings.name
-    bake_emit_self(low, C.emission_material("dif", "diffused"), imd, margin=4)
-    imd.filepath_raw = f"{D}/low_diffused.png"; imd.file_format = "PNG"; imd.save()
-    low.data.color_attributes.remove(low.data.color_attributes["diffused"])
+    vertex_colours(low, val, "low_diffused", RES); SURFACE = [(low.data.vertices[i], val[i]) for i in range(nv) if have[i]]
 if full is not None:
     full.data.materials.append(C.emission_material("full", full.data.color_attributes[0].name if full.data.color_attributes else ""))
     from mathutils.bvhtree import BVHTree
@@ -290,6 +295,12 @@ if os.path.exists(f"{D}/lod1.ply"):          # LOD1: its own UVs on the same sea
         p.use_smooth = True
     C.unwrap(LOD, json.load(open(f"{D}/lod1_seams.json")))
     bake_onto(LOD, high, "lod1", J.get("lod_res", RES // 2), EXTR, REACH)
+    if SURFACE:      # what its bake missed (a lid's hidden part, an eye's pocket) takes low's colour at the same place, on the same side
+        kd = EYES.tree([v.co for v, _ in SURFACE]); got = []
+        for v in LOD.data.vertices:
+            js = [j for _, j, _ in kd.find_n(v.co, 12)]; got.append(SURFACE[next((j for j in js if SURFACE[j][0].normal.dot(v.normal) > 0.3), js[0])][1])
+        vertex_colours(LOD, np.array(got), "lod1_diffused", J.get("lod_res", RES // 2))
+        vertex_mask(LOD, {v.index: 1.0 for v in LOD.data.vertices}, "lod1_beside", J.get("lod_res", RES // 2))
 C.select_only(low, *ACC, *([LOD] if LOD else []), active=low)
 bpy.ops.export_scene.gltf(filepath=f"{D}/low_uv.glb", use_selection=True, export_format="GLB")
 out["props"] = [o.name for o in ACC]; out["lod1"] = bool(LOD)

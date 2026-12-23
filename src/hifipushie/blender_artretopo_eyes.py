@@ -20,7 +20,8 @@ from mathutils.kdtree import KDTree
 import blender_artretopo_common as C
 
 
-def _tree(P):
+def tree(P):
+    """a KDTree of points, by their place in the list"""
     kd = KDTree(len(P))
     for i, p in enumerate(P):
         kd.insert(p, i)
@@ -75,7 +76,7 @@ def lid_colour(low, high, share, eyes) -> dict:
     hv = [v for v in high.data.vertices if any((v.co - c).length < 1.7 * R for c, R in balls)]
     if not hv:
         return {}
-    kd = _tree([v.co for v in hv]); got = {}; skin = BVHTree.FromObject(low, bpy.context.evaluated_depsgraph_get())
+    kd = tree([v.co for v in hv]); got = {}; skin = BVHTree.FromObject(low, bpy.context.evaluated_depsgraph_get())
     for i in lid:
         v = low.data.vertices[i]; c, R = mine[i]
         if not _shows(v.co, v.normal, c, R, skin):
@@ -84,7 +85,7 @@ def lid_colour(low, high, share, eyes) -> dict:
         if j is not None:
             got[i] = tuple(layer[0].data[hv[j].index].color[:3])
     if got:
-        at = list(got); near = _tree([low.data.vertices[i].co for i in at])
+        at = list(got); near = tree([low.data.vertices[i].co for i in at])
         for i in set(lid) - set(got):
             got[i] = got[at[near.find(low.data.vertices[i].co)[1]]]
     return got
@@ -136,7 +137,7 @@ def bake_eye(o, full, skin, e, margin, bake_onto, bake_self, D, res=512, extr=0.
             now[k][use] = got["own"][k][use]
     todo = np.nonzero(island & ~ok)[0]
     if ok.any() and len(todo):
-        P = _places(o, res, bake_self); src = np.nonzero(ok)[0]; kd = _tree(P[src])
+        P = _places(o, res, bake_self); src = np.nonzero(ok)[0]; kd = tree(P[src])
         near = src[[kd.find(P[i])[1] for i in todo]]; now["color"][todo] = now["color"][near]; now["normal"][todo] = (0.5, 0.5, 1, 1)
     now["cover"][island, :3] = 1
     for k, a in now.items():

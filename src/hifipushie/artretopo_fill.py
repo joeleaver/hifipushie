@@ -6,8 +6,9 @@ Per tag ("low", "lod1", every prop):
   misses         -> (coverage black inside an island: the rays found nothing) filled from the nearest texels that hold a
                     colour of the sculpt's (covered, not invented), then smoothed over the hole (the spike's TELEA
                     inpaint, approximated)
-  beside an eye, a prop, a cut part -> (low_beside.png) what the bake hit stands; a miss wider than a few texels is the
-                    hole the thing was cut out of: the SURFACE-diffused colour (low_diffused.png), flat normals
+  beside an eye, a prop, a cut part; all of lod1 -> (<tag>_beside.png) what the bake hit stands; a miss wider than a few
+                    texels, or whose nearest colour is another island's, takes the SURFACE-diffused colour
+                    (<tag>_diffused.png) and flat normals
   invented skin  -> (pinned surfaces, lids; prop texels touching the body) colour: the SURFACE-diffused colour (else a
                     pull-push of the trusted colour, for props); normals FLAT (no sculpted detail there)
   mouth inside   -> dark (RGB 70, 22, 38), flat normals
@@ -111,9 +112,11 @@ def repair(D: str, tag: str, out_dir: str, part: bool = False) -> dict:
     rgb_c, rgb_n = (inpaint(a, mk, own & ~mk if (own & ~mk).any() else own) for a in (rgb_c, rgb_n))
     beside, dif = _grey(_read(j(f"{tag}_beside.png"))), _read(j(f"{tag}_diffused.png"))
     if beside is not None and dif is not None:
-        far = nd.distance_transform_edt(~own) if own.any() else np.full(own.shape, np.inf)
-        deep = np.clip((far - 2) / 6, 0, 1) * (miss & (beside > 64))
-        w = deep.astype(np.float32)[..., None]
+        deep = (miss & (beside > 64)).astype(np.float32)
+        if own.any():                                   # by the way to the nearest texel of its own; none on its island: wholly
+            far, (y, x) = nd.distance_transform_edt(~own, return_indices=True); isle = nd.label(island, np.ones((3, 3)))[0]
+            deep *= np.where(isle[y, x] == isle, np.clip((far - 2) / 6, 0, 1), 1)
+        w = deep[..., None]
         rgb_c = (rgb_c * (1 - w) + dif[..., :3] * w).astype(np.uint8); rgb_n = (rgb_n * (1 - w) + FLAT * w).astype(np.uint8)
     if invented.any():
         grow = nd.binary_dilation(invented, np.ones((5, 5), bool))
