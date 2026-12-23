@@ -129,6 +129,8 @@ def check(rig, body, props, J, BONES, HELP, PFX) -> dict:
     for s, e in eyes.items():
         best = None
         for k in range(1, 21):
+            if max(t["shut"] for t in turn.values()) * k / 10 > 180:       # the joints take no more
+                break
             set_(EXTRA.lids_at(JT, k / 10)); seen, through, *_ = e.at(); p = pct(seen & ~through)
             if best is None or p < best[0]:
                 best = (p, k / 10)

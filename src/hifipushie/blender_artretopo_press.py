@@ -10,7 +10,7 @@ Pressing is ALONG each vertex's normal, both ways (shrinkwrap PROJECT, limit 3 c
 their own side; nearest-point folds thin cupped ears and touching armpits. (mode "nearest" presses
 to the nearest point instead: only for a test.) Pinned cage vertices (cage_pinned.json: invented
 surfaces) and the lids (groups lid, lid_low) carry press weight 0 (subdivision interpolates them); the `freeze` group (the designed mouth) isn't relaxed.
-eyes ([{c, R}]) and lid (this part is a lid): the lids' outer face (groups lid, lid_low) is held outside the eyeball after every
+eyes ([{c, R}]) and lid (this part is a lid: none of it is pressed): the lids' outer face (groups lid, lid_low) is held outside the eyeball after every
 subdivision, which draws it inside. press.json's lids_held_off_ball: how many vertices moved for it.
 A cage with EVERY vertex pinned (a designed part, or a wholly designed body) is not relaxed: press.json gets
 relax_skipped. press.json's unreached: pressed vertices with no sculpt within 3 cm along their normal (the cage is too far off there).
@@ -43,6 +43,8 @@ pin = set(json.load(open(f"{D}/{CN}_pinned.json"))) if os.path.exists(f"{D}/{CN}
 GROUPS = json.load(open(f"{D}/{CN}_groups.json")) if os.path.exists(f"{D}/{CN}_groups.json") else {}
 # a lid keeps the ball it is drawn on: pressed, its part under the brow would go to the brow's outside and come out of the head as it turns
 LID = {int(i) for _, g in EXTRA.LIDS.values() for i in GROUPS.get(g, []) if not isinstance(GROUPS[g], dict) or GROUPS[g][i] > 0}
+if J.get("lid"):                # a lid that is its own piece: all of it
+    LID = set(range(len(cage.data.vertices)))
 pin |= LID
 if LID:
     fz = GROUPS.get("freeze", {}); GROUPS["freeze"] = {**(fz if isinstance(fz, dict) else {i: 1.0 for i in fz}), **{i: 1.0 for i in LID}}

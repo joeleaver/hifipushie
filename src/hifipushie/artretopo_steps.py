@@ -176,7 +176,7 @@ def rig(name: str, joints: dict, helpers=HELPERS, helper_smooth: int = 6, jaw_sm
             raise ValueError(f"joint {j} is at x = {joints[j][0]}: paired joints are given for the LEFT side (+x)")
     read = lambda f: json.loads((d / f).read_text()) if (d / f).exists() else {}
     known = read("props.json"); built = extra.resolve(joints, known.get("eyes", []))
-    extra.followed(built, read("low_groups.json"), [p.get("bone") for k in ("props", "cut_parts") for p in known.get(k, [])])
+    alone = extra.followed(built, read("low_groups.json"), known.get("cut_parts", []))
     lows = _part_lows(d) if src == "low" else []; of = made.begin(d, "rig", src, *lows)
     (d / "joints.json").write_text(json.dumps(joints, indent=1))
     bind = {k: r.entry["how"][k] for k in ("theta", "pivot")} if r.entry["by"] == "repose" else None
@@ -185,6 +185,8 @@ def rig(name: str, joints: dict, helpers=HELPERS, helper_smooth: int = 6, jaw_sm
                     "bind": bind}, GB["rig"], timeout=3600)
     made.done(d, "rig", of)
     info = json.loads((d / "rig.json").read_text())["info"]
+    if alone:
+        info["only_pieces_follow"] = alone
     if src == "bake":
         info["warning"] = ("rigged on the raw bake (its maps not repaired): a trial only. For the finished character: "
                            "retopo_fill, retopo_assemble, then retopo_armature again")

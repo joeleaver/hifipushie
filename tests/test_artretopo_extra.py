@@ -10,6 +10,7 @@ from skimage.measure import marching_cubes
 from hifipushie import artretopo_extra as X
 from hifipushie import artretopo_poses as PO
 from hifipushie import artretopo_skin as SK
+from hifipushie.artretopo_mesh import Mesh
 from hifipushie.artretopo_steps import blender
 
 C, R = np.array([0.0785, -0.1395, 0.6]), 0.05              # half out of the head
@@ -195,8 +196,9 @@ def test_a_tail_or_ears_nothing_would_follow_are_refused():
     tail = X.resolve({**J0, "tail": TAIL}); ears = X.resolve({**J0, "ears": [[0.05, 0, 0.7], [0.09, 0, 0.8]]})
     for j, g, says in ((tail, {}, "`tail`"), (tail, {"tail": [0.0, 0.0], "ear": [1.0]}, "`tail`"), (ears, {"tail": [1.0]}, "`ear`")):
         with pytest.raises(ValueError, match=says):
-            X.followed(j, g, ["Head", None])
-    X.followed(tail, {"tail": [0.0, 1.0]}); X.followed(tail, {}, ["Tail2"]); X.followed(J0, {})
+            X.followed(j, g, [{"name": "comb", "bone": "Head"}])
+    assert X.followed(tail, {"tail": [0.0, 1.0]}) == [] == X.followed(J0, {})
+    assert "only the piece(s) brush follow" in X.followed(tail, {}, [{"name": "brush", "bone": "Tail2"}])[0]
 
 
 @pytest.mark.slow
@@ -207,7 +209,7 @@ def test_a_tail_moves_by_itself_and_not_with_the_thighs(tmp_path):
     name = "group"
     d = tmp_path / name; _rig(d, {"tail": TAIL}, drawn); n, P, W = _glb(d); on = _on_tail(P); tail = [k for k, x in enumerate(n) if x.startswith("Tail")]
     assert len(tail) == 3 and legs(d).max() < 0.02 and W[on][:, tail].sum(1).min() > 0.95, name
-    assert W[P[:, 2] < -0.15][:, tail].max(0).min() > 0 or W[on][:, tail].max(0).min() > 0.5, name                # every bone has skin of its own
+    assert W[on][:, tail].max(0).min() > 0.5, name                                                                # every bone has skin of its own
     assert (W > 0).sum(1).max() <= 4 and W[(P[:, 2] < -0.25) & (np.abs(P[:, 0]) > 0.075) & (P[:, 1] < 0.03)][:, tail].max() < 0.02, name     # nor the legs the tail
     rom = _rom(d, ["sit", "tail_up_90", "tail_side_90", "sit_tail_up"]); assert set(rom["poses"]) >= {"sit", "tail_up_90", "sit_tail_up"} and "lids" not in rom
 
@@ -237,3 +239,12 @@ def test_a_lid_in_the_body_skin_follows_its_group_alone(tmp_path):
         w = W[:, n.index(side + "EyeLid")]; on = near(P, s) & up; assert on.sum() > 10 and np.allclose(w[on], 1) and np.allclose(w[~near(P, s)], 0)
         assert np.allclose(W[:, n.index(side + "EyeLidLow")], 0)
     r = _rom(d, ["rest"])["lids"]; assert r["Left"]["loose"] == ["LeftEyeLidLow"] and "NOTHING FOLLOWS LeftEyeLidLow" in "\n".join(X.lid_lines(r))
+
+
+@pytest.mark.slow
+def test_a_lid_that_is_its_own_piece_stays_on_its_ball(tmp_path):
+    """pressed, it would go out to the brow round it (here a ball 3 cm wider all round)"""
+    v, q = _ball(R + 0.028); _ply(tmp_path / "high.ply", v + C, q); v, q = _ball(1.05 * R, True); _ply(tmp_path / "part_lid_L_cage.ply", v + C, q)
+    blender("press", {"dir": str(tmp_path), "cage": "part_lid_L_cage", "out": "part_lid_L_low", "eyes": EYES, "lid": True, "levels": 1, "after": 0,
+                      "centre": C.tolist(), "scale": 0.2}, 4)
+    r = np.linalg.norm(Mesh.load(tmp_path / "part_lid_L_low.ply").V - C, axis=1) / R; assert 1.02 < r.min() and r.max() < 1.08

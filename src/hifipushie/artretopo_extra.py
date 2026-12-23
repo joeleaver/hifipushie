@@ -101,13 +101,21 @@ def resolve(joints: dict, eyes=()) -> dict:
     return {**J, "extra": extra} if extra else J
 
 
-def followed(joints: dict, groups: dict, rides=()) -> None:
-    """refuse a tail or ears that nothing would follow. groups: low_groups.json; rides: the bones that pieces and props name"""
+def followed(joints: dict, groups: dict, pieces=()) -> list:
+    """refuse a tail or ears that nothing would follow, and say when only a piece does. groups: low_groups.json; pieces: the
+    props.json cut_parts ([{name, bone}]). A prop on such a bone (a bow, an earring) is no tail: it does not count"""
+    said = []
     for bones, group, sg, _, _ in chains(joints):
-        if not np.any(groups.get(group, 0)) and not set(bones) & set(rides):
+        if np.any(groups.get(group, 0)):
+            continue
+        own = [p["name"] for p in pieces if p.get("bone") in bones]
+        if own:
+            said.append(f"{bones[0]}..: only the piece(s) {', '.join(own)} follow; the body's skin does not. If the {group} is body skin, draw the cage group `{group}`")
+        else:
             raise ValueError(f'joints "{"ears" if sg else "tail"}": nothing follows {bones[0]}: the cage has no group `{group}`. In the cage '
                              f'code set c.groups["{group}"] = {{vertex: 1, ... , 0.5 on the root ring}}, then retopo_cage, retopo_press and the '
-                             f'bake again; or make it a piece of its own (retopo_primitives "bone": "{bones[0]}")')
+                             f'bake again; or make it a piece of its own (retopo_primitives parts, "bone": "{bones[0]}")')
+    return said
 
 
 def chains(joints: dict) -> list:
@@ -246,7 +254,7 @@ def lid_lines(rep: dict) -> list:
         t = r["through"]
         if max(t.values()) > SEEN:
             L.append(f"  THE BALL POKES THROUGH THE LID ({', '.join(f'{k} {v} %' for k, v in t.items() if v)}, by up to {r['poke_mm']} mm): the lid's skin lies inside the ball. "
-                     f"No angle cures it: press again (retopo_press holds the cage's lid groups outside the ball), or give the skin that shows it the lid's "
+                     f"No angle cures it: press again (retopo_press holds the cage's lid groups outside every eyeball retopo_primitives knows; one known only from the joints' c and R it cannot), or give the skin that shows it the lid's "
                      "share; then press and bake again")
         if s["shut"] - t["shut"] > SEEN:
             b = r["best"]; turns = ", ".join(f"{k} shut {v}" for k, v in b["turn"].items())

@@ -257,8 +257,9 @@ if full is not None:
     for k, o in enumerate(ACC):
         cp = PART.get(o.name)
         if k < len(P["eyes"]):       # what lies behind the skin at rest shows when a lid opens
-            m_ = P["cut"][k]["R"] - P["eyes"][k]["R"] if k < len(P.get("cut", [])) and P["cut"][k]["type"] == "sphere" else 0.006
-            out.setdefault("eye_texels_behind_skin", {})[o.name] = EYES.bake_eye(o, full, high, P["eyes"][k], max(m_, 0.0005), bake_onto, bake_emit_self, D)
+            e_ = P["eyes"][k]           # how much wider than the ball it was cut out (a hand-drawn cut may be anything: then the usual)
+            m_ = next((s["R"] - e_["R"] for s in P.get("cut", []) if s["type"] == "sphere" and np.allclose(s["c"], e_["c"], atol=1e-6) and s["R"] < 1.5 * e_["R"]), 0.006)
+            out.setdefault("eye_texels_behind_skin", {})[o.name] = EYES.bake_eye(o, full, high, e_, max(m_, 0.0005), bake_onto, bake_emit_self, D)
             continue
         res_ = 1024 if cp else 512
         bake_onto(o, full, o.name, res_, cp.get("extrusion", 0.006) if cp else 0.015, cp.get("reach", 0.02) if cp else 0.045)

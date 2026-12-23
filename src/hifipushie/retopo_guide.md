@@ -308,7 +308,7 @@ inside on the head (+ jaw) only, empty vertices copying their nearest weighted n
 bones (all a game file holds), so rigged.glb moves exactly as the rigged.blend the range of motion checks.
 
 ### A tail, ears, eyelids (optional joints)
-Left out, nothing changes. With the cage's groups, drawn when you build those rings (both sides in one group, share 1 on
+Left out, no such bones. With the cage's groups, drawn when you build those rings (both sides in one group, share 1 on
 the part, 0.5 on its root ring):
 | joints | bones | cage group |
 |---|---|---|
@@ -316,7 +316,7 @@ the part, 0.5 on its root ring):
 | `"ears": [[x, y, z], ...]` the LEFT ear, root to tip | LeftEar1.., RightEar1.. under Head | `ear` |
 | `"lids": {"axis": [1, 0, 0], "upper": {"shut": 45, "wide": 15}, "lower": {...}}` the LEFT eye, either lid or both | LeftEyeLid (upper), LeftEyeLidLow, and the right ones, under Head | `lid`, `lid_low` |
 Points run down the MIDDLE of the tail or ear, a joint where it should bend (3-5 for a tail). A tail or ear with neither
-its group nor a piece on its bones is refused; a lid needs its group too. Where the tail's share is a half or more, the thighs have none.
+its group nor a piece of its own (retopo_primitives parts) is refused; a lid needs one or the other too. Where the tail's share is a half or more, the thighs have none.
 A LID IS PART OF A BALL round the eyeball's centre, so that it slides over the eye: a skin fold or a half shell 3-5 % outside
 the ball (retopo_press leaves these groups where you draw them, not on the sculpt, and holds their outer face at least 3 %
 outside: subdividing draws a coarse shell inside),
@@ -325,7 +325,8 @@ reaching far enough back under the brow to cover the eye when it has turned down
 `shut` / `wide` are degrees from rest. In the game a POSITIVE turn about the bone's own x shuts any lid, upper or lower,
 left or right. Give the whole lid share 1: skin shared with the head is drawn into the ball as it turns, so let the
 hand-over lie off the ball. Its colour is the sculpt's nearest skin; the ball behind it keeps the sculpt's own eyeball colour (else
-the nearest on the ball), so opening wide shows eye, not skin: look at both. A lid that is its own piece: `retopo_primitives(parts=[{"name": "lid_L", "cut": [...], "bone": "LeftEyeLid"}])`.
+the nearest on the ball), so opening wide shows eye, not skin: look at both. A lid that is its own piece: `retopo_primitives(parts=[{"name": "lid_L", "cut": [...], "bone": "LeftEyeLid"}])`,
+its cage a half shell as above: retopo_press leaves all of it on its ball.
 
 ### Weighting passes (automatic, in order)
 Bone heat, then: half-angle helpers (shoulder, elbow, knee); the jaw from the cage's group (what bone heat gave the
