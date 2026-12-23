@@ -49,5 +49,13 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Turned over, 20 poses summed, ours / the scripts' approved file: Mabel 8 / 413, Marmalade 0 / 938; 14 unseen poses 9 / 442, 29 / 752.
 - Traps: a wholly pinned cage counts as invented skin and is baked without its colour (black).
 - Blind look: a near tie with the approved files. More EVEN makes the back ridges worse (tried 20, 60).
-- Open: faint ridges on the back beside a moved shoulder; Mabel's 8 (leg poses); the tail follows the thighs; lids have no bones.
-NEXT: eyelid, tail and ear bones as joints of retopo_armature, with a lid-closed check; then grip and seat at any wheel lock.
+- Open: faint ridges on the back beside a moved shoulder; Mabel's 8 (leg poses).
+
+## 2026-12-23: tail, ears, eyelids (branch claude/racer-lids)
+- Optional joints "tail" / "ears" / "lids" + cage groups (guide "A tail, ears, eyelids"): artretopo_extra, blender_artretopo_{extra,lids,eyes}.
+  retopo_rom measures how much eyeball shows half shut, shut, wide. The fit keeps its best round; head-only skin never moves.
+- Eyeball seen with the lids shut, left / right, ours | approved: Marmalade 0.0 / 0.0 % | 0.0 / 0.0; Mabel 3.7 / 3.5 | 5.1 / 4.7.
+  Turned over: 0 in every pose but lids_shut (skin folding under the brow: 190, 104; approved 78, 12).
+- Proof: /mnt/data/hifipushie/racer-lids. Open: a cream patch on Marmalade's dark lid (nose side, the sculpt's colour there), small crumples
+  at the lid's inner corner, lumps on top of a raised tail's root; a separate lid piece is tested on a made-up shape only.
+NEXT: seat and grip at any wheel lock (hands on the rim, measured), if the coordinator wants it.
