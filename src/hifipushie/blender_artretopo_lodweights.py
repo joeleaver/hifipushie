@@ -10,6 +10,7 @@ from mathutils.kdtree import KDTree
 import artretopo_skin as SKIN
 import blender_artretopo_common as C
 
+OTHER = 0.25            # a vertex whose jaw share is this far from its twin's took the other lip's
 NEAR = 0.012            # how far the full mesh's own face may lie from a low-detail vertex
 
 
@@ -48,5 +49,38 @@ def own_side(lo, body, folder) -> int:
         for name, x in w.items():
             if x > 0:
                 (lo.vertex_groups.get(name) or lo.vertex_groups.new(name=name)).add([v.index], x, "REPLACE")
+        n += 1
+    return n
+
+
+def own_lip(lo, body, folder, jaw) -> int:
+    """each vertex of lo whose share of the bone `jaw` is far from its twin's on the full mesh (artretopo_skin.twins) takes the twin's weights:
+    the lips of a shut mouth touch, and the nearest face may be the other lip's. How many changed"""
+    if jaw not in body.vertex_groups or jaw not in lo.vertex_groups or not all(os.path.exists(f"{folder}/{f}.ply") for f in ("lod1", "low")):
+        return 0
+    src = [C.load_ply(f"{folder}/{f}.ply", f + "_twin") for f in ("lod1", "low")]; P, Q = ([v.co.copy() for v in o.data.vertices] for o in src)
+    for o in src:
+        bpy.data.objects.remove(o)
+    twin = SKIN.twins(P, Q)
+
+    def tree(pts):
+        kd = KDTree(len(pts))
+        for i, p in enumerate(pts):
+            kd.insert(p, i)
+        kd.balance(); return kd
+    at, on = tree(P), tree([body.matrix_world @ v.co for v in body.data.vertices]); names = [g.name for g in body.vertex_groups]; n = 0
+    share = lambda o, v: next((g.weight for g in v.groups if g.group == o.vertex_groups[jaw].index), 0.0)
+    for v in lo.data.vertices:
+        j = twin[at.find(lo.matrix_world @ v.co)[1]]
+        if j < 0:
+            continue
+        b = body.data.vertices[on.find(Q[j])[1]]
+        if abs(share(body, b) - share(lo, v)) < OTHER:
+            continue
+        for g in list(v.groups):
+            lo.vertex_groups[g.group].remove([v.index])
+        for g in b.groups:
+            if g.weight > 0:
+                name = names[g.group]; (lo.vertex_groups.get(name) or lo.vertex_groups.new(name=name)).add([v.index], g.weight, "REPLACE")
         n += 1
     return n

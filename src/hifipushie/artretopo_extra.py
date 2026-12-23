@@ -155,6 +155,7 @@ def give(W, cols, share, home, leave=()) -> np.ndarray:
 
 
 CLEAR = 0.03                         # how far (x R) a lid's outer face is held off the ball: more than the sag of LOD1's edges across it
+CORNER = (0.45, 0.65)                # a lid's corners: from here to there along its hinge (x R)
 
 
 def over_ball(P, N, share, balls, beside=None, up=1, clear=CLEAR, turn=SHUT) -> np.ndarray:
@@ -165,7 +166,9 @@ def over_ball(P, N, share, balls, beside=None, up=1, clear=CLEAR, turn=SHUT) -> 
       the lining behind the edge, within `clear` of the ball's surface: that far inside it. Flush, it flickers through the ball.
       the hand-over (share between 0 and 1, and the skin `beside` it: a mask) on the side the lid comes from (up: 1 an upper lid,
         -1 a lower): further out, because a point shared between the head and a lid turned by `turn` is drawn inward, to the
-        middle of a chord. A shut lid leaves it bare under the brow. Deeper skin stays: it is hidden."""
+        middle of a chord. A shut lid leaves it bare under the brow. Deeper skin stays: it is hidden. Less at the lid's corners, the
+        ends of its hinge: turning draws in only what lies square to the hinge, and the skin beside the eye lies nearly on the ball. Held as
+        far out there as in the middle, the hand-over came through that skin as the lid went down: a flap at the eye's corner."""
     P, N, share = np.asarray(P, float), np.asarray(N, float), np.clip(np.asarray(share, float), 0, 1)
     if not len(balls):
         return P.copy()
@@ -175,7 +178,13 @@ def over_ball(P, N, share, balls, beside=None, up=1, clear=CLEAR, turn=SHUT) -> 
     drawn = np.abs(1 - share + share * np.exp(1j * math.radians(turn)))
     out = whole * ramp(face, -0.1, 0.3) * (r > 0.8) * np.maximum(1 + clear - r, 0)
     tuck = whole * ramp(-face, 0.1, 0.5) * (r < 1 + clear) * np.minimum(1 - clear - r, 0)
-    over = part * (1 - whole) * ramp(u[:, 2] * up, 0.3, 0.5) * ramp(r, 0.7, 0.85) * np.maximum((1 + clear) / drawn - r, 0)
+    end = np.zeros(len(P))
+    for b in np.unique(k):                                  # the hinge: level, and square to the way the lid lies from the ball's centre
+        lid = (k == b) & (share > 0.9) & (r > 0.8) & (r < 1.3) & (np.abs(face) > 0.3)
+        if lid.any():
+            m = u[lid].mean(0); h = np.array([-m[1], m[0], 0.0]); h /= max(np.linalg.norm(h), 1e-9); end[k == b] = np.abs(u[k == b] @ h)
+    to = (1 + clear * (1 - ramp(end, *CORNER))) / np.sqrt(end ** 2 + (1 - end ** 2) * drawn ** 2)          # only what lies square to the hinge is drawn in
+    over = part * (1 - whole) * ramp(u[:, 2] * up, 0.3, 0.5) * ramp(r, 0.7, 0.85) * np.maximum(to - r, 0)
     return P + u * ((out + tuck + over) * R_[k])[:, None]
 
 

@@ -132,3 +132,14 @@ def facing(normal, hits, lid=None):
     order = sorted(range(len(hits)), key=lambda k: hits[k][0])
     way = [k for k in order if np.dot(hits[k][1], normal) > 0.3]; same = order if lid is None else [k for k in order if abs(hits[k][2] - lid) < 0.35]
     return next(iter([k for k in same if k in way] or (same if lid is not None else way) or way or order), None)
+
+
+def twins(coarse, fine, reach=1.0) -> np.ndarray:
+    """for each vertex of a coarse mesh the vertex it became in the finer one subdivided from it (subdividing keeps them first, in order), -1 where
+    that moved further than `reach` x the usual way from one coarse vertex to the next. All -1: the fine mesh was not made from this one. The nearest place on
+    the fine mesh is no answer at a shut mouth: the lips touch, and the upper one's vertices got the lower one's weights"""
+    A, B = np.asarray(coarse, float), np.asarray(fine, float); n = len(A); none = np.full(n, -1)
+    if len(B) < n or n < 2:
+        return none
+    step = np.median([np.sort(((A - p) ** 2).sum(1))[1] for p in A[::max(n // 500, 1)]]) ** 0.5; off = np.linalg.norm(B[:n] - A, axis=1)
+    return none if np.median(off) > 0.5 * step else np.where(off <= reach * step, np.arange(n), -1)
