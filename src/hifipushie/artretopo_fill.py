@@ -6,7 +6,9 @@ Per tag ("low", "lod1", every prop):
   misses         -> (coverage black inside an island: the rays found nothing) filled from the nearest texels that hold a
                     colour of the sculpt's (covered, not invented), then smoothed over the hole (the spike's TELEA
                     inpaint, approximated)
-  beside an eye, a prop, a cut part; all of lod1 -> (<tag>_beside.png) what the bake hit stands; a miss wider than a few
+  lod1           -> what its bake missed or hit too deep (a ray through a lid finds the head's inside) takes low's MENDED
+                    colour at the same place (both in lod1_at.npy; low is repaired first), normals flat
+  beside an eye, a prop, a cut part -> (<tag>_beside.png) what the bake hit stands; a miss wider than a few
                     texels, or whose nearest colour is another island's, takes the SURFACE-diffused colour
                     (<tag>_diffused.png) and flat normals
   invented skin  -> (pinned surfaces, lids; prop texels touching the body) colour: the SURFACE-diffused colour (else a
@@ -98,6 +100,13 @@ def repair(D: str, tag: str, out_dir: str, part: bool = False) -> dict:
         col, nor = (over(a, hit, _read(p.replace(".png", "_thinbake.png")), short, share) for a, p in ((col, cpath), (nor, npath)))
         hit = hit | (short & (share > 0))
     inv = _grey(_read(j(f"{tag}_invented.png")))
+    beside, dif = _grey(_read(j(f"{tag}_beside.png"))), _read(j(f"{tag}_diffused.png"))
+    lod = tag == "lod1" and os.path.exists(j("lod1_at.npy"))
+    if lod:      # the full mesh, mended already, at the same place: its colour; a hit too deep is a miss
+        at = np.load(j("lod1_at.npy")); known = np.isfinite(at[..., 0])
+        y, x = nd.distance_transform_edt(~known, return_distances=False, return_indices=True); at = at[y, x]
+        there = lambda a: a[np.clip(((1 - at[..., 1]) * a.shape[0]).astype(int), 0, a.shape[0] - 1), np.clip((at[..., 0] * a.shape[1]).astype(int), 0, a.shape[1] - 1)]
+        dif = there(_read(os.path.join(out_dir, "color.png"))); hit = hit & (at[..., 2] < 0.5)
     invented = (inv > 64) & island if inv is not None else np.zeros_like(island)
     shadow = 0
     if part:     # a separate part is one coloured piece: where it touched the body the splat baked the CONTACT SHADOW
@@ -110,8 +119,9 @@ def repair(D: str, tag: str, out_dir: str, part: bool = False) -> dict:
     own = island & hit & ~invented; own = own if own.any() else island & hit      # the texels that hold the sculpt's own
     mk = nd.binary_dilation(lost, np.ones((3, 3), bool))                          # invented misses too: their soft edge shows
     rgb_c, rgb_n = (inpaint(a, mk, own & ~mk if (own & ~mk).any() else own) for a in (rgb_c, rgb_n))
-    beside, dif = _grey(_read(j(f"{tag}_beside.png"))), _read(j(f"{tag}_diffused.png"))
-    if beside is not None and dif is not None:
+    if lod:
+        rgb_c[mk & island], rgb_n[mk & island] = dif[mk & island][:, :3], FLAT
+    elif beside is not None and dif is not None:
         deep = (miss & (beside > 64)).astype(np.float32)
         if own.any():                                   # by the way to the nearest texel of its own; none on its island: wholly
             far, (y, x) = nd.distance_transform_edt(~own, return_indices=True); isle = nd.label(island, np.ones((3, 3)))[0]
@@ -141,7 +151,7 @@ def repair(D: str, tag: str, out_dir: str, part: bool = False) -> dict:
 
 
 def repair_all(D: str, out_dir: str) -> list[dict]:
-    """every baked tag in the folder"""
+    """every baked tag in the folder; low first, lod1 copies from it"""
     tags = ["low"] + (["lod1"] if os.path.exists(os.path.join(D, "lod1_cover.png")) else [])
     tags += sorted(f[:-10] for f in os.listdir(D) if f.endswith("_cover.png") and f[:-10] not in ("low", "lod1")
                    and not f.endswith("_thick_cover.png"))

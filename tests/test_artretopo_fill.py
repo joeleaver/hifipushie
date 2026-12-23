@@ -1,6 +1,7 @@
 """Artist retopo: the repaired maps show the sculpt's own colours. A thin part's short bake counts only where it hit, a hole
 takes its colour from texels that hold one, and skin beside an eye, a prop or a cut part keeps what its bake read."""
 import json
+import os
 
 import numpy as np
 import pytest
@@ -19,7 +20,7 @@ def _maps(d, tag="low", **maps):
     name = lambda k: f"{k}.png" if tag == "low" and k.split("_")[0] in ("color", "normal") else f"{tag}_{k}.png"
     for k, a in {"color": FLAT(), "normal": FLAT((128, 128, 255)), "cover": FULL(), "island": FULL(), **maps}.items():
         Image.fromarray(a).save(d / name(k))
-    (d / "out").mkdir(); rep = fill.repair(str(d), tag, str(d / "out"))
+    (d / "out").mkdir(exist_ok=True); rep = fill.repair(str(d), tag, str(d / "out"))
     return (*(np.asarray(Image.open(d / "out" / name(k))).astype(int) for k in ("color", "normal")), rep)
 
 
@@ -99,8 +100,19 @@ def test_beside_a_prop_only_the_misses_are_repainted(tmp_path):
 def test_a_miss_beside_a_prop_never_takes_another_islands_colour(tmp_path):
     """a small island the bake missed whole, two texels from one of another colour (a lid beside its pocket)"""
     isl, cov, col = FULL(), FULL(), FLAT(); isl[:, 24:26] = 0; isl[:, 30:] = 0; cov[:, 24:] = 0; col[cov == 0] = 0
-    c, n, _ = _maps(tmp_path, "lod1", color=col, cover=cov, island=isl, beside=FULL(), diffused=FLAT((30, 30, 200)))
+    c, n, _ = _maps(tmp_path, color=col, cover=cov, island=isl, beside=FULL(), diffused=FLAT((30, 30, 200)))
     assert (c[:, 26:30] == (30, 30, 200)).all() and (c[:, :23] == SKIN).all()
+
+
+def test_lod1_takes_what_it_missed_or_hit_too_deep_from_the_mended_full_mesh(tmp_path):
+    """lod1's islands lie turned round on low's: a hole, and a patch where the ray found the inside; the rest is its own"""
+    x, y = np.meshgrid((np.arange(N) + 0.5) / N, 1 - (np.arange(N) + 0.5) / N); deep = np.zeros((N, N)); deep[4:44, 36:44] = 1
+    np.save(tmp_path / "lod1_at.npy", np.dstack([1 - x, y, deep]).astype(np.float32))
+    low = FLAT((30, 26, 24)); low[24:] = SKIN; low[:, :8] = (30, 30, 200); inv = FULL(0); inv[:, 20:28] = 255; low, _, _ = _maps(tmp_path, color=low, invented=inv, diffused=low)
+    col, cov, nor = FLAT((90, 200, 90)), FULL(), FLAT((90, 128, 230)); cov[4:44, 4:12] = 0; col[cov == 0] = 0
+    c, n, _ = _maps(tmp_path, "lod1", color=col, cover=cov, normal=nor); took = np.zeros((N, N), bool); took[3:45, 3:13] = took[3:45, 35:45] = True
+    want = np.where(took[..., None], low[:, ::-1], col)      # to the texel: low's colour edges and all, its invented skin no reason
+    assert (c == want).all() and (n == np.where(took[..., None], (128, 128, 255), nor)).all()
 
 
 # ---- Blender: a slab, red over blue, with an eye, a cylinder, a sphere and a cut part standing on its front; its back is green
@@ -135,7 +147,7 @@ def _slab(step):
 @pytest.mark.slow
 def test_skin_beside_an_eye_a_prop_and_a_cut_part_keeps_its_own_bake(tmp_path):
     from hifipushie.artretopo_mesh import write_ply
-    V, F, _ = _slab(0.002); K = np.where(V[:, 2:] > 0.003, RED, BLUE); K[V[:, 1] > DEEP - 1e-6] = GREEN; K = np.c_[K, np.full(len(K), 255)].astype(np.uint8)
+    V, F, _ = _slab(0.002); K = np.where(V[:, 2:] > 0.003, RED, BLUE); K[V[:, 1] > DEEP - 1e-6] = GREEN; K[(V[:, 1] < 1e-6) & (np.hypot(V[:, 0], V[:, 2] + 0.02) < 0.005)] = GREEN; K = np.c_[K, np.full(len(K), 255)].astype(np.uint8)
     mid = np.array([V[q].mean(0) for q in F]); gone = {k: (mid[:, 1] < 1e-6) & (np.hypot(mid[:, 0] - x, mid[:, 2]) < r + 0.002) for k, (x, r) in THINGS.items()}
     keep = lambda m: [q for q, on in zip(F, m) if on]
     write_ply(tmp_path / "high.ply", V, F, K); write_ply(tmp_path / "high_body.ply", V, keep(~np.any(list(gone.values()), axis=0)), K)
@@ -143,20 +155,49 @@ def test_skin_beside_an_eye_a_prop_and_a_cut_part_keeps_its_own_bake(tmp_path):
     write_ply(tmp_path / "part_comb.ply", V[used], [[to[i] for i in q] for q in keep(gone["comb"])], K[used])
     lv, lf, seams = _slab(0.01); write_ply(tmp_path / "low.ply", lv, lf, np.full((len(lv), 4), 255, np.uint8)); (tmp_path / "low_seams.json").write_text(json.dumps(seams))
     write_ply(tmp_path / "lod1.ply", lv, lf, np.full((len(lv), 4), 255, np.uint8)); (tmp_path / "lod1_seams.json").write_text(json.dumps(seams))
+    drawn = np.nonzero((lv[:, 1] < 1e-6) & (np.abs(lv[:, 0]) < 0.011) & (np.abs(lv[:, 2] + 0.02) < 0.011))[0]      # invented skin over the sculpt's green spot
+    assert len(drawn) == 9; (tmp_path / "low_invented.json").write_text(json.dumps(drawn.tolist()))
     at = {k: {"c": [x, 0, 0], "R": r} for k, (x, r) in THINGS.items()}
     (tmp_path / "props.json").write_text(json.dumps({"eyes": [at["eye"]], "cut_parts": [{"name": "comb", "file": "part_comb.ply", "bone": "Head"}], "props": [
         {"name": "rod", "type": "cylinder", "axis": "y", "length": 0.02, **at["rod"]}, {"name": "bead", "type": "sphere", **at["bead"]}]}))
-    blender("bake", {"dir": str(tmp_path), "high": "high_body.ply", "res": 512, "extrusion": 0.006, "reach": 0.024}, 4)
+    blender("bake", {"dir": str(tmp_path), "high": "high_body.ply", "res": 512, "lod_res": 512, "extrusion": 0.006, "reach": 0.024}, 4)
     (tmp_path / "out").mkdir(); fill.repair(str(tmp_path), "low", str(tmp_path / "out"))
     px = lambda f: np.asarray(Image.open(tmp_path / f).convert("RGB")).astype(int)
     fill.repair(str(tmp_path), "lod1", str(tmp_path / "out")); l1 = (px("lod1_island.png")[..., 0] > 128) & (px("lod1_cover.png")[..., 0] < 128)
-    a = px("lod1_color.png")[l1]; b = px("out/lod1_color.png")[l1]; assert len(a) > 100 and (a.argmax(1) == 1).mean() > 0.9 and not (b.argmax(1) == 1).any()
-    raw, out, hit, island, beside = px("color.png"), px("out/color.png"), px("low_cover.png")[..., 0] > 128, px("low_island.png")[..., 0] > 128, px("low_beside.png")[..., 0] > 64
+    a, b, c = (px(f)[l1] for f in ("lod1_color.png", "out/lod1_color.png", "out/color.png"))
+    assert len(a) > 100 and (a.argmax(1) == 1).mean() > 0.9 and np.abs(b - c).max() <= 3      # the same mesh, the same uvs: the full mesh's mended texels, to the texel
+    at = np.load(tmp_path / "lod1_at.npy"); spot = (px("low_invented.png")[..., 0] > 200) & (px("lod1_color.png").argmax(-1) == 1)      # drawn skin, but the ray hit right there: its own
+    assert spot.sum() > 30 and (px("out/lod1_color.png")[spot] == px("lod1_color.png")[spot]).all() and not np.nan_to_num(at[..., 2])[spot].any()
+    assert np.nan_to_num(at[..., 2])[l1].mean() > 0.9
     from scipy import ndimage as nd
+    raw, out, hit, island, beside = px("color.png"), px("out/color.png"), px("low_cover.png")[..., 0] > 128, px("low_island.png")[..., 0] > 128, px("low_beside.png")[..., 0] > 64
     green = lambda a: (a[..., 1] > a[..., 0]) & (a[..., 1] > a[..., 2])
     hole = island & ~hit; blobs, n = nd.label(hole); size = nd.sum(hole, blobs, range(1, n + 1)); big = [k + 1 for k, s in enumerate(size) if s > 100]
     assert len(big) == 4, size                                                              # one for each thing: the coverage sees them all
     for k in big:
         assert green(raw)[blobs == k].mean() > 0.9 and not green(out)[blobs == k].any()     # it looked through to the back; the repair does not show it
-    own = beside & island & hit & ~nd.binary_dilation(hole, iterations=2)
+    own = beside & island & hit & ~nd.binary_dilation(hole, iterations=2) & ~nd.binary_dilation(px("low_invented.png")[..., 0] > 0, iterations=16)
     assert own.sum() > 1000 and np.abs(out - raw)[own].max() <= 3, np.abs(out - raw)[own].max()                      # colour edges and all
+
+
+@pytest.mark.slow
+def test_a_low_detail_texel_looks_up_its_own_side_of_a_thin_part(tmp_path):
+    """a low-detail sheet 3 mm inside a 4 mm thick part: the far side is nearer, its own side is the right one; half the sculpt lies 20 mm down"""
+    import subprocess, sys
+    from hifipushie import render
+    code = f"""
+import sys; sys.path.insert(0, {os.path.dirname(fill.__file__)!r})
+import bpy, numpy as np, blender_artretopo_lod as L
+def sheets(name, *S):
+    V, F, U = [], [], []
+    for x0, x1, y, u0, turned in S:
+        n = len(V); V += [(x0, y, 0), (x1, y, 0), (x1, y, .1), (x0, y, .1)]; q = [(u0, 0), (u0 + (x1 - x0) * 4, 0), (u0 + (x1 - x0) * 4, 1), (u0, 1)]; k = [3, 2, 1, 0] if turned else [0, 1, 2, 3]
+        F.append([n + i for i in k]); U += [q[i] for i in k]
+    m = bpy.data.meshes.new(name); m.from_pydata(V, [], F); m.uv_layers.new().data.foreach_set("uv", np.ravel(U)); o = bpy.data.objects.new(name, m); bpy.context.collection.objects.link(o); return o
+low = sheets("low", (0, .1, 0, 0, 0), (0, .1, .004, .5, 1)); lod = sheets("lod", (0, .1, .003, 0, 0)); high = sheets("high", (0, .05, 0, 0, 0), (.05, .1, .023, 0, 0))
+np.save({str(tmp_path / "at.npy")!r}, L.low_under(lod, low, high, 40, .01, .06))
+"""
+    r = subprocess.run([render.BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "--python-expr", code], capture_output=True, text=True); assert r.returncode == 0, r.stderr[-800:]
+    at = np.load(tmp_path / "at.npy"); x, y = np.meshgrid((np.arange(40) + 0.5) / 40, 1 - (np.arange(40) + 0.5) / 40)
+    assert np.abs(at[:, :16, :2] - np.dstack([x, y])[:, :16]).max() < 1e-3 and np.isnan(at[:, 17:]).all()
+    assert (at[:, :7, 2] == 0).all() and (at[:, 9:16, 2] == 1).all()

@@ -1,0 +1,51 @@
+"""Artist retopo (Blender side): where each texel of the low-detail mesh lies on the full mesh. LOD1 has its own UVs and
+bake; what that bake cannot see (a ray through a lid finds the head's inside, one beside an eye finds nothing) the full
+mesh has already mended, so the fill step (artretopo_fill.py) copies it from there, texel by texel. By vertex is too
+coarse: one lid vertex's colour spreads over half a brow. Which hits are wrong is told by how deep they lie (measured:
+right ones up to 8 mm behind the surface, those through a lid 16-40), not by which skin was drawn: most rays there are right."""
+import bpy
+import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+
+def _triangles(o):
+    """(triangles x 3) positions, uvs, and face normals"""
+    me = o.data; me.calc_loop_triangles(); uv = me.uv_layers.active.data
+    P = np.array([[me.vertices[i].co[:] for i in t.vertices] for t in me.loop_triangles])
+    return P, np.array([[uv[i].uv[:] for i in t.loops] for t in me.loop_triangles]), np.array([t.normal[:] for t in me.loop_triangles])
+
+
+def low_under(lod, low, high, res, extrusion, reach, facing=0.3, more=0.02):
+    """(res, res, 3) float32, rows from the top, nan outside the islands: the full mesh's uv at each texel of the low-detail
+    one, from the nearest surface that faces the same way (else the nearest of all), and 1 where the bake's ray (from
+    extrusion in front of it, reach long) ends farther behind it than it began in front, or nowhere. more: metres past
+    the nearest surface to look for one that faces the same way"""
+    P, U, N = _triangles(lod); Q, W, M = _triangles(low)
+    tree = BVHTree.FromPolygons([Vector(p) for p in Q.reshape(-1, 3)], [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(Q))])
+    sculpt = BVHTree.FromObject(high, bpy.context.evaluated_depsgraph_get())
+    at = np.full((res, res, 3), np.nan, np.float32)
+
+    def shares(a, b, c, p):
+        """p's barycentric shares in the triangle a b c, kept inside it"""
+        u, v, w = b - a, c - a, p - a; uu, uv, vv, wu, wv = u @ u, u @ v, v @ v, w @ u, w @ v; d = uu * vv - uv * uv
+        if d <= 1e-24:
+            return np.array([1.0, 0.0, 0.0])
+        s = np.clip([1 - ((vv - uv) * wu + (uu - uv) * wv) / d, (vv * wu - uv * wv) / d, (uu * wv - uv * wu) / d], 0, None); return s / s.sum()
+    for p, u, n in zip(P, U, N):
+        (x0, y0), (x1, y1), (x2, y2) = u * res - 0.5; d = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+        if abs(d) < 1e-9:
+            continue
+        x, y = np.meshgrid(np.arange(max(int(np.floor(min(x0, x1, x2))), 0), min(int(np.ceil(max(x0, x1, x2))) + 1, res)),
+                           np.arange(max(int(np.floor(min(y0, y1, y2))), 0), min(int(np.ceil(max(y0, y1, y2))) + 1, res)))
+        b = ((x - x0) * (y2 - y0) - (x2 - x0) * (y - y0)) / d; c = ((x1 - x0) * (y - y0) - (x - x0) * (y1 - y0)) / d
+        on = (b >= -1e-6) & (c >= -1e-6) & (b + c <= 1 + 1e-6)
+        for i, j, sb, sc in zip(x[on], y[on], b[on], c[on]):
+            q = Vector((1 - sb - sc) * p[0] + sb * p[1] + sc * p[2]); hit, _, k, far = tree.find_nearest(q)
+            if M[k] @ n < facing:
+                same = [(f, h, m) for h, _, m, f in tree.find_nearest_range(q, far + more) if M[m] @ n >= facing]
+                if same:
+                    _, hit, k = min(same, key=lambda s: s[0])
+            at[res - 1 - j, i, :2] = shares(*Q[k], np.array(hit)) @ W[k]
+            way = Vector(n); far = sculpt.ray_cast(q + way * extrusion, -way, reach)[3]; at[res - 1 - j, i, 2] = far is None or far > 2 * extrusion
+    return at

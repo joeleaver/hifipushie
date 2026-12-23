@@ -61,6 +61,7 @@ def _drop_maps(d: Path):
     """an earlier bake's maps and masks: one this bake does not write again (a mouth the new cage has not) would be
     taken for its own"""
     tags = {"low", "lod1"} | {f.name[:-len(e)] for e in ("_cover.png", "_island.png") for f in d.glob(f"*{e}")}
+    (d / "lod1_at.npy").unlink(missing_ok=True)
     for t in tags:
         for k in ("color", "normal", "cover", "island", "thin", "invented", "beside", "mouth", "diffused"):
             for e in ("", "_thick", "_thinbake"):
