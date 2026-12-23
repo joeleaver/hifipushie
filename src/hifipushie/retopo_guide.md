@@ -260,7 +260,13 @@ g = c.cap_grid(floor, 3, 3, lambda i, j, p: c.front(p[0], p[2])); c.fill(g, 3, 3
   the eye sees, and pin it.
 
 ### Muzzle and mouth
-- A closed mouth on its traced line, with its bag: `c.lips(line, n)`. The steps below are for a mouth made from inset loops.
+- A closed mouth on its traced line: trace it from corner to corner (kind "valley"), then `m = c.lips(line, n=16)`. It makes the lips,
+  the bag, the seam and the groups `jaw`, `freeze`, `mouth_inside`. The steps below are for a mouth made from inset loops.
+  - Join your loops to `m["support"]`, never to `m["mouth"]`: `c.loops(muzzle_hole, m["support"], at=(.3, .6))`. The support runs `out=.012`
+    from the line, about as far as the lips' vertices stand apart; nearer, it folds at a corner where the line climbs.
+  - Leave `roll` at .003: a deeper roll, or lips turned down behind the line, folds and gapes at the corners.
+  - The lower lip lies .5 mm behind the upper (`tuck`). Not 0: the rig joins points in one place along a UV seam and would sew the mouth up.
+  - Spread the hole's vertices like a fan round the line: the hole follows a smile or a sulk, it isn't a level oval round it.
 - The muzzle's ROOT is its own oval loop of 12, seen from the front (centre, half width, half height measured from the
   front view), made from the head rings' vertices moved onto the oval (`c.front(x, z)`; below the chin from under it).
 - Concentric loops forward to the nose pad: `c.inset(root, centre_xz, 0.78)` then `0.5`, bridged.
@@ -290,6 +296,13 @@ smears when the head turns.
 
 ### Eyes
 - An eyeball that stands out, its rim, the pocket behind it and the brow over it: `c.eye(hole, centre, R, brow)`.
+- An eyelid's edge: `c.lid(line, centre, R)` puts a drawn lid's edge on a line across the eye, usually the brow's traced edge; no vertex
+  numbers. Draw the lid first, in rows from corner to corner, all in `c.groups["lid"]` (lower lid: "lid_low" and `group="lid_low"`):
+  a shell over the ball, the edge, at least one row of lining behind it. It moves the edge and the row on each side, pins them, lands the
+  edge and returns it in the line's order. Cage inside the ball past the lid's ends goes straight in beneath them.
+  - Once per eye, `line` and `centre` mirrored for the right one. `facing`: the way the eye looks, (0, -1, 0).
+  - `off=.04`: how far outside the ball (x R). `lift=.002`: how far past the line, so it hides under the brow (a dark slit there: more).
+    `hold=.012`: how far above the edge the next shell row lies; at .016 the lid showed through the brow.
 - Painted / flat eyes: an eye hole of 4 cells, two concentric insets (0.62, 0.3), one quad. The eye loops sit on the
   muzzle's top edge and under the brow.
 - Eyeballs that stand out (googly): rebuild each as a sphere (`retopo_fit`, then `retopo_primitives`). Snap the eye hole
