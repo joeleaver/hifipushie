@@ -2,7 +2,8 @@
 bake; what that bake cannot see (a ray through a lid finds the head's inside, one beside an eye finds nothing) the full
 mesh has already mended, so the fill step (artretopo_fill.py) copies it from there, texel by texel. By vertex is too
 coarse: one lid vertex's colour spreads over half a brow. Which hits are wrong is told by how deep they lie (measured:
-right ones up to 8 mm behind the surface, those through a lid 16-40), not by which skin was drawn: most rays there are right."""
+right ones up to 8 mm behind the surface, those through a lid 16 and more), not by which skin was drawn: most rays there
+are right. The ray is the bake's own, along the smooth normal: along the face's, good hits on a coarse mesh look deep."""
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -10,18 +11,18 @@ from mathutils.bvhtree import BVHTree
 
 
 def _triangles(o):
-    """(triangles x 3) positions, uvs, and face normals"""
+    """(triangles x 3) positions, uvs, face normals, and (triangles x 3) smooth normals"""
     me = o.data; me.calc_loop_triangles(); uv = me.uv_layers.active.data
     P = np.array([[me.vertices[i].co[:] for i in t.vertices] for t in me.loop_triangles])
-    return P, np.array([[uv[i].uv[:] for i in t.loops] for t in me.loop_triangles]), np.array([t.normal[:] for t in me.loop_triangles])
+    return P, np.array([[uv[i].uv[:] for i in t.loops] for t in me.loop_triangles]), np.array([t.normal[:] for t in me.loop_triangles]), np.array([[me.vertices[i].normal[:] for i in t.vertices] for t in me.loop_triangles])
 
 
 def low_under(lod, low, high, res, extrusion, reach, facing=0.3, more=0.02):
     """(res, res, 3) float32, rows from the top, nan outside the islands: the full mesh's uv at each texel of the low-detail
     one, from the nearest surface that faces the same way (else the nearest of all), and 1 where the bake's ray (from
-    extrusion in front of it, reach long) ends farther behind it than it began in front, or nowhere. more: metres past
+    extrusion in front of it, reach long, 0: without end) ends farther behind it than it began in front, or nowhere. more: metres past
     the nearest surface to look for one that faces the same way"""
-    P, U, N = _triangles(lod); Q, W, M = _triangles(low)
+    P, U, N, S = _triangles(lod); Q, W, M, _ = _triangles(low)
     tree = BVHTree.FromPolygons([Vector(p) for p in Q.reshape(-1, 3)], [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(Q))])
     sculpt = BVHTree.FromObject(high, bpy.context.evaluated_depsgraph_get())
     at = np.full((res, res, 3), np.nan, np.float32)
@@ -32,7 +33,7 @@ def low_under(lod, low, high, res, extrusion, reach, facing=0.3, more=0.02):
         if d <= 1e-24:
             return np.array([1.0, 0.0, 0.0])
         s = np.clip([1 - ((vv - uv) * wu + (uu - uv) * wv) / d, (vv * wu - uv * wv) / d, (uu * wv - uv * wu) / d], 0, None); return s / s.sum()
-    for p, u, n in zip(P, U, N):
+    for p, u, n, sm in zip(P, U, N, S):
         (x0, y0), (x1, y1), (x2, y2) = u * res - 0.5; d = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
         if abs(d) < 1e-9:
             continue
@@ -47,5 +48,5 @@ def low_under(lod, low, high, res, extrusion, reach, facing=0.3, more=0.02):
                 if same:
                     _, hit, k = min(same, key=lambda s: s[0])
             at[res - 1 - j, i, :2] = shares(*Q[k], np.array(hit)) @ W[k]
-            way = Vector(n); far = sculpt.ray_cast(q + way * extrusion, -way, reach)[3]; at[res - 1 - j, i, 2] = far is None or far > 2 * extrusion
+            way = Vector((1 - sb - sc) * sm[0] + sb * sm[1] + sc * sm[2]).normalized(); far = sculpt.ray_cast(q + way * extrusion, -way, reach or 1e6)[3]; at[res - 1 - j, i, 2] = far is None or far > 2 * extrusion
     return at

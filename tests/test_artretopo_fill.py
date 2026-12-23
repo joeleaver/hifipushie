@@ -115,6 +115,16 @@ def test_lod1_takes_what_it_missed_or_hit_too_deep_from_the_mended_full_mesh(tmp
     assert (c == want).all() and (n == np.where(took[..., None], (128, 128, 255), nor)).all()
 
 
+def test_the_full_mesh_is_mended_before_lod1_copies_from_it(tmp_path):
+    x, y = np.meshgrid((np.arange(N) + 0.5) / N, 1 - (np.arange(N) + 0.5) / N); np.save(tmp_path / "lod1_at.npy", np.dstack([x, y, 0 * x]).astype(np.float32))
+    raw, cov = FLAT(), FULL(); raw[10:20, 10:20] = 0; cov[10:20, 10:20] = 0; (tmp_path / "out").mkdir()      # both missed the same patch
+    for tag, c in (("low", "color"), ("lod1", "lod1_color")):
+        for k, a in ((c, raw), (c.replace("color", "normal"), FLAT((128, 128, 255))), (f"{tag}_cover", cov), (f"{tag}_island", FULL())):
+            Image.fromarray(a).save(tmp_path / f"{k}.png")
+    assert [r["tag"] for r in fill.repair_all(str(tmp_path), str(tmp_path / "out"))] == ["low", "lod1"]
+    assert np.abs(np.asarray(Image.open(tmp_path / "out" / "lod1_color.png")).astype(int) - SKIN).max() <= 1
+
+
 # ---- Blender: a slab, red over blue, with an eye, a cylinder, a sphere and a cut part standing on its front; its back is green
 RED, BLUE, GREEN = (200, 20, 20), (20, 20, 200), (20, 200, 20)
 THINGS = {"eye": (-0.12, 0.010), "rod": (-0.04, 0.010), "bead": (0.04, 0.010), "comb": (0.12, 0.010)}      # x, radius; all at z = 0
@@ -196,8 +206,13 @@ def sheets(name, *S):
     m = bpy.data.meshes.new(name); m.from_pydata(V, [], F); m.uv_layers.new().data.foreach_set("uv", np.ravel(U)); o = bpy.data.objects.new(name, m); bpy.context.collection.objects.link(o); return o
 low = sheets("low", (0, .1, 0, 0, 0), (0, .1, .004, .5, 1)); lod = sheets("lod", (0, .1, .003, 0, 0)); high = sheets("high", (0, .05, 0, 0, 0), (.05, .1, .023, 0, 0))
 np.save({str(tmp_path / "at.npy")!r}, L.low_under(lod, low, high, 40, .01, .06))
+V = [(x, y, z) for z in (0, .1) for x, y in ((0, 0), (.05, .05), (.1, 0))]; U = [(0, 0), (.5, 0), (1, 0), (0, 1), (.5, 1), (1, 1)]; F = [(0, 1, 4, 3), (1, 2, 5, 4)]      # a coarse, smooth fold: 90 degrees
+m = bpy.data.meshes.new("fold"); m.from_pydata(V, [], F); m.uv_layers.new().data.foreach_set("uv", np.ravel([U[i] for f in F for i in f])); m.shade_smooth()
+fold = bpy.data.objects.new("fold", m); bpy.context.collection.objects.link(fold); wall = sheets("wall", (-.1, .2, .056, 0, 0))      # 6 mm behind the fold's bottom, straight along its smooth normal
+np.save({str(tmp_path / "fold.npy")!r}, L.low_under(fold, fold, wall, 40, .01, 0))
 """
     r = subprocess.run([render.BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "--python-expr", code], capture_output=True, text=True); assert r.returncode == 0, r.stderr[-800:]
     at = np.load(tmp_path / "at.npy"); x, y = np.meshgrid((np.arange(40) + 0.5) / 40, 1 - (np.arange(40) + 0.5) / 40)
     assert np.abs(at[:, :16, :2] - np.dstack([x, y])[:, :16]).max() < 1e-3 and np.isnan(at[:, 17:]).all()
     assert (at[:, :7, 2] == 0).all() and (at[:, 9:16, 2] == 1).all()
+    fold = np.load(tmp_path / "fold.npy"); assert (fold[:, 19:21, 2] == 0).all() and (fold[:, [0, 39], 2] == 1).all()      # at its bottom the wall is 7 mm off along the smooth normal, 10.3 along a face's
