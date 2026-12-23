@@ -386,7 +386,7 @@ class Cage:
     def lid(self, line, centre, R, group="lid", **kw):
         """put a drawn lid's edge on a line across the eye (a brow's edge), just outside the ball; returns the edge's vertices along the line"""
         from .artretopo_lid import put
-        return put(self, line, centre, R, group, **kw)
+        return put(self, trace_.points(line, "lid"), centre, R, group, **kw)
 
     def lips(self, line, n=16, **kw):
         """closed lips along a line: {"mouth": the opening, "support": the loop round it, to join yours to}"""

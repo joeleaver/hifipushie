@@ -208,3 +208,10 @@ def test_lips_add_to_the_groups_that_are_there(kind):
     c = Cage(_head("flat")); a, b = (c.add([0, 0.01 * k, 0]) for k in (1, 2)); c.groups = {"freeze": kind({a: 1.0, b: 1.0}), "mouth_inside": kind({a: 1.0}), "jaw": kind({b: 1.0})}
     _, lips = _mouth(c, "flat"); g = c.groups; assert {a, b} | set(lips) <= set(g["freeze"]) and a in g["mouth_inside"] and len(g["mouth_inside"]) > 5
     assert g["jaw"][b] == 1 and 0.5 < g["jaw"][lips[4]] <= 1
+
+
+@pytest.mark.parametrize("call", (lambda c: c.lips([]), lambda c: c.spread([], 4), lambda c: c.slide([c.add([0, -HEAD, 0])] * 3, []), lambda c: c.lid([], EYE, R),
+                                  lambda c: c.join([], []), lambda c: c.loops([], [])))
+def test_an_empty_line_or_loop_is_refused_in_words(call):
+    with pytest.raises(ValueError, match="2 or more points|3 or more"):
+        call(Cage(Sculpt(_ball(HEAD))))

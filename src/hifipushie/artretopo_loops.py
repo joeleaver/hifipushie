@@ -86,10 +86,15 @@ def _facing(cage, a, b) -> bool:
     return any((x, y) == (a, b) for q in cage.F for x, y in zip(q, q[1:] + q[:1]))
 
 
+def _enough(a, b, who):
+    if min(len(a), len(b)) < 3:
+        raise ValueError(f"{who}: loops of {len(a)} and {len(b)} vertices: each has 3 or more")
+
+
 def join(cage, a, b, place=None, pin=False, plan=None) -> list:
     """quads between loops a and b, any order; returns the vertices added. place(p): where an added one goes (default: the nearest
     of the sculpt; pin=True: left where it is, invented)"""
-    a, b = list(a), list(b); fine_first = len(a) > len(b)
+    a, b = list(a), list(b); _enough(a, b, "join"); fine_first = len(a) > len(b)
     if fine_first:
         a, b = b, a
     P = lambda ids: np.array([cage.V[i] for i in ids]); order, triple = plan or match(P(a), P(b)); b = [b[k] for k in order]
@@ -172,7 +177,7 @@ def loops(cage, a, b, at=(0.33, 0.67), hold=(), pin=False, coarse=0) -> list:
     keep a's count: b's comes in after them. Where a lies in a crease (under a chin), the small quads that change the count fold there. at: fractions of the way
     along the skin. hold: supporting rings this far (metres) from b, furthest first; where the way is short, half of what is left.
     Returns the rings, from a to b, each in b's own order (a coarse one in a's)"""
-    at = [float(t) for t in at]; hold = [float(h) for h in hold]
+    _enough(a, b, "loops"); at = [float(t) for t in at]; hold = [float(h) for h in hold]
     if not at + hold or any(not 0 < t < 1 for t in at) or sorted(set(at)) != at:
         raise ValueError(f"loops: at {at}: fractions of the way from the first loop to the second, rising, between 0 and 1")
     if any(h <= 0 for h in hold) or sorted(set(hold), reverse=True) != hold:

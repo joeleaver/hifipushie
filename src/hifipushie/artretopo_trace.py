@@ -43,10 +43,19 @@ def bends(V, F, size: float) -> np.ndarray:
     return out
 
 
+def points(line, who: str) -> np.ndarray:
+    """the line as an n x 3 array; refused when it isn't one"""
+    P = np.asarray(line, float)
+    if P.ndim != 2 or P.shape[1] != 3 or len(P) < 2 or not np.isfinite(P).all():
+        raise ValueError(f"{who}: the line is 2 or more points [x, y, z], not an array of shape {P.shape}")
+    return P
+
+
 def spread(line, n: int, closed: bool = False, at=()) -> np.ndarray:
     """n points along a line, evenly by length. at: points the line must keep (its corners): each takes the nearest of the n,
     and the others spread evenly between them. closed: the line runs back to its first point, and the first of the n lies at
     at[0], or where the line starts. Open: both ends are kept"""
+    line = points(line, "spread")
     L = np.asarray(line, float); at = np.atleast_2d(np.asarray(at, float)) if len(at) else np.zeros((0, 3))
     if closed and np.linalg.norm(L[0] - L[-1]) > 1e-9:
         L = np.vstack([L, L[:1]])
