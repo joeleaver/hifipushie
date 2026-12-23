@@ -591,6 +591,8 @@ kept) and part_<name>.ply per part. cut shapes: {type: sphere, c, R} or
   `hold` metres from b, furthest first; returns the rings. `c.join(a, b, pin=False)`: either may be the finer; returns the vertices it added. Both find
   where the loops start on each other and which way they run
 - `c.slide(loop, line)`: a hole's vertices evenly onto a closed line; the loop may be ragged or cross itself, none of it pinned
+- `c.even(ids, rounds=5)`: free vertices toward the middle of their neighbours along the skin: the rings beside a slid hole, or its slivers show in low detail
+- `c.loops(..., coarse=k)`: the first k rings keep the first loop's count. Use it when that loop lies in a crease (under a chin): the small quads that change the count fold there
 - `c.cut_out(pick)`: pick(p) True for a face's middle, or a set of vertices (every face that touches one); returns the loops round what is
   left open, longest first (at the mesh's own border the loop runs along the border)
 - `c.land(i | [i...])`: pinned vertices that come out where they are at this call; how far they miss is in the notes when over 1 mm

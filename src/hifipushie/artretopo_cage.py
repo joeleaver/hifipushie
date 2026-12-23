@@ -362,10 +362,10 @@ class Cage:
         """quads between two loops of different counts (the difference even); returns the vertices it added, on the sculpt or (pin) invented"""
         return loops_.join(self, a, b, pin=pin)
 
-    def loops(self, a, b, at=(0.33, 0.67), hold=(), pin=False):
+    def loops(self, a, b, at=(0.33, 0.67), hold=(), pin=False, coarse=0):
         """rings between loops a and b (b as fine or finer), all joined: at fractions `at` of the way along the skin, then `hold` metres
-        from b (supporting rings); returns the rings"""
-        return loops_.loops(self, a, b, at, hold, pin)
+        from b (supporting rings); the first `coarse` rings keep a's count; returns the rings"""
+        return loops_.loops(self, a, b, at, hold, pin, coarse)
 
     def cut_out(self, pick):
         """remove the faces whose middle pick(point) says yes to, or that touch a set of vertices; the loops round what that leaves open, longest first, each in order"""
@@ -374,6 +374,10 @@ class Cage:
     def slide(self, loop, line):
         """the vertices of a (hole's) loop onto a closed line, evenly along it, each as near to where it was as that allows"""
         loops_.slide(self, loop, line)
+
+    def even(self, ids, rounds=5):
+        """free vertices each toward the middle of its neighbours, along the skin: evens out slivers beside what was drawn; the rest stays"""
+        loops_.even(self, ids, rounds)
 
     def eye(self, hole, centre, R, brow=None, n=12, out=0.008, gap=0.003, lid=None, hold=(0.02,)):
         from .artretopo_eye import build

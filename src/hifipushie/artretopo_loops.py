@@ -3,7 +3,7 @@ pit (`Cage.loops`). All quads.
 
 join: two loops of different counts. The finer one has an even number more; an edge of the coarse loop then meets THREE edges of
 the finer one, in four quads with two new vertices inside. Which edges those are, where the loops start on each other and which
-way round they run is worked out from their shapes (`match`: the least total distance once both lie on one centre at one size).
+way round they run is worked out from their shapes (`match`: the least total distance, `_alike`).
 
 loops: the rings between lie on the SCULPT, at fractions of the way along its skin: each track is cut by the plane through its
 two ends and the axis the loops go round, so it runs over a ball's shoulder and down into the crease under it, or down a pit's
@@ -17,6 +17,16 @@ DESIGNED = ("freeze", "mouth_inside", "lid", "lid_low")          # groups a vert
 
 def _one_size(P):
     P = np.asarray(P, float); P = P - P.mean(0); return P / max(np.sqrt((P ** 2).sum(1).mean()), 1e-12)
+
+
+def _alike(A, B, slim=3.0):
+    """the two loops as `match` compares them: on one centre at one size; where they lie, when one is much longer than it is high (the loop
+    round closed lips) and the other isn't. Blown up to the other's size a mouth low in its hole ends half-way up the hole's flanks, and
+    rings drawn from there cross beside its corners"""
+    long = [(s := np.linalg.svd(_one_size(x), compute_uv=False))[0] / max(s[1], 1e-9) >= slim for x in (A, B)]
+    if long[0] == long[1] or slit(A) or slit(B):
+        return _one_size(A), _one_size(B)
+    size = np.sqrt(((np.asarray(A) - np.mean(A, 0)) ** 2).sum(1).mean()); return np.asarray(A, float) / size, np.asarray(B, float) / size
 
 
 def _area(P):
@@ -33,7 +43,7 @@ def match(A, B) -> tuple[list, list]:
     n, m = len(A), len(B); t = (m - n) // 2
     if m < n or (m - n) % 2 or t > n:
         raise ValueError(f"loops of {n} and {m} vertices can't be joined in quads: the finer one needs an even number more, and at most three times as many")
-    a, b = _one_size(A), _one_size(B); best = (np.inf, None, None)
+    a, b = _alike(A, B); best = (np.inf, None, None)
     ways = (1,) if slit(A) or slit(B) else (1, -1)
     thirds = [a + (np.roll(a, -1, 0) - a) * k / 3 for k in (1, 2)]
     for way in ways:
@@ -140,15 +150,18 @@ def track(sculpt, p, q, axis, centre, n: int = 60) -> np.ndarray:
     return spread(W, n + 1)
 
 
-def loops(cage, a, b, at=(0.33, 0.67), hold=(), pin=False) -> list:
-    """rings between loops a and b (b the finer, or equal), each with b's count, everything joined, a to b. at: fractions of the way
+def loops(cage, a, b, at=(0.33, 0.67), hold=(), pin=False, coarse=0) -> list:
+    """rings between loops a and b (b the finer, or equal), each with b's count, everything joined, a to b. coarse: the first so many
+    keep a's count: b's comes in after them. Where a lies in a crease (under a chin), the small quads that change the count fold there. at: fractions of the way
     along the skin. hold: supporting rings this far (metres) from b, furthest first; where the way is short, half of what is left.
-    Returns the rings, from a to b, each in b's own order"""
+    Returns the rings, from a to b, each in b's own order (a coarse one in a's)"""
     at = [float(t) for t in at]; hold = [float(h) for h in hold]
     if not at + hold or any(not 0 < t < 1 for t in at) or sorted(set(at)) != at:
         raise ValueError(f"loops: at {at}: fractions of the way from the first loop to the second, rising, between 0 and 1")
     if any(h <= 0 for h in hold) or sorted(set(hold), reverse=True) != hold:
         raise ValueError(f"loops: hold {hold}: distances from the second loop in metres, falling")
+    if not 0 <= coarse <= len(at + hold):
+        raise ValueError(f"loops: coarse {coarse}: how many of the {len(at + hold)} rings keep the first loop's count")
     if len(a) > len(b):
         raise ValueError(f"loops: the first loop has {len(a)} vertices, the second {len(b)}: the coarser one comes first (`at` counts from it, `hold` from the finer one)")
     A, B = (np.array([cage.V[i] for i in x]) for x in (a, b)); order, triple = match(A, B); b = list(b); side = beside(A, B, order, triple, curved=True)
@@ -159,14 +172,16 @@ def loops(cage, a, b, at=(0.33, 0.67), hold=(), pin=False) -> list:
         for h in hold:
             ts.append(max(1 - h / L, ((ts[-1] if ts else 0.0) + 1) / 2))
         i0, w = near[k]
-        for ring, t in zip(rings, ts):
+        for m, (ring, t) in enumerate(zip(rings, ts)):
+            if m < coarse and w:
+                continue
             i = min(int(t * n), n - 1); v = ring[o] = cage.add(T[k][i] + (t * n - i) * (T[k][i + 1] - T[k][i]))
             _hand_on(cage, v, [(a[i0], (1 - t) * (1 - w)), (a[(i0 + 1) % len(a)], (1 - t) * w), (b[o], t)])
+    rings[:coarse] = [[ring[o] for o, (_, w) in zip(order, near) if not w] for ring in rings[:coarse]]
     if pin:
         cage.pin(*rings)
-    join(cage, a, rings[0], pin=pin, plan=(order, triple))
-    for p, q in zip(rings, rings[1:] + [b]):
-        join(cage, p, q, plan=(list(range(len(b))), []))
+    for k, (p, q) in enumerate(zip([a] + rings, rings + [b])):
+        join(cage, p, q, pin=pin, plan=(order, triple) if k == coarse else (list(range(len(p))), []))
     return rings
 
 
@@ -181,6 +196,22 @@ def slide(cage, loop, line):
     P = min((np.roll(Q, r, 0) for Q in (P, P[::-1]) for r in range(len(P))), key=lambda Q: ((Q - A) ** 2).sum())
     for i, q in zip(loop, P):
         cage.put(i, q)
+
+
+def even(cage, ids, rounds=5):
+    """free vertices each toward the middle of its neighbours, along the skin, all at once and `rounds` times: a hole slid onto a line leaves
+    slivers and quads bent inward round it, and low detail shows every one. The ones not named stay, and pinned ones can't be named"""
+    ids = list(dict.fromkeys(int(i) for i in ids)); held = [i for i in ids if i in cage.pinned]; nb = {i: set() for i in ids}
+    if held:
+        raise ValueError(f"even: {len(held)} of the vertices are pinned (first: {held[0]}): drawn already, they stay")
+    for q in cage.F:
+        for x, y in zip(q, q[1:] + q[:1]):
+            for i, j in ((x, y), (y, x)):
+                if i in nb:
+                    nb[i].add(j)
+    for _ in range(rounds):
+        for i, p in [(i, (np.asarray(cage.V[i]) + np.mean([cage.V[j] for j in n], axis=0)) / 2) for i, n in nb.items() if n]:
+            cage.put(i, cage.closest(p))
 
 
 def cut_out(cage, pick) -> list:

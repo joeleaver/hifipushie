@@ -8,6 +8,7 @@ from test_artretopo_face import ball, block, edges, sheet, solid
 
 from hifipushie import artretopo_land as land
 from hifipushie import artretopo_lines as lines
+from hifipushie import artretopo_loops as loops_
 from hifipushie.artretopo_cage import Cage
 from hifipushie.artretopo_sculpt import Sculpt
 
@@ -95,6 +96,34 @@ def test_slide_puts_a_ragged_hole_evenly_on_a_line():
     c.pin(h[3])
     with pytest.raises(ValueError, match="pinned"):
         c.slide(h, line)
+
+
+def test_the_loop_round_closed_lips_is_joined_below_to_below():
+    """a muzzle's hole of 28, few of them along its bottom, round the loop of 36 about a slim mouth low in it: the mouth's corners meet the hole's
+    lower corners. Matched by size alone they met its flanks, half-way up, and the rings crossed beside the mouth"""
+    arc = lambda n, lo, hi: np.linspace(lo, hi, n, endpoint=False)
+    right = np.r_[np.c_[arc(3, 0, 0.09), np.zeros(3)], np.c_[np.full(6, 0.12), arc(6, 0.03, 0.14)], np.c_[arc(5, 0.11, 0), np.full(5, 0.18)]]
+    A = np.r_[right, [[0, 0.18]], (right * [-1, 1])[:0:-1]]; A = np.c_[A[:, 0], 0 * A[:, 0], A[:, 1]]; x = np.linspace(-0.092, 0.092, 19); assert len(A) == 28
+    B = np.r_[np.c_[x, 0.03 - 0.008 * (abs(x) < 0.09)], np.c_[x[-2:0:-1], 0.036 + 0 * x[1:-1]]]; B = np.c_[B[:, 0], 0 * B[:, 0], B[:, 1]]
+    order, triple = loops_.match(A, B); side = loops_.beside(A, B, order, triple); ends = side[np.abs(B[order][:, 0]) > 0.091]
+    assert len(triple) == 4 and (ends[:, 2] < 0.07).all() and set(triple) == {0, 1, 26, 27}, ends
+
+
+def test_the_first_rings_can_keep_the_coarse_count():
+    c = Cage(FLAT); a, b = circle(c, 8, 0.06), circle(c, 12, 0.02); rings = c.loops(a, b, at=(0.25, 0.5, 0.75), coarse=2); assert [len(r) for r in rings] == [8, 8, 12]
+    for r, want in zip(rings, (0.05, 0.04, 0.03)):
+        assert np.allclose(np.linalg.norm([c.V[i] for i in r], axis=1), want, atol=1.5e-3)
+    e = np.sort([(x, y) for q in c.F for x, y in zip(q, q[1:] + q[:1])], axis=1); n = np.unique(e, axis=0, return_counts=True)[1]; assert n.max() == 2 and (n == 1).sum() == 20                     # open only at a and b
+    with pytest.raises(ValueError, match="coarse"):
+        c.loops(a, b, at=(0.5,), coarse=2)
+
+
+def test_even_takes_the_slivers_out_and_moves_nothing_else():
+    c = Cage(FLAT); a, b = circle(c, 12, 0.06), circle(c, 12, 0.02); ring, = c.loops(a, b, at=(0.5,)); was = np.array(c.V); c.put(ring[3], was[ring[2]] + 0.2 * (was[ring[3]] - was[ring[2]]))
+    c.even(ring, 12); P = np.array(c.V); d = np.linalg.norm(P[ring] - P[np.roll(ring, 1)], axis=1); assert d.max() < 1.15 * d.min()
+    assert np.array_equal(P[a + b], was[a + b]); c.pin(ring[0])
+    with pytest.raises(ValueError, match="pinned"):
+        c.even(ring)
 
 
 def test_loops_from_a_coarse_loop_are_round():
