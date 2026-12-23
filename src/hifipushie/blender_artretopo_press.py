@@ -4,7 +4,7 @@ job: dir, cage / out (default cage / low; a separate part: part_<name>_cage / pa
 pressing), relax (smooth-and-press rounds), after (extra subdivision levels AFTER pressing, unpressed: the form;
 then the pressed mesh is also LOD1), centre, scale (render framing).
 Reads cage.ply + cage_{pinned,seams,groups}.json; writes low.ply, low_seams.json, low_groups.json, low_invented.json,
-lod1.ply + lod1_seams.json (when after > 0), press.json (numbers), wire_{cage,low}_{front,side,back,3q}.png.
+lod1.ply + lod1_{seams,groups}.json (when after > 0), press.json (numbers), wire_{cage,low}_{front,side,back,3q}.png.
 
 Pressing is ALONG each vertex's normal, both ways (shrinkwrap PROJECT, limit 3 cm), so thin and touching parts keep
 their own side; a vertex nearest to the back of a thin wall (the socket's, a few mm behind a brow) goes to the wall's front (artretopo_onto;
@@ -186,6 +186,8 @@ if missed:
 if AFTER and ON == "low":   # the coarse pressed mesh is LOD1 (same loops); the FORM is it subdivided further, unpressed
     export_ply(low, f"{D}/lod1.ply")
     json.dump([list(e.vertices) for e in low.data.edges if e.use_seam], open(f"{D}/lod1_seams.json", "w"))
+    json.dump({g: [sum(x.weight for x in v.groups if x.group == low.vertex_groups[g].index) for v in low.data.vertices]
+               for g in ("lid", "lid_low") if g in low.vertex_groups}, open(f"{D}/lod1_groups.json", "w"))
     out["lod1_faces"] = len(low.data.polygons)
 if AFTER:
     if len(pin) < len(cage.data.vertices):

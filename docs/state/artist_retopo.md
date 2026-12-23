@@ -1,12 +1,12 @@
-# Artist retopo (a fused concept sculpt -> rigged game character): STATE 2026-11-17
+# Artist retopo (a fused concept sculpt -> rigged game character): STATE 2026-12-23
 Director 2026-11-17: cartoon / Pixar / non-realistic characters and most organic shapes go concept -> oxidegen
 make_point_cloud (mesh_ply) -> THIS -> rig -> ROM -> refine. It replaces loop-plan (branch loop-plan stays unmerged,
 untouched) and limb loops. Codified from the oxidegen spike artifacts/budget3d_spike/retopo/ (3 rounds, Mabel +
 Scraps); its lessons are in retopo_guide.md (the playbook) and the tools. Ledger C514 (provisional until blind runs).
 
 ## Where things are
-- Code: artretopo_{poly,mesh,sculpt,cage,mouth,check,measure,run,steps,fill,sheets,study,report}.py (numpy / scipy /
-  PIL; no trimesh / shapely / cv2), blender_artretopo_{common,press,bake,assemble,compare,rig,rom,posecheck,look}.py,
+- Code: artretopo_*.py (each docstring is the spec; numpy / scipy /
+  PIL; no trimesh / shapely / cv2), blender_artretopo_*.py,
   tools_retopo.py (18 tools: start, look, slices, measure, check, fit, fit_cylinder, primitives, cage, press, bake,
   fill, assemble, compare, armature, rom, lod, report), tests/test_artretopo.py.
 - Folded in from Hettie (oxidegen, 11-17): its rules are in the guide. Weights module: blender_artretopo_weights.py.
@@ -27,34 +27,21 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
    not this path (oxidegen kart-retopo).
 4. No CLAUDE.md thread line: it is at 8189 of 8192 bytes (test_codified); the coordinator adds one if it trims.
 
-## 2026-12-21: told, not guessed; nothing overwritten (branch puddles-retopo-lessons)
-- retopo_repose: the caller marks each hand and a loop round the arm's root (artretopo_arm, artretopo_patch); no Blender.
-- start / clean / repose each make a new sculpt; state.json says which is current (artretopo_state); made.json ties cage
-  -> press -> bake -> fill -> rig -> rom by content (artretopo_made). Old run folders are refused. Still to do: port run.py.
+## How it works now (12-21 .. 12-23; proofs under /mnt/data/hifipushie/racer-*)
+- start / clean / repose each make a new sculpt, state.json says which is current, made.json ties the steps by content. Still to do: port run.py.
+- Weights: solved over the 20 poses and their mirror images, on a copy welded along the UV seams, four bones a vertex (artretopo_posefit, _skin).
+  Turned over, 20 poses summed, ours / the approved files: Mabel 8 / 413, Marmalade 0 / 938. Trap: a wholly pinned cage bakes black.
+- Tail, ears, eyelids: optional joints + cage groups (artretopo_extra, blender_artretopo_{extra,lids,eyes}); a separate lid piece: made-up shape only.
+- Low detail: what its rays missed or hit too deep comes from the finished full mesh (blender_artretopo_lod). By vertex, or by "invented skin": worse.
+- Lines: `c.trace`, `c.eye`, `c.lips`, `c.loops`, `c.lid` draw a face; `c.follow` reports how far a loop strays from its line.
+- Colour the sculpt never shows (artretopo_tint): a lid with under 10 % showing at rest takes the brow above it, else what shows of it (today's
+  Marmalade and Mabel: no vertex changed); an eye's drawn rim takes the sculpt's colour beside it; the mouth is dark from 5 mm behind the lips on.
 
-## 2026-12-22: weighed as it ships (branch retopo-rig-weights)
-- Weights on a copy welded along the UV seams, four bones a vertex (artretopo_skin); retopo_rom reports seam_gap_mm: 76 / 21 mm -> 0.
-
-## 2026-12-23: weights over all poses (branch claude/racer-improvements-6f92f0)
-- artretopo_posefit: shares solved over the 20 poses + mirror images; retopo_rom counts turned_over (seen; LOD1). Unwrap keeps
-  lengths; the gutter is filled whole; the press counts what is out of its reach. Proof: /mnt/data/hifipushie/racer-proof.
-- Turned over, 20 poses summed, ours / the scripts' approved file: Mabel 8 / 413, Marmalade 0 / 938; 14 unseen poses 9 / 442, 29 / 752. Trap: a wholly pinned cage bakes black.
-- Blind look: a near tie with the approved files. More EVEN makes the back ridges worse (tried 20, 60). Open: faint ridges on the back beside a moved shoulder; Mabel's 8 (leg poses).
-
-## 2026-12-23: tail, ears, eyelids (branch claude/racer-lids)
-- Optional joints "tail" / "ears" / "lids" + cage groups (guide "A tail, ears, eyelids"): artretopo_extra, blender_artretopo_{extra,lids,eyes}.
-  retopo_rom measures how much eyeball shows half shut, shut, wide. The fit keeps its best round; head-only skin never moves.
-- Eyeball seen with the lids shut, left / right, ours | approved: Marmalade 0.0 / 0.0 % | 0.0 / 0.0; Mabel 3.7 / 3.5 | 5.1 / 4.7.
-  Turned over: 0 in every pose but lids_shut (skin folding under the brow: 190, 104; approved 78, 12).
-- Proof: /mnt/data/hifipushie/racer-lids. Open: a cream patch on Marmalade's dark lid (nose side, the sculpt's colour there), small crumples
-  at the lid's inner corner, lumps on top of a raised tail's root; a separate lid piece is tested on a made-up shape only.
-## 2026-12-23: colour round the eyes (branch claude/racer-smears)
-- Black smears, chin dashes and torn patch edges are gone on both racers, LOD1 too: what its rays missed, or hit deep past a nearer surface, comes from the
-  finished full mesh (blender_artretopo_lod). By vertex, or by "invented skin", was worse. Proof: /mnt/data/hifipushie/racer-smears/f2.
-- Open: retopo_primitives keeps only the biggest piece and drops the rest unnamed (Mabel's horns); nothing says when a cage skips a feature
-  (her nostrils: normal map only); a brow needs its edge in the cage (fitting the cage to its own smoothed surface doubled creases).
-
-## 2026-12-23: a loop's own line (branch claude/racer-limitfit-da77e4)
-- `c.follow` + artretopo_lines: cage and press report how far a loop strays from its line. It only checks. Marmalade's face redrawn by hand outside the
-  repo, pressed in Blender: brow 16.5 deg (sculpt 17, was 52-62), muzzle 1.5 mm off (was 5.4), sharp edges 63 = 63; folded quads 10, was 2 (outer eye corners).
-NEXT: cage methods that DRAW it (trace a line, rings 8 to 12 / 16, land a rim, eye, ball / pit); then Mabel's nostrils; bake, rig, pose; seat and grip.
+## Open
+- retopo_primitives keeps only the biggest piece and drops the rest unnamed (Mabel's horns); nothing says when a cage skips a feature (her nostrils).
+- Faint ridges on the back beside a moved shoulder; lumps on a raised tail's root.
+- Marmalade's redrawn face, posed (/mnt/data/hifipushie/racer-facepose, poses_*.jpg): mouth dark, lids in the brow's colours, full-detail lid shut over the ball.
+  Low detail: lids whole at half and shut, no back faces (a lid's weights go by the cage's groups: blender_artretopo_lodweights, lod1_groups.json).
+  Full detail, shut: 40 mm2 of back faces between the eyes, and the lid's inner corner pokes out as a thin flap; 37 faces in sight turn over.
+- At rest her lips stay a little open at the corners: from the side 57 mm2 of the lip pocket shows as a dark wedge.
+NEXT: the lid's inner corner (flap, 40 mm2 of back faces) and the lip corners at rest; then a blind look at the posed face.

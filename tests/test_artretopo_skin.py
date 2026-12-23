@@ -189,3 +189,12 @@ def test_a_rigged_character_ships_as_it_was_checked(blob, tmp_path):  # noqa: F8
     assert {k: v["over_4"] for k, v in rom["skin"].items()} == dict.fromkeys(got, 0)
     assert ("TURNED OVER" in said) == any(p["turned_over"] for p in rom["poses"].values())
     assert "seam_gap_mm" in said and "more than four" not in said
+
+
+def test_a_low_detail_vertex_copies_the_sheet_that_looks_its_way():
+    """a lid's shell 3 mm under the brow's underside, 1 mm from it in the coarser copy"""
+    from hifipushie.artretopo_skin import facing
+    lid, under, brow = (0.003, [0, -1, 0], 1.0), (0.001, [0, 1, 0], 0.0), (0.0015, [0, -1, 0.1], 0.0)
+    assert facing([0, -1, 0], [brow, under, lid], 1.0) == 2 and facing([0, -1, 0], [brow, under, lid], 0.0) == 0
+    assert facing([0, -1, 0], [brow, under, lid]) == 0 and facing([0, 1, 0], [brow, under, lid]) == 1      # an older press: no groups
+    assert facing([1, 0, 0], [lid, under]) == 1 and facing([1, 0, 0], []) is None

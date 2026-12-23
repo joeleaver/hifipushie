@@ -1,8 +1,8 @@
 """Artist retopo: an eye that stands out as a ball (`Cage.eye`): its rim, a supporting loop, and the pocket behind it.
 
 On a sculpt the ball simply meets the face. So from the line where it does (artretopo_trace.meets) the skin runs on in its own slope, the
-rim lies SINK deep INSIDE the ball, and only there does it turn into the pocket: a turn takes a few mm, and one that lies at the ball's
-surface or in front of it is a ring round the eye like a goggle's. Where a brow hangs over the eye the rim is the brow's own lower edge (`brow`, a traced ridge) and the pocket goes up behind it,
+rim lies where it goes into the ball (SINK inside), and the pocket goes on in the same slope: a rim in front of the ball, or one that turns
+there, is a ring round the eye like a goggle's. Where a brow hangs over the eye the rim is the brow's own lower edge (`brow`, a traced ridge) and the pocket goes up behind it,
 with room for a lid between brow and ball. Outside in:
   hole (yours, any count) -> loops `hold` from the support (half way where the hole is near) -> support (on the skin, `out` from the line) -> rim -> pocket -> the lid's outer ring, or closed inside the ball.
 Rim and support are pinned and landed: they come out where they are drawn."""
@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import numpy as np
 
-SINK = 0.003                # how far inside the ball the rim lies where the ball meets the face: a rim turns over a few mm, and the turn is not to be seen
+SINK = 0.001                # how far inside the ball the rim lies: nearly on it, so that the rim itself holds the edge the eye shows. Deeper, that edge
+#                             lies on the free skin before the rim, 2-3 mm off and in waves. No ring shows: the pocket goes on in the skin's own slope
+NEAR = 0.4                  # of R: where the hole's vertices lie this close to the edge, the rim has one straight across from each
 HOOD = 0.05                 # the pocket under a brow runs this far outside the ball (of its radius): a lid at 3-5 % turns beneath it
 
 
@@ -37,12 +39,37 @@ def _under(P, c, r):
     w = P - c; return c + w * np.minimum(1, r / np.linalg.norm(w, axis=1))[:, None]
 
 
-def build(cage, hole, centre, R, brow=None, n=12, out=0.008, gap=0.003, lid=None, hold=(0.02,)) -> dict:
-    from .artretopo_trace import meets, splice, spread
+def rim_points(edge, H, n, keep=(), near=0.0) -> np.ndarray:
+    """n points round a closed edge: `keep` (a brow's ends), one straight across from each vertex of the hole (H, in order) nearer than
+    `near`, and the others spread evenly where the hole is further off. Where it runs close by (a muzzle's side), points that only follow the
+    edge's length lie a whole face aslant from the hole's, more so the more there are, and the skin between folds"""
+    from .artretopo_trace import spread
+    m = max(40 * n, 400); fine = spread(edge, m, closed=True);
+    d = np.linalg.norm(np.asarray(H, float)[:, None] - fine[None], axis=2)
+    at = [[int(np.linalg.norm(fine - p, axis=1).argmin()), None] for p in keep]                     # [place on the edge, the hole's vertex across]
+    for k in np.argsort(d.min(1)):
+        i = int(d[k].argmin()); by = min(at, key=lambda a: min((a[0] - i) % m, (i - a[0]) % m), default=None)
+        if d[k, i] >= near or len(at) >= n:
+            break
+        if by is None or min((by[0] - i) % m, (i - by[0]) % m) > 0.5 * m / n:
+            at.append([i, int(k)])
+        elif by[1] is None:
+            by[1] = int(k)
+    at = sorted(at, key=lambda a: a[0]) or [[0, None]]; nxt = at[1:] + at[:1]
+    gap = np.array([(b[0] - a[0]) % m or m for a, b in zip(at, nxt)], float)
+    one = np.array([None not in (a[1], b[1]) and (a[1] - b[1]) % len(H) in (1, len(H) - 1) for a, b in zip(at, nxt)]); one &= not one.all()
+    share = np.ones(len(at), int)
+    for _ in range(n - len(at)):
+        share[np.argmax(np.where(one, 0, gap / share))] += 1
+    return np.array([fine[int(round(a[0] + g * j / s)) % m] for a, g, s in zip(at, gap, share) for j in range(s)])
+
+
+def build(cage, hole, centre, R, brow=None, n=12, out=0.008, gap=0.002, lid=None, hold=(0.02,)) -> dict:
+    from .artretopo_trace import meets, splice
     c = np.asarray(centre, float); edge = meets(cage.body, c, R, gap); ends = ()
     if brow is not None:
         brow = np.asarray(brow, float); edge = splice(edge, brow); ends = brow[[0, -1]]
-    P = spread(edge, n, closed=True, at=ends); axis = _unit(P.mean(0) - c)
+    P = rim_points(edge, np.array([cage.V[i] for i in hole]), n, ends, NEAR * R); axis = _unit(P.mean(0) - c)
     hood = np.zeros(n, bool) if brow is None else np.array([np.linalg.norm(brow - p, axis=1).min() < 0.003 for p in P])
     way = _outward(P, axis); slope = -way; old = P.copy()
     for i in np.nonzero(~hood)[0]:                          # the skin, run on in its own slope until it is in the ball

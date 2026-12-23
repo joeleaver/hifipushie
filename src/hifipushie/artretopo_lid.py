@@ -8,6 +8,8 @@ through the vertex that stands furthest shut, the one that lies furthest shut as
   the shell's next row: `hold` further round the ball. A shell whose next row is far off draws the edge up and away from where it is
     put (11 mm, on the lid this was made for);
   the lining's first row: straight back into the ball, where it can't be seen.
+Between that row and the shell's root, rows are added, STEP or less apart round the ball: a lid that spans more in one face cuts straight
+through the ball, and that part comes into view when the lid shuts, however well it hides at rest.
 Where the cage goes on past a row's ends inside the ball (a lid drawn as closed rings), it goes in straight beneath them: from
 anywhere else it draws the lid's corners down over the eye."""
 from __future__ import annotations
@@ -16,6 +18,67 @@ import numpy as np
 
 LINING = 0.96               # of R: how far out the lining's first row lies
 UNDER = 0.85                # of R: how deep what goes on past the lid's ends lies beneath them
+
+ROOT = 0.05                 # of the lid's radius: skin this far out over a lid's root, and the root is inside the head
+STEP = 25.0                 # degrees round the ball from one row of the shell to the next, at most
+
+
+def _across(F, a, b) -> list:
+    """the edges side by side with (a, b) across the strip of quads it lies in, both ways: [[(a, b), (a', b'), ...], and whether it closes"""
+    beside: dict = {}
+    for q in F:
+        for k in range(4):
+            u, v, w, x = (q[(k + j) % 4] for j in range(4)); beside.setdefault((u, v), []).append((x, w)); beside.setdefault((v, u), []).append((w, x))
+    out = [(a, b)]
+    for turn in (0, 1):
+        while True:
+            on = [e for e in beside.get(out[-1], ()) if e not in out]
+            if not on:
+                break
+            out.append(on[0])
+        if out[0] in beside.get(out[-1], ()) and len(out) > 2:
+            return out
+        out = out[::-1] if not turn else out
+    return out
+
+
+def fill(cage, shell, edge, part, c, r) -> int:
+    """rows added between the shell's front row and what lies behind it, on the ball r from c, until none spans more than STEP; how many"""
+    from .artretopo_loops import DESIGNED, _hand_on
+    at = lambda i: np.asarray(cage.V[i], float) - c; mid = shell[len(shell) // 2]; ring = set(shell) | set(edge)
+    behind = sorted({w for q in cage.F if mid in q for w in (q[q.index(mid) - 1], q[(q.index(mid) + 1) % 4])} & part - ring)
+    if not behind:
+        return 0
+    strip = _across(cage.F, mid, behind[0]); unit = lambda w: w / max(np.linalg.norm(w), 1e-12); lid = [set(e) <= part for e in strip]
+    turn = lambda a, b: np.arccos(np.clip(unit(at(a)) @ unit(at(b)), -1, 1)); n = int(np.ceil(np.degrees(max(turn(*e) for e, k in zip(strip, lid) if k)) / STEP - 1e-9))
+    if n < 2:
+        return 0
+    for b in {b for (_, b), on in zip(strip, lid) if on}:           # a root inside the head turns with its lid: further out than the lid, it
+        d = np.linalg.norm(at(b)); t = np.asarray(cage.s.m.rays(c, unit(at(b))))                           # comes out of the forehead
+        if d > r and (t > d + ROOT * r).any():
+            cage.V[b] = c + r * unit(at(b))
+    chain = {}
+    for (a, b), on in zip(strip, lid):
+        chain[a, b] = [a]; w = turn(a, b); ua, ub = unit(at(a)), unit(at(b))
+        for s in np.arange(1, n) / n:
+            p = (1 - s) * at(a) + s * at(b)
+            if on:                                          # round the ball, and out to the root only at the end of the way
+                p = (np.sin((1 - s) * w) * ua + np.sin(s * w) * ub) / max(np.sin(w), 1e-6) * (r + s ** 4 * max(np.linalg.norm(at(b)) - r, 0))
+            v = cage.add(c + p); cage.pin(v); _hand_on(cage, v, [(a, 1 - s), (b, s)]); chain[a, b].append(v)
+            for g in (cage.groups.get(name) for name in DESIGNED):
+                if isinstance(g, dict) and a in g and b in g:
+                    g[v] = (1 - s) * g[a] + s * g[b]
+        chain[a, b].append(b); e = (min(a, b), max(a, b))
+        if e in cage.seams:
+            cage.seams.remove(e); cage.seams |= {(min(x, y), max(x, y)) for x, y in zip(chain[a, b], chain[a, b][1:])}
+    F = []
+    for q in cage.F:
+        two = [e for e in strip if set(e) <= set(q)]
+        if len(two) != 2:
+            F.append(q); continue
+        to = {i: (chain[e], k) for e in two for k, i in enumerate(e)}
+        F += [[to[i][0][j + to[i][1]] for i in q] for j in range(n)]
+    cage.F = F; return n - 1
 
 
 def _sheets(ids, F) -> list:
@@ -84,5 +147,5 @@ def put(cage, line, centre, R, group="lid", off=0.04, lift=0.002, hold=0.012, fa
             for k in {k for q in cage.F if i in q for k in (q[q.index(i) - 1], q[(q.index(i) + 1) % 4])} - part:
                 if np.linalg.norm(at(k)) < R:
                     cage.V[k] = c + UNDER * R * unit(at(i)); cage.pin(k)
-    cage.pin(edge, shell, lining); cage.land(edge)
+    cage.pin(edge, shell, lining); cage.land(edge); fill(cage, shell, edge, part, c, r)
     return edge

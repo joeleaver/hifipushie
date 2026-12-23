@@ -308,13 +308,19 @@ smears when the head turns.
 
 ### Eyes
 - An eyeball that stands out, its rim, the pocket behind it and the brow over it: `c.eye(hole, centre, R, brow)`.
+  - `n`: rim points, an even number more than the hole has. An edge that waves or comes to a point: more (18 to 20 round a big eye). Where the hole
+    runs close by (a muzzle's side) the rim keeps one point straight across from each of its vertices; the added ones go elsewhere.
 - An eyelid's edge: `c.lid(line, centre, R)` puts a drawn lid's edge on a line across the eye, usually the brow's traced edge; no vertex
   numbers. Draw the lid first, in rows from corner to corner, all in `c.groups["lid"]` (lower lid: "lid_low" and `group="lid_low"`):
   a shell over the ball, the edge, at least one row of lining behind it. It moves the edge and the row on each side, pins them, lands the
   edge and returns it in the line's order. Cage inside the ball past the lid's ends goes straight in beneath them.
+  - It adds rows behind the front one until the shell goes round the ball in steps of 25 degrees or less: a shell that spans more cuts through
+    the ball, and the ball shows through the lid as it shuts.
   - Once per eye, `line` and `centre` mirrored for the right one. `facing`: the way the eye looks, (0, -1, 0).
   - `off=.04`: how far outside the ball (x R). `lift=.002`: how far past the line, so it hides under the brow (a dark slit there: more).
     `hold=.012`: how far above the edge the next shell row lies; at .016 the lid showed through the brow.
+  - Its colour: what shows of the lid at rest; of a lid hidden under a brow, the brow's skin right above it. Nothing to paint by hand.
+- Trace BOTH halves of a mouth: a sculpt's painted mouth line is rarely mirrored, and lips drawn 5 mm off it leave its colour smeared on a lip.
 - Painted / flat eyes: an eye hole of 4 cells, two concentric insets (0.62, 0.3), one quad. The eye loops sit on the
   muzzle's top edge and under the brow.
 - Eyeballs that stand out (googly): rebuild each as a sphere (`retopo_fit`, then `retopo_primitives`). Snap the eye hole
