@@ -197,7 +197,7 @@ def retopo_cage(name: str, code: str, part: str | None = None):
 @mcp.tool(structured_output=False)
 def retopo_press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str | None = None):
     """Subdivide the cage `levels` times, press it onto the fused mesh along normals (pinned vertices stay invented), relax
-    `relax` rounds, keep that as LOD1, subdivide `after` more levels unpressed (the form); count folds and vertices the sculpt is out of reach of. part: a
+    `relax` rounds, keep that as LOD1, subdivide `after` more levels unpressed (the form); count folds and `unreached` vertices. part: a
     separate part's cage (no LOD1). Details: guide(topic="retopo_press")."""
     from . import artretopo_steps as S
     rep = S.press(name, levels, relax, after, part)
