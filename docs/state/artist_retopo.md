@@ -58,3 +58,15 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - `c.follow` + artretopo_lines: cage and press report how far a loop strays from its line. It only checks. Marmalade's face redrawn by hand outside the
   repo, pressed in Blender: brow 16.5 deg (sculpt 17, was 52-62), muzzle 1.5 mm off (was 5.4), sharp edges 63 = 63; folded quads 10, was 2 (outer eye corners).
 NEXT: cage methods that DRAW it (trace a line, rings 8 to 12 / 16, land a rim, eye, ball / pit); then Mabel's nostrils; bake, rig, pose; seat and grip.
+
+## 2026-12-23: eye rim, lid rows (branch claude/racer-facepose; stopped at the budget, bake / rig / pose NOT settled)
+- `c.eye`: rim 1 mm inside the ball, rim points straight across from a close hole. Pressed in Blender with n=18: folded 2, sharp 14 (before the lid rows).
+- `c.lid` adds shell rows (STEP 25 deg): one face from the front row to the root cut through the ball. Fast tests only: not pressed, baked or posed since.
+- Pose pictures and range-of-motion numbers so far are from before the lid rows (ball seen through the shut lid; low detail shows into the head).
+NEXT:
+1. `artretopo_mouth.sock` lays bag rings from -x to +x, but the opening runs from the line's own first corner: a lip line drawn from +x gives a twisted bag, a
+   wall close behind the lips. Not run: `side = 1 if xs[half] > xs[0] else -1`, `x = mc[0] + side * w * math.cos(...)`; test a line and its reverse.
+   Until then draw the lip line from -x to +x.
+2. `lid_colour` spreads the few lid vertices that show at rest over the whole lid: a lid hidden under the brow takes the colour of its peeping corner.
+   Wanted: next to nothing showing, read the skin over the lid (ray outward). Put the choice in artretopo_extra, with a fast test.
+3. Press to pose sheets again (all.sh in the work folder), low detail with lids half and shut first; then the pose questions.
