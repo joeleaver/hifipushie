@@ -13,6 +13,7 @@ import numpy as np
 
 KINDS = {"ridge": 1.0, "valley": -1.0}
 GLUE = 0.008                # a nick in the skin's edge this wide is stepped over
+SAME = 1e-6                 # corners this close along a line are one corner
 FLAT = 12.0                 # degrees across the patch: under this an eye sees a round form, not an edge
 
 
@@ -55,7 +56,8 @@ def spread(line, n: int, closed: bool = False, at=()) -> np.ndarray:
         a, d = L[:-1], np.diff(L, axis=0); t = np.clip(((p - a) * d).sum(1) / np.maximum((d * d).sum(1), 1e-18), 0, 1)
         k = int(np.linalg.norm(a + t[:, None] * d - p, axis=1).argmin()); return s[k] + t[k] * (s[k + 1] - s[k])
     fix = [where(p) for p in at]; first = fix[0] if closed and fix else 0.0
-    fix = sorted({round((f - first) % T, 9) for f in fix} | {0.0}) if closed else sorted({0.0, *fix, T})
+    fix = sorted((f - first) % T for f in fix) if closed else sorted(fix)
+    fix = [0.0] + [f for k, f in enumerate(fix) if SAME < f < T - SAME and (k == 0 or f - fix[k - 1] > SAME)] + ([] if closed else [T])
     ends = fix + [T] if closed else fix; gaps = np.diff(ends); m = n if closed else n - 1
     if len(gaps) > m:
         raise ValueError(f"spread: {n} points can't keep {len(at)} given ones and the ends")
@@ -121,7 +123,7 @@ def notes(name: str, points, kind: str, weak) -> list:
 
 def meets(sculpt, centre, R: float, gap: float = 0.003) -> np.ndarray:
     """the closed line where an eyeball (centre, R) meets the skin round it: where the sculpt stands `gap` off the ball, in order,
-    from its outermost point on (largest |x|), up first. The longest such line in front of the ball's middle, or of all"""
+    from its outermost point on (largest |x|), up first. The longest such line in front of the ball's middle; where none is, of all"""
     c = np.asarray(centre, float); m = sculpt.m; r = np.linalg.norm(m.V - c, axis=1) - (R + gap); F = m.F; s = r[F] > 0
     F = F[s.any(1) & ~s.all(1)]; link: dict = {}; at: dict = {}
     for t in F.tolist():
@@ -139,7 +141,8 @@ def meets(sculpt, centre, R: float, gap: float = 0.003) -> np.ndarray:
     if not loops:
         raise ValueError(f"meets: no closed line where the skin stands {1e3 * gap:.1f} mm off a ball of {R:.3f} at {c.round(3).tolist()}: "
                          "is it the eye's own centre and radius (retopo_fit), and the gap wider than the margin the eye was cut out with?")
-    L = max(loops, key=lambda q: np.linalg.norm(np.roll(q, -1, 0) - q, axis=1).sum())
+    front = [q for q in loops if q[:, 1].mean() < c[1]]       # a ball that also comes out behind the skin has a line there too
+    L = max(front or loops, key=lambda q: np.linalg.norm(np.roll(q, -1, 0) - q, axis=1).sum())
     k = int(np.argmax(np.abs(L[:, 0]))); L = np.roll(L, -k, 0)
     return L if L[len(L) // 4][2] > L[3 * len(L) // 4][2] else np.vstack([L[:1], L[:0:-1]])
 
