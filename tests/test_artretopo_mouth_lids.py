@@ -74,6 +74,8 @@ def test_closed_lips_are_shut_and_end_where_the_line_does(shape, tmp_path):
     off = np.linalg.norm(corners - line[[0, -1]], axis=1).max()
     seen = {k: round(float(_inside_seen(Q, H, line, *np.radians(k))), 3) for k in ((0, 0), (25, 0), (-25, 0), (0, 20), (0, -20))}
     print(shape, round(1e3 * off, 1), max(seen.values()), len(folded), (1e3 * folded[:3]).round().tolist())
+    up, low = (Q[[at[lips[k]] for k in r]] for r in (range(15, 8, -1), range(1, 8))); apart = np.linalg.norm(up - low, axis=1)
+    assert 0.0003 < apart.min() and apart.max() < 0.0008                       # two lips: on one point the rig would join them
     assert max(seen.values()) == 0, seen
     assert off < 0.0015
     assert not len(folded)

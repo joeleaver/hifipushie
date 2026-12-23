@@ -89,9 +89,10 @@ def _beside(cage, P, out):
     return np.array(Q)
 
 
-def lips(cage, line, n=16, out=0.012, roll=0.003, bag=((0.75, 0.018, 0.016), (0.5, 0.04, 0.022))) -> dict:
+def lips(cage, line, n=16, out=0.012, tuck=0.0005, roll=0.003, bag=((0.75, 0.018, 0.016), (0.5, 0.04, 0.022))) -> dict:
     """closed lips along a traced line, from one corner to the other: an opening of n vertices (corner, lower lip ..., corner, upper
-    lip ...), every point of both lips landed on the line and the corners on its own ends: they come out one on the other, shut. Both
+    lip ...), all landed: the upper lip and the corners on the line, the lower lip `tuck` straight behind it. Shut to the eye, and still
+    two lips: on the very same points, the rig, which joins what a UV seam cut apart, would sew the mouth up. Both
     turn straight back, `roll` deep, before the bag: a long roll, or one that slants, pulls on the line, landing then pushes the lips
     out over the skin beside them, and that folds and gapes at the corners.
     Round them runs a supporting loop, `out` along the skin and square to the line (about as far as the lips' vertices stand apart;
@@ -101,10 +102,10 @@ def lips(cage, line, n=16, out=0.012, roll=0.003, bag=((0.75, 0.018, 0.016), (0.
     from .artretopo_trace import spread
     if n < 8 or n % 4:
         raise ValueError(f"lips: n {n}: 8, 12, 16 ... vertices round the opening")
-    if roll <= 0 or out <= 0:
-        raise ValueError(f"lips: out {out}, roll {roll}: metres, both more than 0")
+    if roll <= 0 or out <= 0 or tuck <= 0:
+        raise ValueError(f"lips: out {out}, tuck {tuck}, roll {roll}: metres, each more than 0")
     half = n // 2; P = spread(line, half + 1)
-    low = [cage.add(p) for p in P]; high = [cage.add(P[k]) for k in range(half - 1, 0, -1)]
+    low = [cage.add(p + [0, tuck if 0 < k < half else 0, 0]) for k, p in enumerate(P)]; high = [cage.add(P[k]) for k in range(half - 1, 0, -1)]
     mouth = low + high; cage.pin(mouth); cage.land(mouth); support = [cage.add(p) for p in _beside(cage, P, out)]; cage.bridge(support, mouth)
     inner = np.array([cage.V[i] for i in mouth]) + [0, roll, 0]; ends = [0, half]
     inner[ends] += 0.03 * (P.mean(0) - P[[0, -1]]) * [1, 0, 0]              # the corners a little in: the inside narrows from there
