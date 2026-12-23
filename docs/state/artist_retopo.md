@@ -41,6 +41,7 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - retopo_primitives keeps only the biggest piece and drops the rest unnamed (Mabel's horns); nothing says when a cage skips a feature (her nostrils).
 - Faint ridges on the back beside a moved shoulder; lumps on a raised tail's root.
 - Marmalade's redrawn face, posed (/mnt/data/hifipushie/racer-facepose, poses_*.jpg): mouth dark, lids in the brow's colours, full-detail lid shut over the ball.
-  Low detail, lids half shut: the lid's front row stays with the brow, so its lining shows (3642 mm2 of back faces in the eye picture; shut 583).
+  Low detail: lids whole at half and shut, no back faces (a lid's weights go by the cage's groups: blender_artretopo_lodweights, lod1_groups.json).
+  Full detail, shut: 40 mm2 of back faces between the eyes, and the lid's inner corner pokes out as a thin flap; 37 faces in sight turn over.
 - At rest her lips stay a little open at the corners: from the side 57 mm2 of the lip pocket shows as a dark wedge.
-NEXT: low-detail lid weights by the cage's groups, not by the nearest face (blender_artretopo_lodweights); then the lip corners; then a blind look.
+NEXT: the lid's inner corner (flap, 40 mm2 of back faces) and the lip corners at rest; then a blind look at the posed face.

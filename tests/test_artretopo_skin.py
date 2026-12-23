@@ -194,6 +194,7 @@ def test_a_rigged_character_ships_as_it_was_checked(blob, tmp_path):  # noqa: F8
 def test_a_low_detail_vertex_copies_the_sheet_that_looks_its_way():
     """a lid's shell 3 mm under the brow's underside, 1 mm from it in the coarser copy"""
     from hifipushie.artretopo_skin import facing
-    lid, under, brow = (0.003, [0, -1, 0]), (0.001, [0, 1, 0]), (0.006, [0, -1, 0.1])
-    assert facing([0, -1, 0], [brow, under, lid]) == 2 and facing([0, 1, 0], [brow, under, lid]) == 1
+    lid, under, brow = (0.003, [0, -1, 0], 1.0), (0.001, [0, 1, 0], 0.0), (0.0015, [0, -1, 0.1], 0.0)
+    assert facing([0, -1, 0], [brow, under, lid], 1.0) == 2 and facing([0, -1, 0], [brow, under, lid], 0.0) == 0
+    assert facing([0, -1, 0], [brow, under, lid]) == 0 and facing([0, 1, 0], [brow, under, lid]) == 1      # an older press: no groups
     assert facing([1, 0, 0], [lid, under]) == 1 and facing([1, 0, 0], []) is None
