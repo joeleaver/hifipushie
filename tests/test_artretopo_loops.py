@@ -262,3 +262,13 @@ def test_land_tells_what_it_cannot_reach_and_refuses_a_free_vertex(tmp_path):
         c.land(top)
     c.put(top, [0, 0, 0.25]); c.pin(list(ids.values())); c.land(top); c.save(tmp_path / "cage.ply")        # a spike: needs far more than FAR
     note, = c.notes; assert "land: 1 of 1 vertices" in note and max(c.landed.values()) > 5
+
+
+def test_a_vertex_between_two_takes_their_groups():
+    """a smooth group: its share. head_only: only between two that are in it. A designed group: not at all, unless what is drawn is part of it"""
+    from types import SimpleNamespace
+    from hifipushie.artretopo_loops import _hand_on
+    c = SimpleNamespace(groups={"jaw": {0: 1.0}, "head_only": {0, 1}, "lid": {0, 1}})
+    _hand_on(c, 5, [(0, 0.25), (1, 0.75)]); _hand_on(c, 6, [(1, 0.5), (2, 0.5)]); _hand_on(c, 7, [(0, 0.5), (1, 0.5)], designed=True)
+    _hand_on(c, 8, [(1, 0.5), (2, 0.5)], designed=True)
+    assert c.groups["jaw"] == {0: 1.0, 5: 0.25, 7: 0.5} and set(c.groups["head_only"]) == {0, 1, 5, 7} and set(c.groups["lid"]) == {0, 1, 7}
