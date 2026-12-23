@@ -1,0 +1,79 @@
+"""Artist retopo: closed lips along any line (`Cage.lips`) and a lid's edge put on a line (`Cage.lid`), on a made-up ball of a head."""
+import numpy as np
+import pytest
+
+from hifipushie.artretopo_cage import Cage
+from hifipushie.artretopo_land import _weights, _wound, pressed
+from hifipushie.artretopo_lines import smoothed
+from hifipushie.artretopo_mesh import Mesh
+from hifipushie.artretopo_sculpt import Sculpt
+
+HEAD = 0.15                                        # the head: a ball of this radius round the origin, facing -y
+
+
+def _ball(r, c=(0, 0, 0), n=48, grow=None):
+    """a ball of triangles; grow: how much further out it stands at each of its points (on the unit ball)"""
+    t = np.linspace(0, np.pi, n // 2 + 1); a = np.arange(n) * 2 * np.pi / n; i, j = (x.ravel() for x in np.mgrid[:n // 2, :n])
+    P = np.stack([np.outer(np.sin(t), np.cos(a)), np.outer(np.sin(t), np.sin(a)), np.outer(np.cos(t), np.ones(n))], 2).reshape(-1, 3); P = P * (r + (grow(P) if grow else np.zeros(len(P))))[:, None] + c
+    v = lambda i, j: i * n + j % n
+    T = np.vstack([np.stack([v(i, j), v(i + 1, j), v(i + 1, j + 1)], 1), np.stack([v(i, j), v(i + 1, j + 1), v(i, j + 1)], 1)])
+    return Mesh(P, T[np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1) > 1e-12])
+
+
+def _out(c, tmp_path):
+    """the cage as it comes out pressed: (V, quads, where each of the cage's vertices went, how many of the skin's faces face into
+    the head; the invented inside is left out)"""
+    V, F = c.save(tmp_path / "cage.ply"); used = sorted({i for q in c.F for i in q}); at = {i: n for n, i in enumerate(used)}
+    free = np.ones(len(V)); free[[at[i] for i in c.pinned if i in at]] = 0; F = _wound(F); P, G, w = pressed(np.array(V), F, free, c.body.m)
+    Q, H = smoothed(P, G, 1); H = np.asarray(H); skin = (_weights(w, G)[H] >= 0.5).all(1); m = Q[H].mean(1)
+    n = np.cross(Q[H[:, 2]] - Q[H[:, 0]], Q[H[:, 3]] - Q[H[:, 1]]); s = (n * m).sum(1)                       # the head is a star round its middle: no skin of it faces in
+    s = s if np.median(s[skin]) > 0 else -s; bad = skin & (s < 0); return Q, H, at, m[bad]
+
+
+LINES = {"flat": lambda x: 0 * x, "smile": lambda x: 0.03 * (x / 0.05) ** 2, "sulk": lambda x: -0.03 * (x / 0.05) ** 2,
+         "cat": lambda x: 0.012 * np.cos(x / 0.05 * 1.4 * np.pi) + 0.012 * abs(x / 0.05), "aslant": lambda x: 0.4 * x}
+
+
+def _head(shape):
+    """a head with an upper lip that hangs 14 mm out over the lower one along the line, running out a little past its ends"""
+    def grow(U):
+        x, z = HEAD * U[:, 0], HEAD * U[:, 2]; h = z + 0.03 - LINES[shape](np.clip(x, -0.06, 0.06))
+        return 0.014 * np.sqrt(np.clip(h / 0.02, 0, 1)) * np.clip((0.09 - h) / 0.05, 0, 1) * np.clip((0.06 - abs(x)) / 0.025, 0, 1) * (U[:, 1] < 0)
+    return Sculpt(_ball(HEAD, n=120, grow=grow))
+
+
+def _mouth(c, shape, **kw):
+    x = np.linspace(-0.05, 0.05, 41); line = np.array([c.front(a, b - 0.031) for a, b in zip(x, LINES[shape](x))]); a = np.arange(16) * np.pi / 8
+    up = lambda x: float(LINES[shape](np.clip(x, -0.05, 0.05)))
+    hole = [c.add(c.front(0.095 * np.cos(t), up(0.095 * np.cos(t)) - 0.03 + 0.06 * np.sin(t))) for t in a]; lips = c.lips(line, **kw)
+    c.loops(hole, lips["support"], at=(0.5,)); _rest(c, hole); return line, lips["mouth"]
+
+
+def _rest(c, hole):
+    """the rest of the head behind the hole, closed: rings over the ball to its back, and a cap"""
+    on = lambda p: HEAD * np.asarray(p) / np.linalg.norm(p); r = hole; H = np.array([on(c.V[i]) for i in hole])
+    for t in (0.35, 0.65, 1.0):                                   # wider, and round to the back
+        a = np.arctan2(H[:, 2], H[:, 0]); d = np.stack([np.cos(a), np.zeros(16), np.sin(a)], 1)
+        up = np.arcsin(H[:, 1] / HEAD) * (1 - t) + 0.9 * t; r = c.bridge_new(r, list(HEAD * (d * np.cos(up)[:, None] + np.sin(up)[:, None] * [0, 1, 0])))
+    c.fill(c.cap_grid(r, 4, 4, lambda i, j, p: on(p)), 4, 4)
+
+
+def _inside_seen(Q, H, line, turn, rise):
+    """of rays at the mouth's line and just beside it, the share that get more than 3 mm behind the head's skin"""
+    T = np.vstack([H[:, [0, 1, 2]], H[:, [0, 2, 3]]]); m = Mesh(Q, T, weld=False); d = np.array([np.sin(turn), np.cos(turn) * np.cos(rise), -np.sin(rise)]); d /= np.linalg.norm(d); n = bad = 0
+    for p in line[2:-2]:
+        for up in np.linspace(-0.0015, 0.0015, 31):
+            o = p + [0, 0, up] - 0.1 * d; t = m.rays(o, d); n += 1; bad += not len(t) or np.linalg.norm(o + t.min() * d) < HEAD - 0.003
+    return bad / n
+
+
+@pytest.mark.parametrize("shape", LINES)
+def test_closed_lips_are_shut_and_end_where_the_line_does(shape, tmp_path):
+    c = Cage(_head(shape)); line, lips = _mouth(c, shape); Q, H, at, folded = _out(c, tmp_path)
+    corners = Q[[at[lips[0]], at[lips[8]]]]
+    off = np.linalg.norm(corners - line[[0, -1]], axis=1).max()
+    seen = {k: round(float(_inside_seen(Q, H, line, *np.radians(k))), 3) for k in ((0, 0), (25, 0), (-25, 0), (0, 20), (0, -20))}
+    print(shape, round(1e3 * off, 1), max(seen.values()), len(folded), (1e3 * folded[:3]).round().tolist())
+    assert max(seen.values()) == 0, seen
+    assert off < 0.0015
+    assert not len(folded)
