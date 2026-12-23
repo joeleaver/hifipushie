@@ -13,6 +13,7 @@ import numpy as np
 
 KINDS = {"ridge": 1.0, "valley": -1.0}
 GLUE = 0.008                # a nick in the skin's edge this wide is stepped over
+SAME = 1e-6                 # corners this close along a line are one corner
 FLAT = 12.0                 # degrees across the patch: under this an eye sees a round form, not an edge
 
 
@@ -25,18 +26,20 @@ def _normals(V, F):
 
 def bends(V, F, size: float) -> np.ndarray:
     """per vertex, the degrees the surface turns across a patch of radius `size`: + stands out, - runs in. Along the way it
-    turns the most, so that a straight edge and a rim that curves read alike"""
+    turns the most, so that a straight edge and a rim that curves read alike. Where the sculpt is too coarse for that, the patch
+    is its nearest corners"""
     from scipy.spatial import cKDTree
     N = _normals(V, F); kd = cKDTree(V); near = kd.query_ball_point(V, size); out = np.zeros(len(V))
     for i, js in enumerate(near):
+        r = size
+        if len(js) < 6:
+            far, js = kd.query(V[i], min(9, len(V))); r = far.max()
         d = V[js] - V[i]; n = N[js].sum(0); n /= max(np.linalg.norm(n), 1e-15)
         t = np.cross(n, [1.0, 0, 0] if abs(n[0]) < 0.8 else [0, 1.0, 0]); t /= np.linalg.norm(t); b = np.cross(n, t)
         x, y, g = d @ t, d @ b, N[js]                        # the normals' slope over the patch: its shape operator
         A = np.c_[x, y, np.ones(len(js))]
-        if len(js) < 6:
-            continue
         S = np.linalg.lstsq(A, np.c_[g @ t, g @ b], rcond=None)[0][:2]; w = np.linalg.eigvalsh((S + S.T) / 2)
-        out[i] = np.degrees(w[np.argmax(np.abs(w))] * 2 * size)
+        out[i] = np.degrees(w[np.argmax(np.abs(w))] * 2 * r)
     return out
 
 
@@ -55,7 +58,8 @@ def spread(line, n: int, closed: bool = False, at=()) -> np.ndarray:
         a, d = L[:-1], np.diff(L, axis=0); t = np.clip(((p - a) * d).sum(1) / np.maximum((d * d).sum(1), 1e-18), 0, 1)
         k = int(np.linalg.norm(a + t[:, None] * d - p, axis=1).argmin()); return s[k] + t[k] * (s[k + 1] - s[k])
     fix = [where(p) for p in at]; first = fix[0] if closed and fix else 0.0
-    fix = sorted({round((f - first) % T, 9) for f in fix} | {0.0}) if closed else sorted({0.0, *fix, T})
+    fix = sorted((f - first) % T for f in fix) if closed else sorted(fix)
+    fix = [0.0] + [f for k, f in enumerate(fix) if SAME < f < T - SAME and (k == 0 or f - fix[k - 1] > SAME)] + ([] if closed else [T])
     ends = fix + [T] if closed else fix; gaps = np.diff(ends); m = n if closed else n - 1
     if len(gaps) > m:
         raise ValueError(f"spread: {n} points can't keep {len(at)} given ones and the ends")
@@ -121,7 +125,7 @@ def notes(name: str, points, kind: str, weak) -> list:
 
 def meets(sculpt, centre, R: float, gap: float = 0.003) -> np.ndarray:
     """the closed line where an eyeball (centre, R) meets the skin round it: where the sculpt stands `gap` off the ball, in order,
-    from its outermost point on (largest |x|), up first. The longest such line in front of the ball's middle, or of all"""
+    from its outermost point on (largest |x|), up first. The longest such line in front of the ball's middle; where none is, of all"""
     c = np.asarray(centre, float); m = sculpt.m; r = np.linalg.norm(m.V - c, axis=1) - (R + gap); F = m.F; s = r[F] > 0
     F = F[s.any(1) & ~s.all(1)]; link: dict = {}; at: dict = {}
     for t in F.tolist():
@@ -139,7 +143,8 @@ def meets(sculpt, centre, R: float, gap: float = 0.003) -> np.ndarray:
     if not loops:
         raise ValueError(f"meets: no closed line where the skin stands {1e3 * gap:.1f} mm off a ball of {R:.3f} at {c.round(3).tolist()}: "
                          "is it the eye's own centre and radius (retopo_fit), and the gap wider than the margin the eye was cut out with?")
-    L = max(loops, key=lambda q: np.linalg.norm(np.roll(q, -1, 0) - q, axis=1).sum())
+    front = [q for q in loops if q[:, 1].mean() < c[1]]       # a ball that also comes out behind the skin has a line there too
+    L = max(front or loops, key=lambda q: np.linalg.norm(np.roll(q, -1, 0) - q, axis=1).sum())
     k = int(np.argmax(np.abs(L[:, 0]))); L = np.roll(L, -k, 0)
     return L if L[len(L) // 4][2] > L[3 * len(L) // 4][2] else np.vstack([L[:1], L[:0:-1]])
 
