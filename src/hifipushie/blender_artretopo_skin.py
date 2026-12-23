@@ -70,7 +70,8 @@ def pose_moves(rig, J, BONES, HELP, PFX, names):
 
 def fitted(o, rig, J, BONES, HELP, PFX, own=False) -> dict:
     """the shares worked out over the poses (artretopo_posefit), four bones a vertex and one set of weights per place; returns
-    the counts. The shares of the jaw, a tail, the ears and the lids, and what the head holds alone, stay as the passes made them. own: each vertex keeps to the bones it
+    the counts. What the head holds alone stays as the passes made it, and so do the shares of the jaw, a tail, the ears and the lids,
+    but at the corners of a triangle that would still turn over (a lip's). own: each vertex keeps to the bones it
     has (LOD1, weighted from the fitted body)"""
     P, place = _places(o); names = [g.name for g in o.vertex_groups]; W = np.zeros((len(P), len(names)))
     np.add.at(W, place, table(o)); W /= np.bincount(place)[:, None]; W /= W.sum(1, keepdims=True)

@@ -205,28 +205,32 @@ def untwist(W, P, T, M, edges, free, kept=(), rounds: int = 40) -> np.ndarray:
 
 def fit(W, P, faces, M, free=None, limit=None, kept=(), steps: int = STEPS) -> tuple[np.ndarray, dict]:
     """W (rows sum to 1) fitted over the poses M (pose, bone, 4, 4), at most four bones a row, and the turned-over triangles
-    per stage. free: the rows that may move (all). kept: bones whose shares stay as given (a jaw's: the lips are
-    drawn), but at the corners of a triangle that turns over all the same. limit: the four-bone limit, W -> W (artretopo_skin.limit with its mesh);
+    per stage; a later stage that leaves more turned over than the one before is not taken. free: the rows that may move (all).
+    kept: bones whose shares stay as given (a jaw's: the lips are drawn). Where a triangle turns over all the same they give way,
+    at the corners there, and also in a row that is not free; a row neither free nor on a kept bone never moves.
+    limit: the four-bone limit, W -> W (artretopo_skin.limit with its mesh);
     None: W has four at the most already and each row keeps to its own bones (a LOD whose weights came from a fitted body)"""
     W = np.asarray(W, float); P = np.asarray(P, float); M = np.asarray(M, float); T = triangles(faces)
     free = np.ones(len(W), bool) if free is None else np.asarray(free, bool)
     loose = np.bincount(T.ravel(), minlength=len(W)) == 0; free = free & ~loose                 # in no face: nothing to fit it by
-    if len(kept):                                    # all on a kept bone: nothing left to move
-        free = free & (W[:, list(kept)].sum(1) < 0.999)
+    held = W[:, list(kept)].sum(1); yields = (free | (held > FAINT)) & ~loose                   # what may move once kept shares give way
+    free = free & (held < 0.999)                     # all on a kept bone: nothing left to move
     thick = across(P, faces); count = lambda w: int(turned(w, P, T, M).sum())
     said = {"turned_over_before": count(W)}
     if limit is not None:
         W = limit(_solve(W, P, faces, M, free, False, int(steps), thick, kept))
     W = _solve(W, P, faces, M, free, True, int(steps) // 2, thick, kept); said["turned_over_fitted"] = count(W)
     edges = np.unique(np.sort(np.concatenate([np.c_[f, np.roll(f, -1)] for f in faces]), 1), axis=0)
-    W = untwist(W, P, T, M, edges, free, kept)
+    # the fewest turned over is kept; as many: the first named (untwist's margin; after it, the one with less done to it)
+    W = min(untwist(W, P, T, M, edges, free, kept), W, key=count)
     for turn in (4, 12, 36):                         # still turned over: the skin round there again, the turn counting for more
         bad = np.zeros((len(W), 1), bool); bad[T[turned(W, P, T, M).any(0)]] = True
         close = _spread(bad, edges, 4)[:, 0] & free
         if not close.any():
             break
-        W = untwist(_solve(W, P, faces, M, close, True, int(steps) // 2, thick, kept, turn), P, T, M, edges, close, kept)
+        again = _solve(W, P, faces, M, close, True, int(steps) // 2, thick, kept, turn)
+        W = min(W, untwist(again, P, T, M, edges, close, kept), key=count)
     if len(kept):                                    # a lip's corner that still turns over: there alone the kept shares give way
-        W = untwist(W, P, T, M, edges, ~loose)
+        W = min(W, untwist(W, P, T, M, edges, yields), key=count)
     said["turned_over"] = count(W)
     return W, said

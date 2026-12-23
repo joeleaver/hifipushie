@@ -147,3 +147,47 @@ def test_each_pose_has_its_mirror_image():
     assert dict((b, v) for b, _, v in PO.mirrored([("LeftArm", "aim", (0.4, -0.3, -0.8))])) == {"RightArm": (-0.4, -0.3, -0.8)}
     assert PO.mirrored([("Head", (0, 0, 1), 60)])[0][0] == "Head"
     assert {"sit", "sit_head_turn", "head_turn_back_60"} <= set(PO.POSES)
+
+
+def _stages(monkeypatch, results):
+    """fit's solves and untwists replaced: each untwist hands back the next of `results`, and what each was given is noted"""
+    given = []; results = iter(results)
+    monkeypatch.setattr(F, "_solve", lambda W, *a, **k: W)
+    monkeypatch.setattr(F, "untwist", lambda W, *a, **k: (given.append(W), next(results))[1]); return given
+
+
+def test_the_fewest_turned_over_is_what_comes_out(monkeypatch):
+    """whichever stage made it: a later one that is worse, or only as good, is not taken"""
+    P, faces = _tube(); M = _bend([0, 100, -100]); T = F.triangles(faces); hard = _hard(P); soft = np.clip((P[:, 0] - 0.2) / 0.6, 0, 1)
+    mix = lambda s: hard * (1 - s) + np.c_[1 - soft, soft] * s; n = lambda w: F.turned(w, P, T, M).sum()
+    a, b, c, d = mix(0.4), mix(0.6), mix(0.7), mix(0.8); assert n(a) > n(b) > n(c) > n(d) > 0
+    like = c.copy(); like[0] = 0.999, 0.001; assert n(like) == n(c)
+    for made, best in (([b, c, d, a], d), ([b, d, c, a], d), ([d, c, b, a], d), ([c, like, a, b], c)):          # untwist, then three rounds
+        with monkeypatch.context() as m:
+            _stages(m, made); got, said = F.fit(a, P, faces, M)
+        assert (got == best).all() and said["turned_over"] == n(best)
+    for last, best in ((a, d), (c, d)):                          # and the pass in which a kept bone gives way
+        with monkeypatch.context() as m:
+            given = _stages(m, [d, c, b, a, last]); got, _ = F.fit(d, P, faces, M, kept=[1])
+        assert (given[-1] == d).all() and (got == best).all()
+    with monkeypatch.context() as m:                             # the first untwist too
+        _stages(m, [a, a, a, a]); assert (F.fit(d, P, faces, M)[0] == d).all()
+
+
+def test_rounds_that_do_not_help_are_not_taken(monkeypatch):
+    """uneven shares, some rows held, bent both ways further than can be cleared: the rounds here once ended worse than they began"""
+    P, faces = _tube(13, 8); M = _bend([0, 160, -160]); T = F.triangles(faces); free = np.random.default_rng(55).random(len(P)) > 0.3
+    x = np.clip(np.clip((P[:, 0] - 0.5) / 0.3 + 0.5, 0, 1) + np.random.default_rng(5).normal(0, 0.25, len(P)), 0, 1)
+    seen = []; real = F.untwist; monkeypatch.setattr(F, "untwist", lambda *a, **k: (seen.append(real(*a, **k)), seen[-1])[1])
+    got, said = F.fit(np.c_[1 - x, x], P, faces, M, free=free); counts = [F.turned(w, P, T, M).sum() for w in seen]
+    assert len(counts) == 4 and said["turned_over"] == F.turned(got, P, T, M).sum() <= min(counts)
+
+
+def test_only_free_rows_and_those_on_a_kept_bone_give_way():
+    """a lip: rows held between head (0) and jaw (1) may move where a triangle turns over, rows the head holds alone may not"""
+    P, faces = _tube(); M = _bend([0, 100]); T = F.triangles(faces); W = _hard(P); none = np.zeros(len(P), bool)
+    head = W[:, 1] == 0; before = F.turned(W, P, T, M).sum(); assert before > 0
+    edges = np.unique(np.sort(np.concatenate([np.c_[f, np.roll(f, -1)] for f in faces]), 1), axis=0)
+    assert (F.untwist(W, P, T, M, edges, ~none) != W)[head].any()                                 # let go, the head's own rows would move
+    got, said = F.fit(W, P, faces, M, free=none, kept=[1])
+    assert (got[head] == W[head]).all() and (got != W).any() and said["turned_over"] < before
