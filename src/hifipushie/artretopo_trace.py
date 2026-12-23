@@ -26,18 +26,20 @@ def _normals(V, F):
 
 def bends(V, F, size: float) -> np.ndarray:
     """per vertex, the degrees the surface turns across a patch of radius `size`: + stands out, - runs in. Along the way it
-    turns the most, so that a straight edge and a rim that curves read alike"""
+    turns the most, so that a straight edge and a rim that curves read alike. Where the sculpt is too coarse for that, the patch
+    is its nearest corners"""
     from scipy.spatial import cKDTree
     N = _normals(V, F); kd = cKDTree(V); near = kd.query_ball_point(V, size); out = np.zeros(len(V))
     for i, js in enumerate(near):
+        r = size
+        if len(js) < 6:
+            far, js = kd.query(V[i], min(9, len(V))); r = far.max()
         d = V[js] - V[i]; n = N[js].sum(0); n /= max(np.linalg.norm(n), 1e-15)
         t = np.cross(n, [1.0, 0, 0] if abs(n[0]) < 0.8 else [0, 1.0, 0]); t /= np.linalg.norm(t); b = np.cross(n, t)
         x, y, g = d @ t, d @ b, N[js]                        # the normals' slope over the patch: its shape operator
         A = np.c_[x, y, np.ones(len(js))]
-        if len(js) < 6:
-            continue
         S = np.linalg.lstsq(A, np.c_[g @ t, g @ b], rcond=None)[0][:2]; w = np.linalg.eigvalsh((S + S.T) / 2)
-        out[i] = np.degrees(w[np.argmax(np.abs(w))] * 2 * size)
+        out[i] = np.degrees(w[np.argmax(np.abs(w))] * 2 * r)
     return out
 
 
