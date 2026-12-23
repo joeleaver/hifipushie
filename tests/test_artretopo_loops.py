@@ -80,6 +80,13 @@ def test_loops_from_a_coarse_loop_are_round():
     assert np.ptp(np.hypot(P[:, 0], P[:, 2])) < 0.002
 
 
+def test_loops_follow_a_pit_that_is_wider_inside_than_at_its_mouth():
+    """the way from ring to ring runs straight down the pit's axis: the plane it is cut by goes through the pit's middle"""
+    s = solid(lambda x, y, z: np.maximum(block(x, y, z, (0, 0.03, 0), (0.05, 0.03, 0.05), 0.005), -ball(x, y, z, (0, 0.012, 0), 0.018)), np.array((-0.06, -0.01, -0.06)), (0.06, 0.07, 0.06), 0.002)
+    c = Cage(s); r = np.sqrt(0.018 ** 2 - 0.012 ** 2); ring, = c.loops(circle(c, 12, r), circle(c, 12, r, y=0.024), at=(0.5,)); P = np.array([c.V[i] for i in ring])
+    assert np.allclose(np.hypot(P[:, 0], P[:, 2]), 0.018, atol=5e-4) and np.allclose(P[:, 1], 0.012, atol=1e-3)
+
+
 def test_loops_supporting_rings_share_a_short_way():
     c = Cage(FLAT); a, b = circle(c, 12, 0.04), circle(c, 12, 0.03)      # 10 mm of way, 20 asked for
     r = [np.hypot(*np.array([c.V[i] for i in q])[:, [0, 2]].T).mean() for q in c.loops(a, b, at=(), hold=(0.02, 0.002))]
