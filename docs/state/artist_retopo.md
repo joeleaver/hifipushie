@@ -48,5 +48,6 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
   lengths; the gutter is filled whole; the press counts what is out of its reach. Proof: /mnt/data/hifipushie/racer-proof.
 - Turned over, 20 poses summed, ours / the scripts' approved file: Mabel 8 / 413, Marmalade 0 / 938; 14 unseen poses 9 / 442, 29 / 752.
 - Traps: a wholly pinned cage counts as invented skin and is baked without its colour (black).
-- Open: Mabel's 8 (leg poses); the tail follows the thighs; lids have no bones.
+- Blind look: a near tie with the approved files. More EVEN makes the back ridges worse (tried 20, 60).
+- Open: faint ridges on the back beside a moved shoulder; Mabel's 8 (leg poses); the tail follows the thighs; lids have no bones.
 NEXT: eyelid, tail and ear bones as joints of retopo_armature, with a lid-closed check; then grip and seat at any wheel lock.
