@@ -30,6 +30,7 @@ import mathutils
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import artretopo_tint as TINT  # noqa: E402
 import blender_artretopo_common as C  # noqa: E402
 import blender_artretopo_eyes as EYES  # noqa: E402
 import blender_artretopo_lod as LODS  # noqa: E402
@@ -165,9 +166,10 @@ if THIN:     # thin parts: a short offset stays on this side
         shutil.copy(p, p.replace(".png", "_thinbake.png")); shutil.copy(p.replace(".png", "_thick.png"), p)
     vertex_mask(low, THIN, "low_thin", RES)
 G = json.load(open(f"{D}/low_groups.json")) if os.path.exists(f"{D}/low_groups.json") else {}
-if "mouth_inside" in G:
-    vertex_mask(low, {i: w for i, w in enumerate(G["mouth_inside"]) if w > 0}, "low_mouth", RES)
 inv = set(json.load(open(f"{D}/low_invented.json"))) if os.path.exists(f"{D}/low_invented.json") else set()
+if "mouth_inside" in G:
+    at_ = EYES._tree([v.co for v in high.data.vertices]); deep = [at_.find(v.co)[2] for v in low.data.vertices]
+    vertex_mask(low, TINT.mouth(dict(enumerate(G["mouth_inside"])), inv, [tuple(e.vertices) for e in low.data.edges], deep), "low_mouth", RES)
 near = set()                 # skin beside an eye, a prop or a cut part: it may look into the hole that was cut out
 NEAR = 0.012
 from mathutils.bvhtree import BVHTree as _BV  # noqa: E402
@@ -196,6 +198,7 @@ for v in low.data.vertices:
             near.add(v.index)
 nv = len(low.data.vertices)
 LID = EYES.lid_colour(low, high, np.sum([G[g] for g in ("lid", "lid_low") if g in G] or [np.zeros(nv)], axis=0), P["eyes"])
+RIM = EYES.rim_colour(low, high, (near & inv) - set(LID), P["eyes"], NEAR)
 inv |= near & set(LID)       # a lid is drawn: its colour is lid_colour's, not what a ray through it finds
 near -= inv
 out["invented_verts"] = len(inv); out["beside_verts"] = len(near)
@@ -237,7 +240,7 @@ if inv or near:
         for i in lost:
             j = kd.find(low.data.vertices[i].co)[1]; c_ = hca.data[j].color
             vc[i] = (c_[0], c_[1], c_[2]); known[i] = True
-    for i, c_ in LID.items():
+    for i, c_ in {**RIM, **LID}.items():
         vc[i] = c_; known[i] = True
     nbrs = [[] for _ in range(nv)]
     for e in low.data.edges:
