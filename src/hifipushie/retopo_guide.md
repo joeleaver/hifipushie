@@ -302,6 +302,8 @@ smears when the head turns.
   numbers. Draw the lid first, in rows from corner to corner, all in `c.groups["lid"]` (lower lid: "lid_low" and `group="lid_low"`):
   a shell over the ball, the edge, at least one row of lining behind it. It moves the edge and the row on each side, pins them, lands the
   edge and returns it in the line's order. Cage inside the ball past the lid's ends goes straight in beneath them.
+  - It adds rows behind the front one until the shell goes round the ball in steps of 25 degrees or less: a shell that spans more cuts through
+    the ball, and the ball shows through the lid as it shuts.
   - Once per eye, `line` and `centre` mirrored for the right one. `facing`: the way the eye looks, (0, -1, 0).
   - `off=.04`: how far outside the ball (x R). `lift=.002`: how far past the line, so it hides under the brow (a dark slit there: more).
     `hold=.012`: how far above the edge the next shell row lies; at .016 the lid showed through the brow.

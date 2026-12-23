@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 
-SINK = 0.0005               # how far inside the ball the rim lies: nearly on it, so that the rim itself holds the edge the eye shows. Deeper, that edge
+SINK = 0.001                # how far inside the ball the rim lies: nearly on it, so that the rim itself holds the edge the eye shows. Deeper, that edge
 #                             lies on the free skin before the rim, 2-3 mm off and in waves. No ring shows: the pocket goes on in the skin's own slope
 NEAR = 0.4                  # of R: where the hole's vertices lie this close to the edge, the rim has one straight across from each
 HOOD = 0.05                 # the pocket under a brow runs this far outside the ball (of its radius): a lid at 3-5 % turns beneath it
