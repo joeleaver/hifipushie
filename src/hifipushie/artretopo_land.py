@@ -68,7 +68,7 @@ def pressed(V, F, free, mesh, near=None, out=1):
     P, G = smoothed(V, F, 1); w = _weights(np.asarray(free, float), F)
     if mesh is not None:
         N = _normals(P, G); do = np.nonzero((w > 1e-4) & (True if near is None else near))[0]
-        P = P.copy(); P[do] = [P[i] + w[i] * (_onto(mesh, P[i], N[i], out) - P[i]) for i in do]
+        P = P.copy(); P[do] = np.reshape([P[i] + w[i] * (_onto(mesh, P[i], N[i], out) - P[i]) for i in do], (-1, 3))         # none: all of it pinned
     return P, G, w
 
 

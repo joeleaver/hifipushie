@@ -79,3 +79,39 @@ def test_closed_lips_are_shut_and_end_where_the_line_does(shape, tmp_path):
     assert max(seen.values()) == 0, seen
     assert off < 0.0015
     assert not len(folded)
+
+
+EYE, R = np.array([0.06, -0.12, 0.02]), 0.05
+
+
+def _lid(c, up=1):
+    """a lid drawn carelessly round the eye, as closed rings of eight capped at both ends: root, shell, edge, lining. Five of each ring
+    (corner to corner) are the lid's skin, in its group; the other three go through the ball. Returns the edge's five"""
+    rings = []
+    for el, r in ((120, 1.4), (75, 1.35), (12, 1.1), (30, 0.95)):
+        a = np.radians([-60, -30, 0, 30, 60]); e = np.radians(el); w = np.stack([np.sin(a), -np.cos(a) * np.cos(e), np.cos(a) * np.sin(e)], 1) * r
+        w = np.vstack([w, [[0.5, -0.3, -0.3], [0, -0.2, -0.3], [-0.5, -0.3, -0.3]]]); rings.append([c.add(EYE + R * p * [1, 1, up]) for p in w])
+    for a, b in zip(rings, rings[1:]):
+        c.bridge(a, b)
+    for r in (rings[0], rings[-1]):
+        c.fill(c.cap_grid(r, 2, 2, lambda i, j, p: p), 2, 2)
+    c.pin(*rings); c.groups["lid" if up > 0 else "lid_low"] = {i: 1.0 for r in rings for i in r[:5]}
+    return rings[2][:5]
+
+
+@pytest.mark.parametrize("up, way", ((1, 1), (1, -1), (-1, 1)))
+def test_a_lids_edge_comes_out_on_the_line(up, way, tmp_path):
+    c = Cage(Sculpt(_ball(R, EYE))); drawn = _lid(c, up); x = np.linspace(-0.04, 0.04, 30)[::way]
+    line = EYE + np.stack([x, np.full(30, -0.07), up * 0.01 + 0.15 * x], 1); other = c.add(EYE * [-1, 1, 1])       # a brow's edge, aslant, in front of the ball
+    edge = c.lid(line, EYE, R, "lid" if up > 0 else "lid_low", lift=0.001); assert edge == drawn[::way] and other not in edge
+    Q, H, at, _ = _out(c, tmp_path); E = Q[[at[i] for i in edge]]; w = E - EYE
+    off = E[:, 2] - np.interp(E[:, 0], *line[::way][:, [0, 2]].T) - up * 0.001
+    print("lid", (1e3 * off).round(1), (np.linalg.norm(w, axis=1) / R).round(3))
+    assert abs(off).max() < 0.0005 and abs(E[[0, -1], 0] - line[[0, -1], 0]).max() < 0.002                     # seen from the front, from end to end
+    assert abs(np.linalg.norm(w, axis=1) / R - 1.04).max() < 0.02 and (w[:, 1] < 0).all()                    # just outside the ball, on its front
+
+
+def test_a_lid_without_a_lining_is_refused():
+    c = Cage(Sculpt(_ball(R, EYE))); edge = _lid(c); c.groups["lid"] = {i: 1.0 for i in c.groups["lid"] if i <= max(edge)}
+    with pytest.raises(ValueError, match="lining"):
+        c.lid(np.array([[0.03, -0.2, 0.03], [0.09, -0.2, 0.03]]), EYE, R)
