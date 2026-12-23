@@ -25,6 +25,7 @@ import math
 import numpy as np
 
 BAG = ((0.95, 0.005, 0.0015), (0.75, 0.018, 0.016), (0.5, 0.04, 0.022))
+DOWN = 0.7                  # of `roll`: how far the lips turn down behind the line
 
 
 def sock(cage, mouth, mc, shrink, depth, height):
@@ -79,16 +80,21 @@ def _groups(cage, mouth, rings, cap, jaw_extra=()):
 
 def lips(cage, line, n=16, gap=0.0005, roll=0.008, bag=((0.75, 0.018, 0.016), (0.5, 0.04, 0.022))) -> list:
     """closed lips along a traced line, from one corner to the other: an opening of n vertices (corner, lower lip ..., corner, upper
-    lip ...), both lines pinned and landed on the line, `gap` apart; the lips roll `roll` back along their own line before the bag"""
+    lip ...), both lines pinned and landed on the line, `gap` apart. The lips roll `roll` back and a little DOWN before the bag, and the bag lies level with the line's lowest place: a slit that rises behind the line shows
+    the lit top of the lower lip through the gap"""
     from .artretopo_trace import spread
     if n < 8 or n % 4:
         raise ValueError(f"lips: n {n}: 8, 12, 16 ... vertices round the opening")
     half = n // 2; P = spread(line, half + 1); up = np.array([0, 0, gap / 2])
     low = [cage.add(p - (up if 0 < k < half else 0)) for k, p in enumerate(P)]; high = [cage.add(P[k] + up) for k in range(half - 1, 0, -1)]
     mouth = low + high; cage.pin(mouth); cage.land(mouth)
-    mid = P.mean(0); Q = np.array([cage.V[i] for i in mouth]); inner = Q + 0.03 * (mid - Q) * [1, 0, 0] + [0, roll, 0]
+    mid = P.mean(0); Q = np.array([cage.V[i] for i in mouth]); inner = Q + [0, roll, -DOWN * roll]; ends = [0, half]
+    inner[ends] += 0.03 * (mid - Q[ends]) * [1, 0, 0]            # only the corners: drawn in along a line that climbs, the others would lie above it
     inner[1:half, 2] -= 0.001; inner[half + 1:, 2] += 0.001
     ring = cage.bridge_new(mouth, list(inner), pin=True); had = cage.groups.get("jaw", {}); had = dict(had) if isinstance(had, dict) else dict.fromkeys(had, 1.0)
-    rings, cap = cage.bag(ring, bag); _groups(cage, mouth, [ring] + rings, cap); cage.groups["jaw"] = {**had, **cage.groups["jaw"]}
+    rings, cap = cage.bag(ring, bag); drop = Q[:, 2].mean() - Q[:, 2].min()
+    for i in {i for r_ in rings for i in r_} | set(cap.values()):        # behind the line's lowest place, not its middle height
+        cage.V[i] = np.asarray(cage.V[i]) - [0, 0, drop]
+    _groups(cage, mouth, [ring] + rings, cap); cage.groups["jaw"] = {**had, **cage.groups["jaw"]}
     cage.seam(mouth); cage.follow("lower lip", low, line); cage.follow("upper lip", [low[0]] + high[::-1] + [low[-1]], line)
     return mouth

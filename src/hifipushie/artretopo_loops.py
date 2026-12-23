@@ -59,11 +59,15 @@ def match(A, B) -> tuple[list, list]:
     return best[1], best[2]
 
 
-def beside(A, B, order, triple) -> np.ndarray:
-    """for each of B in `order`: the place on loop A it is joined to"""
-    out = []
-    for i in range(len(A)):
-        a, b = np.asarray(A[i]), np.asarray(A[(i + 1) % len(A)]); out += [a, a + (b - a) / 3, a + 2 * (b - a) / 3] if i in triple else [a]
+def beside(A, B, order, triple, curved=False) -> np.ndarray:
+    """for each of B in `order`: the place on loop A it is joined to. curved: on a smooth curve through A's points, not on the straight
+    edges between them (rings that start on straight edges come out as a polygon)"""
+    A = np.asarray(A, float); n = len(A); out = []
+    for i in range(n):
+        o, a, b, c = (A[(i + k) % n] for k in (-1, 0, 1, 2)); L = np.linalg.norm(b - a); out.append(a)
+        if i in triple:
+            ta, tb = (L * (q - p) / max(np.linalg.norm(q - a) + np.linalg.norm(a - p), 1e-12) if curved else b - a for p, a, q in ((o, a, b), (a, b, c)))
+            out += [(2 * t ** 3 - 3 * t ** 2 + 1) * a + (t ** 3 - 2 * t ** 2 + t) * ta + (3 * t ** 2 - 2 * t ** 3) * b + (t ** 3 - t ** 2) * tb for t in (1 / 3, 2 / 3)]
     return np.array(out)
 
 
@@ -146,7 +150,7 @@ def loops(cage, a, b, at=(0.33, 0.67), hold=(), pin=False) -> list:
         raise ValueError(f"loops: at {at}: fractions of the way from the first loop to the second, rising, between 0 and 1")
     if any(h <= 0 for h in hold) or sorted(set(hold), reverse=True) != hold:
         raise ValueError(f"loops: hold {hold}: distances from the second loop in metres, falling")
-    A, B = (np.array([cage.V[i] for i in x]) for x in (a, b)); order, triple = match(A, B); b = list(b); side = beside(A, B, order, triple)
+    A, B = (np.array([cage.V[i] for i in x]) for x in (a, b)); order, triple = match(A, B); b = list(b); side = beside(A, B, order, triple, curved=True)
     axis = _area(A - A.mean(0)); axis /= max(np.linalg.norm(axis), 1e-12); T = [track(cage.body, side[k], B[o], axis, A.mean(0)) for k, o in enumerate(order)]
     n = len(T[0]) - 1; rings = [[None] * len(b) for _ in at + hold]; near = [(i, w) for i in range(len(a)) for w in ((0, 1 / 3, 2 / 3) if i in triple else (0,))]
     for k, o in enumerate(order):
