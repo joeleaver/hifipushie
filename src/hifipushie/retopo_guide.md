@@ -635,7 +635,7 @@ parts=[{name, cut: [shapes], bone}], body=None)`: writes props.json, high_body.p
 names each with a cut to paste that takes the whole piece and nothing else; settle every one (a part, a primitive, or left out knowingly). cut shapes: {type: sphere, c, R} or
 {type: cylinder, axis, c, R, span: [lo, hi] along the axis, bounds: {"y": [lo, hi]} optional}: every triangle whose middle is inside; or
 {type: shell, at: [x, y, z]}: the whole loose piece with the skin at that point, every triangle of it and none of the body (refused when that
-skin is the body's, or when `at` is further than 1% of the sculpt's size from any). A part without a name (or with one over 40 bytes), or whose cut keeps nothing, is refused;
+skin is the body's, when `at` is further than 1% of the sculpt's size from any, or where two pieces touch: a point there names neither). A part without a name (or with one over 40 bytes), or whose cut keeps nothing, is refused;
 a refused call changes nothing. Shows the body.
 Which piece is the body: the connected piece of the sculpt, as it came, that has both most surface and most triangles; the text says which, with its size.
 - "which piece is the body?" (nothing was changed; retopo_start says NOT SETTLED): the two measures name different pieces, a character on a floor of a few big

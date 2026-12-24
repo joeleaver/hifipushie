@@ -24,7 +24,7 @@ import numpy as np
 from .artretopo_mesh import Mesh
 
 DOUBT = 0.5     # of the kept piece's surface or triangles: a dropped piece this big may be the body, or half of it. Horns, eyes, teeth have a fiftieth
-SAME = 1e-6     # two surfaces this near each other (their share) are equal: twins, summed in another order
+SAME = 1e-6     # two surfaces this near each other (their share) are equal: twins, summed in another order. Of the sculpt's longest side: skins this near touch
 CRUMB = 0.01    # of the body's surface: cuts that leave less than this of it have taken the body, not trimmed it
 NEAR = 0.01     # of the sculpt's longest side: how far from the skin a point may lie and still name it (read off a sheet, rounded)
 
@@ -95,7 +95,7 @@ class Body:
     def question(self) -> str:
         """what to ask the artist, when the measures differ and no point was given; else empty"""
         a, n = best(self.area, self.count)
-        return "" if self.at is not None or a == n else _ask("the sculpt's pieces", *(self._told(self.m, self.shells, k, o) for k, o in ((a, n), (n, a))))
+        return "" if self.at is not None or a == n else _ask("the sculpt's pieces", self._told(self.m, self.shells, a), self._told(self.m, self.shells, n))
 
     def presumed(self) -> Body:
         """a Body that answers whatever happens, for what must not stop: where there is a question, the piece with most surface stands in"""
@@ -103,11 +103,11 @@ class Body:
             return self
         b = Body(self.m); b.shells, b.question, b.shell = self.shells, "", best(self.area, self.count)[0]; return b
 
-    def _told(self, m, lab, k, other) -> str:
-        """a candidate in words, and a point that names it: the middle of a triangle (a cut may take one side of a vertex), far from the other"""
+    def _told(self, m, lab, k) -> str:
+        """a candidate in words, and a point that names it"""
         f = m.F[lab == k]; P = m.V[np.unique(f)]; lo, hi = P.min(0), P.max(0)
         return (f"{self.size(lo, hi)}, {self._box(lo, hi)}, {len(f)} triangles, {surface(m, (lab == k).astype(int))[1]:.3g} m2 of surface: "
-                f"body={middle(m.V[f], m.V[np.unique(m.F[lab == other])])}")
+                f"{word(self.point(k) if m is self.m else self.scrap(m, lab, k))}")
 
     def size(self, lo, hi) -> str:
         return " x ".join(f"{1000 * x:.3g}" if 1000 * x < 100 else f"{1000 * x:.0f}" for x in hi - lo) + " mm (x, y, z)"
@@ -120,11 +120,14 @@ class Body:
             p = np.empty(0)
         if p.shape != (3,) or not np.isfinite(p).all():
             raise ValueError(f"{what}: a shell is named by a point on it, [x, y, z], not {at}")
-        d = distance(p, self.m.tri); k = int(d.argmin()); lo, hi = self.m.bounds(); near = NEAR * (hi - lo).max()
+        d = distance(p, self.m.tri); k = int(d.argmin()); lo, hi = self.m.bounds(); near = NEAR * self._size
         if d[k] > near and not far:
             raise ValueError(f"{what}: {exact(p)} is {1000 * d[k]:.4g} mm from the nearest skin, so it names no piece (at most {1000 * near:.2g} mm). "
                              f"The sculpt spans {self._box(lo, hi)}, in metres")
-        return int(self.shells[k])
+        k = int(self.shells[k]); other = self.shells != k
+        if not far and other.any() and d[other].min() <= d.min() + SAME * self._size:
+            raise ValueError(f"{what}: {exact(p)} is on the skin of two pieces that touch there, so it names neither. Give a point on the one you mean, away from the other")
+        return k
 
     def loose(self, at, what) -> int:
         """shell_at, the body refused"""
@@ -142,17 +145,19 @@ class Body:
     def _box(self, lo, hi) -> str:
         a, b = self.m.bounds(); fine = max(4, 3 - round(np.log10((b - a).max()))); return f"{lo.round(fine).tolist()} to {hi.round(fine).tolist()}"
 
-    def point(self, k) -> list:
-        """a point naming the shell k for a cut {type: shell, at} or for body=: its vertex furthest from the body (where they touch, both have the skin)"""
+    def point(self, k):
+        """a point naming the shell k alone, for a cut {type: shell, at} or for body= (spot)"""
         if k not in self._points:
-            P = self.m.V[np.unique(self.m.F[self.shells == k])]; P = P[:: 1 + len(P) // 2000]
-            self._points[k] = exact(P[self._skin.query(P)[0].argmax()])
+            self._points[k] = spot(self.m.tri[self.shells == k], [self.m.tri[self.shells != k]], self._size)
         return self._points[k]
 
+    def scrap(self, rest, lab, k):
+        """the same for the piece k (by lab) that cuts left of the body, in the mesh `rest`; of the sculpt's other shells, cut away or not, it is clear too"""
+        return spot(rest.tri[lab == k], [rest.tri[lab != k], self.m.tri[self.shells != self.shell]], self._size)
+
     @cached_property
-    def _skin(self):
-        from scipy.spatial import cKDTree
-        return cKDTree(self.m.V[np.unique(self.m.F[self.shells == self.shell])])
+    def _size(self) -> float:
+        return float(np.ptp(self.m.bounds(), axis=0).max())
 
     def kept(self, gone):
         """what is left when the triangles `gone` are: (the mesh, its label per triangle, the label that is the body, each triangle's
@@ -166,21 +171,21 @@ class Body:
         rest = self.m.submesh(~gone); lab = rest.components(); area = surface(rest, lab); area[np.unique(lab[~mine])] = -1
         if self.at is not None:                                   # the very triangle that was named, when it is still there
             d = distance(np.asarray(self.at, float), self.m.tri); left = d[~gone]; left[~mine] = np.inf
-            if left.min() <= d.min() + SAME * np.ptp(self.m.bounds(), axis=0).max():
+            if left.min() <= d.min() + SAME * self._size:
                 return rest, lab, int(lab[left.argmin()]), whole
         a, n = best(area, np.bincount(lab))
         if area[a] < CRUMB * self.area[self.shell]:
             self._eaten(f"next to nothing of the body is left: the cut shapes take all but {100 * area[a] / self.area[self.shell]:.2g}% of it", whole, gone, rest, lab, a)
         if a != n:
-            raise Unsettled(_ask("the pieces your cuts split the body into", *(self._told(rest, lab, k, o) for k, o in ((a, n), (n, a))))
+            raise Unsettled(_ask("the pieces your cuts split the body into", self._told(rest, lab, a), self._told(rest, lab, n))
                             + (". The point you gave is in what your cuts take" if self.at is not None else ""))
         return rest, lab, a, whole
 
     def _eaten(self, what, whole, gone, rest=None, lab=None, k=None):
         """refuse: the cuts leave nothing of the body, or the crumb k"""
-        size = np.bincount(whole, self._areas[~gone]); size[self.shell:self.shell + 1] = 0; other = int(size.argmax())
-        way = f". If that is a prop, name the body: body={self.point(other)} is on the biggest other piece left" if size[other] > 0 else ""
-        crumb = f". If the crumb is what you want, body={middle(rest.tri[lab == k])}" if k is not None else ""
+        size = np.bincount(whole, self._areas[~gone]); size[self.shell:self.shell + 1] = 0; other = int(size.argmax()); at = self.point(other) if size[other] > 0 else None
+        way = f". If that is a prop, name the body: body={at} is on the biggest other piece left" if at else ""
+        crumb = f". If the crumb is what you want, {word(self.scrap(rest, lab, k))}" if k is not None else ""
         raise ValueError(f"{what}. {self.why()}{way}{crumb}. Else shrink the cuts")
 
     @cached_property
@@ -194,12 +199,31 @@ def _ask(whose, a, n) -> str:
             "unless you keep it as a part")
 
 
-def middle(T, skin=None) -> list:
-    """the middle of one triangle of T: the one furthest from the points `skin`, else the biggest"""
-    c = T.mean(1)
-    if skin is None:
-        k = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1).argmax()
+def spot(T, others, size):
+    """a point that names the triangles T alone: on one of them, clear of every triangle in `others` (a list of arrays), or a cut or a body= given
+    it could take the other piece. The furthest from the others' vertices nearby; with nothing near, the middle of the biggest triangle.
+    size: the sculpt's longest side. None when they lie on every spot tried, some 2000 all over T"""
+    from scipy.spatial import cKDTree
+    touch = SAME * size; lo, hi = T.min((0, 1)), T.max((0, 1))
+    def by(O, a, b, pad):
+        return O[((O.max(1) >= a - pad) & (O.min(1) <= b + pad)).all(1)]
+    O = np.concatenate([by(o, lo, hi, 5 * NEAR * size) for o in others]); big = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
+    if len(T) > 200:                                              # the middle of each; of a few big ones, more: something may rest on it
+        T = T[::1 + len(T) // 2000]; big = big[::1 + len(big) // 2000]; w = np.full((1, 3), 1 / 3)
     else:
-        from scipy.spatial import cKDTree
-        some = np.arange(0, len(c), 1 + len(c) // 2000); k = some[cKDTree(skin).query(c[some])[0].argmax()]
-    return exact(np.float32(c[k]))
+        w = np.array([[i, j, 6 - i - j] for i, j in ((2, 2), (1, 1), (1, 4), (4, 1), (1, 2), (2, 1), (1, 3), (3, 1), (2, 3), (3, 2))]) / 6
+    P = np.einsum("wk,tkx->twx", w, T).reshape(-1, 3).round(int(np.ceil(1 - np.log10(touch))))
+    if len(O):
+        far = cKDTree(O.reshape(-1, 3)[::1 + len(O) // 100000]).query(P)[0]; O = by(O, lo, hi, 2 * touch)
+    else:
+        far = np.repeat(big, len(w))
+    for p in P[np.argsort(-far, kind="stable")]:
+        at = by(O, p, p, 2 * touch)
+        if not len(at) or distance(p, at).min() > 2 * touch:
+            return p.tolist()
+    return None
+
+
+def word(at) -> str:
+    """how to name the body by the point `at`, when there is one (spot)"""
+    return f"body={at}" if at is not None else "no point names it alone, for another piece lies on all of its skin: cut that one away first, with a sphere or a cylinder"

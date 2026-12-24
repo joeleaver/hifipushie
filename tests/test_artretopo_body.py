@@ -221,7 +221,7 @@ def test_distance_to_a_triangle_by_its_face_edges_and_corners():
 
 @pytest.mark.parametrize("bad, why", [([{"cut": [{"type": "shell", "at": LOOSE}]}], r"parts\[0\] needs a name"), ([{"name": "a/b", "cut": [1]}], "needs a name"),
                                       ([{"name": "horn", "cut": [{"type": "shell", "at": LOOSE}]}] * 2, "two parts are called 'horn'"), ([{"name": "horn"}], "needs its cut"),
-                                      ([{"name": "h" * 300, "cut": [{"type": "shell", "at": LOOSE}]}], "has 300 bytes, at most 40")])
+                                      ([{"name": "h" * 300, "cut": [{"type": "shell", "at": LOOSE}]}], "has 300 bytes, at most 40"), ([{"name": "a\0b", "cut": [{"type": "shell", "at": LOOSE}]}], "no control characters")])
 def test_a_part_no_file_can_be_made_for_changes_nothing(lamp, bad, why):
     name = lamp[0]; R.props(name, body=BODY); d = work(name); was = {f.name: f.read_bytes() for f in d.iterdir() if f.is_file()}
     with pytest.raises(ValueError, match=why):
@@ -262,3 +262,82 @@ def test_a_parts_press_names_its_own_file(horned, monkeypatch):  # noqa: F811
     place = {"where": "in the middle", "pair": False, "centre": [0, 0, 0.5], "size_mm": [9, 9, 9], "kind": "flat", "is": "pit", "mm": 7}; from hifipushie import artretopo_steps as S
     monkeypatch.setattr(S, "press", lambda *a: {"sheet": "x", "left_out": {"places": [place] * 9, "reach_mm": [12, 18]}}); monkeypatch.setattr(T, "_img", lambda p: p)
     assert "(part_comb_low_press.json," in T.retopo_press(horned[0], part="comb")[1] and "(press.json," in T.retopo_press(horned[0])[1]
+
+
+# ---- pieces that touch: a point where two skins meet names either, by the order of the triangles
+MAN, HAT = _fine(_box([0.0013, 0.0017, 0.5], [0.4, 0.4, 1]), 2), _box([0, 0, 1.05], [0.6, 0.6, 0.1])
+ORDERS = pytest.mark.parametrize("order", [1, -1], ids=["in order", "reversed"])
+
+
+@ORDERS
+@pytest.mark.parametrize("cells", [1, 200], ids=["asked", "agreed"])
+def test_every_printed_body_point_keeps_the_piece_it_is_printed_for(tmp_path, cells, order):
+    """a hat resting on a man on a floor: the man's point lay under the hat too, and kept the hat"""
+    floor = _sheet(1.5, -0.001, cells); name, _ = _begun(tmp_path, *[HAT, MAN, floor][::order]); size = {"400 x 400 x 1000": len(MAN.F), "600 x 600 x 100": len(HAT.F), "3000 x 3000 x 0": len(floor.F)}
+    text = _asked(name)[2] if cells == 1 else LO.dropped_text(R.props(name)["dropped"]).split("\n", 1)[1]
+    told = re.findall(r"(\d+ x \d+ x \d+) mm.*?body=(\[[^]]*\d\])", text, re.S); assert len(told) == 2 and "400 x 400 x 1000" in dict(told)
+    for mm, at in told:
+        assert R.props(name, body=json.loads(at))["kept_triangles"] == size[mm]
+
+
+@ORDERS
+def test_the_cuts_of_two_loose_pieces_that_touch_take_one_each(tmp_path, order):
+    pole, block = _fine(_box([0, 0, 1.35], [0.04, 0.04, 0.3]), 1), _box([0, 0, 1.55], [0.2, 0.2, 0.1]); name, _ = _begun(tmp_path, _fine(_box([0, 0, 0.5], [1, 1, 1]), 3), *[block, pole][::order])
+    rep = R.props(name, parts=_cuts(LO.dropped_text(R.props(name)["dropped"]))); assert sorted(n for _, n in rep["cut_parts"]) == [len(block.F), len(pole.F)] and rep["dropped"]["pieces"] == []
+
+
+@ORDERS
+def test_a_point_where_two_pieces_touch_names_neither(tmp_path, order):
+    name, _ = _begun(tmp_path, *[HAT, MAN][::order]); both = [0.05, 0.02, 1.0]
+    for k in ({"body": both}, {"parts": [{"name": "hat", "cut": [{"type": "shell", "at": both}]}]}):
+        with pytest.raises(ValueError, match="on the skin of two pieces that touch there"):
+            R.props(name, **k)
+    b = B.Body(Mesh.load(work(name) / "high.ply")); assert R.cut_mask(b, [{"type": "shell", "at": both}], recorded=True).any()                # a record is never refused
+
+
+@pytest.mark.parametrize("side", [1, -1])
+def test_the_point_of_a_side_the_cuts_leave_is_clear_of_what_touches_it(tmp_path, side):
+    """only the top face of the post is left, and half of it lies under a lid that is kept as a part"""
+    post = _fine(_box([0, 0, 0.5], [0.1, 0.1, 1.0]), 5); lid = _box([side * 0.1, 0, 1.05], [0.2, 0.3, 0.1]); cut = [{"type": "cylinder", "axis": "z", "c": [0, 0, 0], "R": 1, "span": [0.3, 0.995]}]
+    name, _ = _begun(tmp_path, lid, post); k = {"cut": cut, "parts": [{"name": "lid", "cut": [{"type": "shell", "at": [side * 0.1, 0, 1.1]}]}]}
+    top, = R.props(name, body=[0, -0.05, 0.1], **k)["dropped"]["pieces"]; assert top["came"].startswith("cut off") and top["keep"][0] * side < 0
+    R.props(name, body=top["keep"], **k); assert Mesh.load(work(name) / "high_body.ply").V[:, 2].min() == 1
+
+
+def test_a_piece_another_lies_on_all_over_has_no_point_and_says_so(tmp_path, head):
+    """a label laid on a board: every point of it is the board's skin as well"""
+    board = _box([0.6, 0, 0.5], [0.02, 0.5, 0.5]); label = Mesh(np.array([[0.61, y, z] for y in (-0.05, 0.05) for z in (0.45, 0.55)]), [[0, 2, 3], [0, 3, 1]]); T_ = label.tri
+    assert B.spot(T_, [board.tri], 1.0) is None and B.spot(T_, [board.tri + [0.001, 0, 0]], 1.0)[0] == 0.61
+    name, _ = _begun(tmp_path, head, board, label); text = LO.dropped_text(R.props(name)["dropped"]); assert "no point names it alone" in text and "None" not in text and len(_cuts(text)) == 1
+
+
+def test_a_spot_is_found_however_the_others_lie():
+    """on a few big triangles the middle of each may be covered: another point of them is free"""
+    side = _box([0, 0, 0], [1, 1, 1]); caps = [_box(c + 0.05 * n, [0.1, 0.1, 0.1]).tri for c, n in zip(side.tri.mean(1), side.face_normals)]; at = np.array(B.spot(side.tri, caps, 1.0))
+    assert B.distance(at, side.tri).min() < 1e-6 and min(B.distance(at, c).min() for c in caps) > 1e-3
+    puck = _fine(_box([0, 0, 0], [0.4, 0.4, 0.1]), 2); plates = [Mesh(_sheet(2, z, 1).V, _sheet(2, z, 1).F).tri for z in (-0.05, 0.05)]           # big triangles: their corners are far from where they touch
+    assert abs(B.spot(puck.tri, plates, 4.0)[2]) < 0.049
+
+
+def test_a_loose_horn_and_one_cut_off_are_no_pair():
+    """called a pair, with a cut that took one"""
+    got = LO._pairs([{"centre": np.array([x, 0, 0.5]), "box": np.array([[x - 0.02, 0, 0.4], [x + 0.02, 0.1, 0.6]]), "came": c} for x, c in ((0.2, "a"), (-0.2, "b"))], 1.0); assert [t["pair"] for t in got] == [False, False]
+
+
+def test_a_pair_is_as_doubtful_as_its_likelier_one(tmp_path):
+    ball = lambda s, n: _fine(_dot([s * 0.5, 0, 0.5], 0.1), n); back = _sheet(1.5, 0, 160)
+    for n in ((1, 4), (4, 1)):
+        d = tmp_path / str(n[0]); d.mkdir(); name, _ = _begun(d, back, ball(1, n[0]), ball(-1, n[1])); p, = R.props(name)["dropped"]["pieces"]; assert p["pair"] and p["may_be"] and p["share_triangles"] > B.DOUBT
+
+
+def test_the_tool_hands_on_the_artists_word(lamp, monkeypatch):
+    seen = []; monkeypatch.setattr(R, "props", lambda *a: seen.append(a) or {"dropped": {"pieces": [], "crumbs": 0}}); from hifipushie import artretopo_study as St
+    monkeypatch.setattr(St, "views", lambda *a, **k: ("p", "")); monkeypatch.setattr(T, "_img", lambda p: p); T.retopo_primitives(lamp[0], body=BODY); assert seen[0][6] == BODY
+
+
+def test_the_way_on_after_a_crumb_is_never_the_body_itself(tmp_path):
+    """most of what is left may be the crumb"""
+    body = _fine(_box([0, 0, 0.5], [1, 1, 1]), 4); name, _ = _begun(tmp_path, body, _box([0.9, 0, 0.5], [0.02, 0.02, 0.02])); cut = [{"type": "sphere", "c": [-0.5, -0.5, 0], "R": 1.65, "bounds": {"x": [-1, 0.6]}}]
+    with pytest.raises(ValueError, match="next to nothing") as e:
+        R.props(name, cut=cut)
+    at = json.loads(str(e.value).split("name the body: body=")[1].split(" is on")[0]); assert abs(at[0] - 0.9) < 0.011

@@ -14,8 +14,10 @@ own needs no cut and turns whole.
 Loose parts (joined to nothing): a closed void inside the arm is dropped (nobody sees it, and it may run past the cut);
 a piece that sits wholly on the arm (a button, a fleck) goes with it; one that also sits on the body, floats off the arm's
 skin or reaches out past `radius` stays, and says so. Where both arms are parts of their own, what reaches the middle of the body stays with
-it, whichever piece has the most vertices: no arm reaches it. So nobody here asks which piece is the body, as retopo_primitives does (artretopo_body): that keeps ONE
-piece and must know which; here every piece stays but what hangs on an arm, and a floor, a cloak and the character all reach the middle."""
+it, whichever piece has the most vertices: no arm reaches it. So what stays is not a choice of the body, as in retopo_primitives (artretopo_body): that keeps ONE
+piece and must know which; here every piece stays but what hangs on an arm, and a floor, a cloak and the character all reach the middle.
+One guess is left: which way round a skin is wound is read off the piece with most triangles (`_voids`), so an open, wavy floor meshed finer than the
+character can make the character's pieces pass for voids, and `mark` then refuses the hand's point as not on the sculpt: take the floor off first."""
 from __future__ import annotations
 
 import numpy as np
