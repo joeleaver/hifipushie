@@ -1,4 +1,5 @@
-"""Artist retopo: a mouth sculpted with its lips apart, pressed and baked in Blender: its inside comes out dark (slow)."""
+"""Artist retopo: a mouth sculpted with its lips apart, pressed and baked in Blender: its inside comes out dark; and one painted
+on a closed face: its lips keep their paint (slow)."""
 import json
 
 import numpy as np
@@ -18,14 +19,15 @@ on = lambda p: H * np.asarray(p) / np.linalg.norm(p)
 x = np.linspace(-0.05, 0.05, 41); line = np.array([[a, -np.sqrt(H * H - a * a - 0.0009), -0.03] for a in x]); t = np.arange(16) * np.pi / 8
 hole = [c.add(on([0.095 * np.cos(k), -0.11, -0.03 + 0.06 * np.sin(k)])) for k in t]
 L = c.lips(line); m = L["mouth"]
-for ks, s in ((range(1, 8), -1), (range(9, 16), 1)):
-    for k in ks:
-        c.V[m[k]] = on(c.V[m[k]] + np.array([0, 0, s * GAP / 2])); c.landing[m[k]] = np.array(c.V[m[k]])
-c.loops(hole, L["support"], at=(0.5,)); r = hole; h = np.array([c.V[i] for i in hole])
+%sc.loops(hole, L["support"], at=(0.5,)); r = hole; h = np.array([c.V[i] for i in hole])
 for u in (0.35, 0.65, 1.0):
     a = np.arctan2(h[:, 2], h[:, 0]); d = np.stack([np.cos(a), np.zeros(16), np.sin(a)], 1); up = np.arcsin(h[:, 1] / H) * (1 - u) + 0.9 * u
     r = c.bridge_new(r, list(H * (d * np.cos(up)[:, None] + np.sin(up)[:, None] * [0, 1, 0]))); c.seam(r)
 c.fill(c.cap_grid(r, 4, 4, lambda i, j, p: on(p)), 4, 4)
+"""
+APART = """for ks, s in ((range(1, 8), -1), (range(9, 16), 1)):
+    for k in ks:
+        c.V[m[k]] = on(c.V[m[k]] + np.array([0, 0, s * GAP / 2])); c.landing[m[k]] = np.array(c.V[m[k]])
 """
 
 
@@ -43,7 +45,7 @@ def test_the_inside_of_an_open_mouth_is_dark_and_the_lips_are_not(tmp_path):
     from PIL import Image
 
     from hifipushie import artretopo_steps as S
-    d = str(tmp_path / "face"); R.start(d, str(_face(tmp_path)), align=False); rep = R.cage(d, CAGE); assert not rep["faults"], rep["faults"]
+    d = str(tmp_path / "face"); R.start(d, str(_face(tmp_path)), align=False); rep = R.cage(d, CAGE % APART); assert not rep["faults"], rep["faults"]
     S.press(d); b = S.bake(d, res=512); S.fill(d); w = work(d); assert "notes" not in b
     V = read_ply(w / "low.ply")[0]; G = json.loads((w / "low_groups.json").read_text()); inside = np.array(G["freeze"]) > 0.99          # lips, walls and back
     P, U, T = _uv(w); im = np.asarray(Image.open(w / "filled" / "color.png").convert("RGB"), float).mean(2); u = U[T].mean(1) * len(im)
@@ -52,3 +54,21 @@ def test_the_inside_of_an_open_mouth_is_dark_and_the_lips_are_not(tmp_path):
     wall = inside[near].all(1) & (far > 0.007); skin = ~inside[near].any(1) & (far > 0.007)
     print("walls", wall.sum(), np.percentile(lum[wall], [0, 10, 50, 100]).round(), "skin", skin.sum(), np.percentile(lum[skin], [0, 50, 100]).round())
     assert wall.sum() > 100 and lum[wall].max() < 60 and lum[skin].min() > 150
+
+
+@pytest.mark.slow
+def test_closed_lips_keep_the_paint_the_sculpt_has_on_them(tmp_path):
+    """a red line 8 mm wide painted where the lips meet, and no form there: the skin on it is red, at both detail levels, and no skin beyond it"""
+    from PIL import Image
+
+    from hifipushie import artretopo_steps as S
+    m = _ball(HEAD, n=360); red = (abs(m.V[:, 2] + 0.03) < 0.004) & (abs(m.V[:, 0]) < 0.06) & (m.V[:, 1] < 0); f = tmp_path / "face.ply"
+    write_ply(f, m.V, m.F, np.where(red[:, None], (200, 40, 40, 255), (225, 190, 165, 255)).astype(np.uint8))
+    d = str(tmp_path / "face"); R.start(d, str(f), align=False); rep = R.cage(d, CAGE % ""); assert not rep["faults"], rep["faults"]
+    S.press(d); b = S.bake(d, res=512); S.fill(d); w = work(d); assert b["lip_verts"] > 30
+    for mesh, name in (("low", "color"), ("lod1", "lod1_color")):
+        P, U, T = _uv(w, mesh); im = np.asarray(Image.open(w / "filled" / f"{name}.png").convert("RGB")).astype(float); at = P[T].mean(1); u = U[T].mean(1) * len(im)
+        q = im[u[:, 1].astype(int), u[:, 0].astype(int)]; skin = (np.linalg.norm(P[T], axis=2) > HEAD - 0.0015).all(1) & (at[:, 1] < 0); off = abs(P[T][:, :, 2] + 0.03).max(1)
+        on = skin & (off < 0.0035) & (abs(at[:, 0]) < 0.045); far = skin & (abs(P[T][:, :, 2] + 0.03).min(1) > 0.008); is_red = q[:, 0] > 2 * q[:, 1]
+        print(mesh, "on the paint", on.sum(), "red", is_red[on].mean().round(2), "beyond it", far.sum(), "red", is_red[far].mean().round(3))
+        assert on.sum() >= 8 and is_red[on].mean() > 0.9 and not is_red[far].any()

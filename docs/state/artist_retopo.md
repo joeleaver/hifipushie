@@ -37,14 +37,14 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Low detail: what its rays missed or hit too deep comes from the finished full mesh (blender_artretopo_lod). By vertex, or by "invented skin": worse.
 - Lines: `c.trace`, `c.eye`, `c.lips`, `c.loops`, `c.lid` draw a face; `c.follow` reports how far a loop strays from its line.
 - Colour the sculpt never shows (artretopo_tint): a lid with under 10 % showing at rest takes the brow just above the brow's edge, in the same place
-  along the hinge, else what shows of it; the low detail's drawn lids are copied from the full mesh; an eye's drawn rim takes the sculpt's colour beside it; the mouth is dark from 5 mm behind the lips on.
+  along the hinge, else what shows of it; the low detail's drawn lids are copied from the full mesh; an eye's drawn rim and closed lips take the sculpt's colour beside them; the mouth is dark from 5 mm behind the lips on.
 
 ## Open
 - retopo_primitives keeps only the biggest piece and drops the rest unnamed (Mabel's horns); nothing says when a cage skips a feature (her nostrils).
 - Faint ridges on the back beside a moved shoulder; lumps on a raised tail's root.
 - Marmalade's redrawn face, posed (/mnt/data/hifipushie/racer-facepose, poses_*.jpg): mouth dark, lids in the brow's colours, full-detail lid shut over the ball.
   Low detail: lids whole at half and shut, no back faces (a lid's weights go by the cage's groups: blender_artretopo_lodweights, lod1_groups.json).
-- Marmalade: the lip pocket from the side, 49 mm2. Her finished cage has no `c.lid(cover=True)`: with it and shut 47 (/mnt/data/hifipushie/racer-lids2/fix, compare.jpg)
+- Marmalade: her lip pocket is shut (the 49 mm2 counted the lips' own skin). Her finished cage has no `c.lid(cover=True)`: with it and shut 47 (/mnt/data/hifipushie/racer-lids2/fix, compare.jpg)
   the ball beside the lid half shut goes from 97..126 mm2 to 0, through the shut one 10 to 0, both detail levels; at rest and wide as before.
 - Mabel's redrawn eyes (/mnt/data/hifipushie/racer-mabeleyes, eyes.jpg): the brow IS the lid (`c.eye(brow=)`, no shell), accepted 12-23. Left: half shut, white
   climbs at the outer corner; wide, a notch at the lid's outer end (her brow's line stops 6 mm short of the eye's edge, and `c.eye` now says so; traced on, both go: a numpy trial); low detail: that notch at rest, facets on the nose side, a dark step at the corner when shut.

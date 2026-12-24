@@ -78,6 +78,16 @@ def behind(at, lips, bag) -> dict:
     return {i: float(np.sqrt(((L - P[i]) ** 2).sum(1).min())) for i in bag} if len(L) else {}
 
 
+def lips(drawn, edges, line, bag) -> set:
+    """the drawn vertices that are the skin of closed lips: their line, and what is drawn on outward from it. Not the bag behind"""
+    drawn, bag = set(drawn), set(bag); got = set(line) & drawn; todo = list(got); nb = {}
+    for a, b in edges:
+        nb.setdefault(a, []).append(b); nb.setdefault(b, []).append(a)
+    while todo:
+        new = {j for j in nb.get(todo.pop(), ()) if j in drawn and j not in bag} - got; got |= new; todo += new
+    return got
+
+
 def mouth(inside, drawn, edges, depth, seen, bag=None):
     """({vertex: how dark, 0..1}, [vertices next to the inside kept the skin's colour because they show, where nothing was added to it]):
     `inside` (the same, the bag's back) grown over `drawn` vertices nothing outside sees, towards the lips.

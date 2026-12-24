@@ -1,8 +1,8 @@
-"""Artist retopo, inside Blender: the colours a moving eyelid shows (blender_artretopo_bake.py calls them).
+"""Artist retopo, inside Blender: the colours of the drawn skin round an eye and a mouth, and of what a moving eyelid shows (blender_artretopo_bake.py calls them).
 
 lid_colour: a lid is drawn, so pinned, so "invented" to the bake, and its colour would be spread in from the skin round the eye:
 a drab mixture. artretopo_tint.lid chooses: on with what shows of it at rest, or, hidden under a brow, the brow's colour just above its edge.
-rim_colour: the drawn skin round an eye takes the sculpt's own colour beside it.
+rim_colour, lip_colour: the drawn skin round an eye, and of closed lips, takes the sculpt's own colour beside it.
 bake_eye: seen from outside, the part of an eyeball behind the skin reads the SKIN in front of it: a strip of brow painted on the
 ball, there as soon as the lid opens past its rest. That part is baked from the sculpt's own ball under the skin, and what the
 sculpt has not (a fused one) takes the nearest colour on the ball.
@@ -131,6 +131,19 @@ def rim_colour(low, high, drawn, eyes, reach) -> dict:
             _, j, d = kd.find(low.data.vertices[i].co)
             if d < reach:
                 got[i] = tuple(layer[0].data[hv[j].index].color[:3])
+    return got
+
+
+def lip_colour(low, high, drawn, lips, bag, reach) -> dict:
+    """{vertex: linear colour} of the drawn skin of closed lips, no further than `reach` from the sculpt's: the sculpt's own there. A painted
+    lip lies right on their line; spread from the skin round it, it came out in the cheek's colour"""
+    layer = high.data.color_attributes; mine = TINT.lips(drawn, [tuple(e.vertices) for e in low.data.edges], lips, bag) if layer else (); got = {}
+    if mine:
+        kd = _tree([v.co for v in high.data.vertices])
+        for i in mine:
+            _, j, d = kd.find(low.data.vertices[i].co)
+            if d < reach:
+                got[i] = tuple(layer[0].data[j].color[:3])
     return got
 
 

@@ -176,6 +176,7 @@ if "mouth_inside" in G:
     vertex_mask(low, dark, "low_mouth", RES); out.update({"notes": TINT.notes(told, [p for p, _ in at_])} if told else {})
 near = set()                 # skin beside an eye, a prop or a cut part: it may look into the hole that was cut out
 NEAR = 0.012
+LIP = 0.003                  # metres: a drawn lip further off the sculpt than this is no longer its painted lip
 CUT = []                     # parts cut out of the sculpt (a comb, a wattle)
 for cp in P.get("cut_parts", []):
     po = C.load_ply(f"{D}/{cp['file']}", "cut_part")
@@ -204,6 +205,8 @@ nv = len(low.data.vertices)
 LID = EYES.lid_colour(low, high, [w * (i in inv) for i, w in enumerate(np.sum([G[g] for g in ("lid", "lid_low") if g in G] or [np.zeros(nv)], axis=0))], P["eyes"],
                       {i for i, w in enumerate(G.get("lid_low", ())) if w > 0.5})
 RIM = EYES.rim_colour(low, high, (near & inv) - set(LID), P["eyes"], NEAR)
+if "mouth_inside" in G:
+    LIPS = EYES.lip_colour(low, high, inv - set(LID) - set(RIM), back["lips"], back["bag"], LIP); RIM.update(LIPS); out["lip_verts"] = len(LIPS)
 near -= inv
 out["invented_verts"] = len(inv); out["beside_verts"] = len(near)
 if inv:

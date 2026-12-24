@@ -111,6 +111,12 @@ def test_shut_lips_over_a_solid_sculpt_are_painted_as_before():
     assert ask() == ask(tint.behind(at, [1], [2, 3, 4, 5])) and ask()[3] < 1
 
 
+def test_the_lips_own_skin_is_their_line_and_what_is_drawn_outside_it():
+    """a row of skin: 0 1 the sculpt's, 2 3 drawn, 4 the line, 5 6 the bag behind it, and 8 drawn too, beside an eye"""
+    row = [(i, i + 1) for i in range(8)]; assert tint.lips({2, 3, 4, 5, 6, 8}, row, [4], [5, 6]) == {2, 3, 4}
+    assert tint.lips({2, 3}, row, [], []) == set()
+
+
 def test_a_nostrils_bag_says_nothing_about_the_mouth():
     """only the bag the group mouth_inside lies in is the mouth's: a nostril's that shows must not have the mouth painted as an open one"""
     edges = [(k, k + 1) for k in range(5)] + [(6, 7)]; depth = [0, 0.0005, 0.002, 0.004, 0.02, 0.02, 0.0, 0.02]
