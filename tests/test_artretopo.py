@@ -231,8 +231,8 @@ def test_press_and_bake_tiny(blob, tmp_path):
                    "g = c.cap_grid(T[-1], 6, 2, lambda i, j, p: c.top(p[0], p[1])); c.fill(g, 6, 2)\n"
                    "b = c.cap_grid(T[0], 6, 2, lambda i, j, p: c.bottom(p[0], p[1])); c.fill(b, 6, 2)\n"
                    "c.seam([t[8] for t in T], closed=False); c.seam(T[0]); c.seam(T[-1])\n"
-                   "c.follow('waist', T[2], [c.front(0, 0)] + [c.hit((0, 0, 0), (*A[k][:2], 0)) for k in range(1, 16)], closed=True)\n")
-    p = S.press(str(d)); assert p["lines"]["waist"]["ok"] and p["lines"]["waist"]["strays_mm"] < 4      # pressed onto the sculpt there
+                   "c.follow('waist', T[2], [c.hit((0, 0, 0), (*az(360 / 96 * k)[:2], 0)) for k in range(96)], closed=True)\n")
+    p = S.press(str(d)); assert p["lines"]["waist"]["ok"] and p["lines"]["waist"]["strays_mm"] < 1.5, p["lines"]      # on the sculpt between its points too
     assert p["folded"] == 0 and p["low_faces"] > 1000
     # this coarse cage's flat caps lie up to 13 cm from the sculpt's round ends, out of the press's 3 cm reach: said, and only there
     assert 0 < p["unreached"] < 0.3 * p["lod1_faces"] and all(abs(q[2]) > 0.5 for q in p["unreached_at"])

@@ -324,7 +324,8 @@ smears when the head turns.
   - `off=.04`: how far outside the ball (x R). `lift=.002`: how far past the line, so it hides under the brow (a dark slit there: more).
     `hold=.012`: how far above the edge the next shell row lies; at .016 the lid showed through the brow.
   - Its colour: what shows of the lid at rest; of a lid hidden under a brow, the brow's skin right above it. Nothing to paint by hand.
-    A shell drawn without `c.lid` is told from the brow's skin by the brow lying over it: cage the brow too, or its colour is the sculpt's there.
+    A shell drawn without `c.lid` is told from the brow's skin by the brow lying over it: cage the brow too, and finely, or its colour is
+    the sculpt's there (a brow that has lid shares itself isn't pressed: in 20 mm faces it lies too far off to tell, in 10 mm ones not). Better `c.lid`.
 - A brow that goes round the ball itself (its face 1.1 to 1.25 R from the centre) can BE the lid: `c.eye(..., brow=...)` with no `lid`, and shares in
   `c.groups["lid"]` for the rim, pocket and skin. No second shell, so no ring shows, and it opens wide too. The share of an edge point: the degrees from it down
   to the eye's lower edge below it, over the most any point has (that is `shut`); it fades over 65 degrees up the forehead and 15 mm past the corners, and below
