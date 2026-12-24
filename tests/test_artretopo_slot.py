@@ -9,6 +9,7 @@ from test_artretopo_face import block, solid
 from hifipushie import artretopo_check as check
 from hifipushie import artretopo_land as land
 from hifipushie import artretopo_lines as lines
+from hifipushie import artretopo_slot as slot
 from hifipushie.artretopo_cage import Cage
 
 DEEP, HALF = 0.015, 0.0015                       # how far in the slit's floor lies, half its width
@@ -113,6 +114,8 @@ def test_groups_pins_seams_and_followed_lines_go_with_it(shut):
     c.groups = {"soft": dict.fromkeys(line, 1.0), "half": set(line + beside), "far": {ids[0, 2, 0, 0]}}; c.pin(line, beside); at = [c.V[i] for i in line]
     c.seam([beside[1], line[2], other[1]], closed=False); c.seam(line, closed=False); c.follow("across", [beside[0], line[1], other[0]], [c.V[i] for i in (beside[0], line[1], other[0])])
     left, right = c.slot(line); assert all(0.2 < c.groups["soft"][i] < 0.8 for i in left + right) and set(left) <= set(c.groups["half"]) and c.groups["far"] == {ids[0, 2, 0, 0]}
+    away = lambda i, j: np.linalg.norm(c.V[i] - c.V[j]); near = [away(i, b) / (away(i, b) + away(i, f)) for i, b, f in zip(left, beside, line[1:-1])]
+    assert np.allclose([c.groups["soft"][i] for i in left], near)                                     # by how near it lies: the floor's share is what the column's is not
     assert all(c.groups["half"][i] == 1 for i in left) and all(c.groups["half"][i] < 1 for i in right)
     assert set(left) <= c.pinned and not set(right) & c.pinned and np.array_equal(at, [c.V[i] for i in line])           # invented only between two that are; a pinned floor stays
     edges = {frozenset(e) for q in c.F for e in zip(q, q[1:] + q[:1])}; assert {frozenset(e) for e in c.seams} <= edges and len(c.seams) == 4 + 6
@@ -122,6 +125,56 @@ def test_groups_pins_seams_and_followed_lines_go_with_it(shut):
 def test_a_line_that_stops_short_or_leaves_the_cleft_is_told(shut):
     c, ids = _cage(shut); c.slot(_line(ids)[:-1]); assert len(c.notes) == 1 and "still 1" in c.notes[0] and "carry the line on" in c.notes[0]
     c, ids = _cage(shut); c.slot([ids[2, 0, 6, 0]] + _line(ids)); assert len(c.notes) == 1 and "no two walls" in c.notes[0]
+
+
+def _wedge(top, bottom):
+    """a block whose slit widens on its way down, from `top` to `bottom` metres"""
+    def f(x, y, z):
+        x = x - OFF; b = block(x, y, z, (0, 0.025, 0), (0.05, 0.025, 0.05), 0.008); half = (top + (bottom - top) * np.clip((0.025 - z) / 0.05, 0, 1)) / 2; k = 0.006
+        cut = np.maximum(np.abs(x) - half, np.maximum(y - DEEP, np.abs(z) - 0.025)); return np.maximum(b, -cut) + np.maximum(k - np.abs(b + cut), 0) ** 2 / (4 * k)
+    return solid(f, (OFF - 0.056, -0.006, -0.056), (OFF + 0.056, 0.056, 0.056), 0.001)
+
+
+def _narrow(s):
+    """its cage, the columns beside the slit 10 mm off"""
+    c, ids = _cage(s)
+    for i, x in ((1, -0.01), (3, 0.01)):
+        for k in range(1, 6):
+            c.put(ids[i, 0, k, 0], c.front(OFF + x, SHUT[k]))
+    return c, ids
+
+
+def test_a_cleft_that_grows_wider_than_the_width_takes_its_lips_out_with_it():
+    """the width bounds how far out a lip lies on soft skin, never how wide the cleft is: no lip on its floor, nor half way up a wall"""
+    s = _wedge(0.003, 0.0095); depth = lambda c, q: max(c.V[i][1] for i in q)
+    c, ids = _narrow(s); line = _line(ids); before = _off(c, -0.02, 0.02); a, b = c.slot(line); assert _whole(c) and depth(c, a + b) < 0.004 and c.notes == [] and _off(c, -0.02, 0.02) < before / 2
+    c, ids = _narrow(s); a, b = c.slot(line, width=0.002); assert depth(c, a + b) < 0.004 and len(c.notes) == 1 and "wider than the 2 mm asked for" in c.notes[0]
+
+
+def test_a_vertex_out_of_the_cleft_gets_its_lips_as_far_off_as_the_others():
+    c, ids = _narrow(_wedge(0.002, 0.011)); line = [ids[2, 0, 6, 0]] + _line(ids); a, b = c.slot(line); gap = [np.linalg.norm(c.V[i] - c.V[j]) for i, j in zip(a, b)]
+    assert abs(gap[0] - np.median(gap[1:])) < 0.0008 and min(gap[1:]) < gap[0] - 0.0012
+
+
+def test_the_floor_is_found_over_a_bump_and_the_lips_where_the_wall_ends():
+    """cut by hand: a slit 4 mm wide and 15 deep, its wall with a bump on it, the line's vertex half way down that wall"""
+    P = np.array([[-0.03, 0], [-0.002, 0], [-0.002, -0.015], [0.002, -0.015], [0.002, -0.009], [0.0016, -0.0085], [0.0016, -0.0086], [0.002, -0.0078], [0.002, 0], [0.03, 0]])
+
+    class Cut:
+        def outlines(self, p, t, u, n):
+            return [(P - [0.002, -0.007], False)]
+    t, n = np.array([0, 0, 1.0]), np.array([0, -1.0, 0]); u = np.cross(n, t)
+    for wide in (0.008, 0.003):                                                          # wider than the slit, and narrower
+        floor, a, b, deep = slot.cross_cut(Cut(), np.zeros(3), t, n, wide, 0.02); low, a, b = ((q @ u, q @ n) for q in (floor, a, b))
+        assert abs(low[1] + 0.008) < 1e-3 and abs(deep - 0.015) < 1.5e-3 and min(a[1], b[1]) > 0.0055 and a[0] - b[0] >= 0.0038
+
+
+def test_a_fork_drawn_under_the_web_is_told_and_a_weight_that_is_no_number_refused(fork):
+    c, ids = _cage(fork, True); line = _line(ids, True); c.put(line[-1], c.V[line[-1]] - np.array([0, 0, 0.002])); c.slot(line); assert any("where two fingers part" in n for n in c.notes)
+    c, ids = _cage(fork, True); c.groups = {"soft": {line[1]: None}}; was = _state(c)
+    with pytest.raises(ValueError, match="no finite number"):
+        c.slot(line)
+    assert _state(c) == was
 
 
 BAD = {"one": (lambda i, l: l[:1], "in order, 4 or more"), "two": (lambda i, l: l[:2], "nothing between"), "three": (lambda i, l: l[:3], "too few"),
