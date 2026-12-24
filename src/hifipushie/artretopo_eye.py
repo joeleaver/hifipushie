@@ -106,7 +106,7 @@ def brow_note(cage, brow, edge, c, R) -> list:
     axis = next((e["axis"] for e in hinged(cage.eyes) if e.get("axis") is not None and np.linalg.norm(c - e["c"]) < 0.1 * R), None); h = hinge_of(edge, c, axis)[0]
     return [f"eye at {c.round(3).tolist()}: the brow's line ends {1e3 * s:.0f} mm short of the eye's own edge along the hinge, at its end {side} ({brow[k].round(3).tolist()}). A brow "
             f"that is the lid then climbs at that corner half shut, and leaves a notch when wide. If the brow goes on there, trace it on to about {_level(cage, p, p - c, h).round(3).tolist()}, level "
-            "with the eye's edge, and no further: past it the skin beside the eye folds" for k, (side, s, p) in zip((0, -1), ends_short(brow, edge, c, axis)) if s > SHORT * R]
+            "with the eye's edge, and no further: past it the skin beside the eye folds. Where the cage then has more folded quads there than before, stop a little shorter" for k, (side, s, p) in zip((0, -1), ends_short(brow, edge, c, axis)) if s > SHORT * R]
 
 
 def build(cage, hole, centre, R, brow=None, n=12, out=0.008, gap=0.002, lid=None, hold=(0.02,)) -> dict:

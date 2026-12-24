@@ -74,6 +74,8 @@ def test_how_far_a_line_ends_short_of_the_eyes_edge(side):
 
 def _brow_eye(face, line, **kw):
     c = Cage(face); hole = [c.add(c.closest([0.13 * np.cos(a), 0, 0.13 * np.sin(a)])) for a in np.arange(10) * 2 * np.pi / 10 + 0.1]
+    if kw.pop("lid", False):                    # the outer ring of a lid of its own, under the brow
+        a = np.arange(14) * 2 * np.pi / 14; kw["lid"] = [c.add(C + 1.02 * R * np.array([0.9 * np.cos(t), -0.43, 0.9 * np.sin(t)])) for t in a]
     c.eye(hole, C, R, brow=np.array([c.closest(p) for p in line]), n=14, **kw); return c, [n for n in c.notes if "brow's line ends" in n]
 
 
@@ -83,4 +85,5 @@ def test_a_brow_that_ends_short_of_the_eyes_corner_is_told_and_how_far_to_go(fac
     short = float(got[0].split("ends ")[1].split(" mm")[0]); assert len(got) == 1 and abs(short - 33.5) < 2 and "no further" in got[0], got
     to = np.array(json.loads("[" + got[0].split("to about [")[1].split("]")[0] + "]")); assert abs(to[0] - c.openings[0][1][:, 0].max()) < 0.003 and abs(to[2] - 0.03) < 0.012, to
     assert not _brow_eye(face, line + [(np.array(line[-1]) * (1 - s) + to * s).tolist() for s in (0.25, 0.5, 0.75, 1)])[1]
+    assert not _brow_eye(face, line, lid=True)[1]                                # its lid is no brow: nothing climbs
     assert len(c.openings) == 1 and np.allclose(c.openings[0][0], C) and np.allclose(np.hypot(*c.openings[0][1][:, [0, 2]].T), RHO, atol=0.006)       # what `lid` covers

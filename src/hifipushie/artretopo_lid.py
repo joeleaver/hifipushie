@@ -151,6 +151,12 @@ def run_on(line, edge, c, R, r, d, axis=None) -> np.ndarray:
     return np.vstack(out)
 
 
+def _laid(line, c, r, d) -> np.ndarray:
+    """the line as it comes to lie on the ball r, seen along d; what is past the ball's outline, on the outline"""
+    w = np.asarray(line, float) - c; w = w - (w @ d)[:, None] * d; n = np.linalg.norm(w, axis=1)[:, None]
+    return c + np.where(n < r, w + np.sqrt(np.maximum(r * r - n * n, 0)) * d, w * r / np.maximum(n, 1e-12))
+
+
 def put(cage, line, centre, R, group="lid", off=0.04, lift=0.002, hold=0.012, facing=(0, -1, 0), cover=False) -> list:
     if group not in ("lid", "lid_low") or not cage.groups.get(group):
         raise ValueError(f"lid: group {group!r}: 'lid' (an upper lid) or 'lid_low', with the lid's vertices in it")
@@ -159,13 +165,17 @@ def put(cage, line, centre, R, group="lid", off=0.04, lift=0.002, hold=0.012, fa
     c, d, line = np.asarray(centre, float), np.asarray(facing, float), np.asarray(line, float); d = d / np.linalg.norm(d); r = (1 + off) * R
     own = min((e for e in hinged(cage.eyes) if np.linalg.norm(c - e["c"]) < R), key=lambda e: np.linalg.norm(c - e["c"]), default={})
     edge = _opening(cage, c, R)
+    axis = own.get("axis"); short = lambda w, d: [f"{1e3 * s:.0f} mm at the end {side}" for side, s, _ in ends_short(_laid(w, c, r, d), edge, c, axis) if s > SHORT * R]
     if cover:
         if edge is None:
             raise ValueError("lid: cover=True runs the lid on past the corners of the eye that c.eye drew round this ball, and there is none: call c.eye first, with the same centre")
-        line = run_on(line, edge, c, R, r, d, own.get("axis"))
+        drawn, out = line, hinge_of(edge, c, axis)[1]; line = run_on(drawn, edge, c, R, r, d, axis)
+        if left := short(line, d):          # an eye that looks far aside goes on round the outline of the ball as seen along `facing`
+            cage.notes.append(f"lid at {c.round(3).tolist()}: cover=True could not run it on to the eye's own edge: {', '.join(left)} short. " + (
+                "The opening goes on past the ball's outline there: make the eye's edge narrower or the ball bigger" if short(run_on(drawn, edge, c, R, r, out, axis), out) else
+                f"The eye looks aside: give the way it looks, c.lid(..., cover=True, facing={out.round(2).tolist()})"))
     elif edge is not None:
-        far = [f"{1e3 * s:.0f} mm at the end {side}" for side, s, _ in ends_short(line, edge, c, own.get("axis")) if s > SHORT * R]
-        if far:
+        if far := short(line, d):
             cage.notes.append(f"lid at {c.round(3).tolist()}: it ends short of the eye's own edge, along the hinge: {', '.join(far)}. Half shut, a sliver of ball shows past it: "
                               "c.lid(..., cover=True) runs it on beneath the skin beyond both corners; then look at it at rest, half shut and shut")
     up = above(own.get("axis")) * (1.0 if group == "lid" else -1.0); at = lambda i: np.asarray(cage.V[i], float) - c
