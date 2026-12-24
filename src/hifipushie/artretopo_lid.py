@@ -165,7 +165,8 @@ def put(cage, line, centre, R, group="lid", off=0.04, lift=0.002, hold=0.012, fa
     c, d, line = np.asarray(centre, float), np.asarray(facing, float), np.asarray(line, float); d = d / np.linalg.norm(d); r = (1 + off) * R
     own = min((e for e in hinged(cage.eyes) if np.linalg.norm(c - e["c"]) < R), key=lambda e: np.linalg.norm(c - e["c"]), default={})
     edge = _opening(cage, c, R)
-    axis = own.get("axis"); short = lambda w, d: [f"{1e3 * s:.0f} mm at the end {side}" for side, s, _ in ends_short(_laid(w, c, r, d), edge, c, axis) if s > SHORT * R]
+    axis = own.get("axis"); up = above(axis) * (1.0 if group == "lid" else -1.0)
+    short = lambda w, d: [f"{1e3 * s:.0f} mm at the end {side}" for side, s, _ in ends_short(_laid(w + lift * up, c, r, d), edge, c, axis) if s > SHORT * R]
     if cover:
         if edge is None:
             raise ValueError("lid: cover=True runs the lid on past the corners of the eye that c.eye drew round this ball, and there is none: call c.eye first, with the same centre")
@@ -173,12 +174,13 @@ def put(cage, line, centre, R, group="lid", off=0.04, lift=0.002, hold=0.012, fa
         if left := short(line, d):          # an eye that looks far aside goes on round the outline of the ball as seen along `facing`
             cage.notes.append(f"lid at {c.round(3).tolist()}: cover=True could not run it on to the eye's own edge: {', '.join(left)} short. " + (
                 "The opening goes on past the ball's outline there: make the eye's edge narrower or the ball bigger" if short(run_on(drawn, edge, c, R, r, out, axis), out) else
-                f"The eye looks aside: give the way it looks, c.lid(..., cover=True, facing={out.round(2).tolist()})"))
+                f"The eye looks aside: give the way it looks, c.lid(..., cover=True, facing={out.round(2).tolist()}). Seen that way the line comes to lie elsewhere on the ball, "
+                "its edge some mm higher or lower: look at the lid at rest again after"))
     elif edge is not None:
         if far := short(line, d):
             cage.notes.append(f"lid at {c.round(3).tolist()}: it ends short of the eye's own edge, along the hinge: {', '.join(far)}. Half shut, a sliver of ball shows past it: "
                               "c.lid(..., cover=True) runs it on beneath the skin beyond both corners; then look at it at rest, half shut and shut")
-    up = above(own.get("axis")) * (1.0 if group == "lid" else -1.0); at = lambda i: np.asarray(cage.V[i], float) - c
+    at = lambda i: np.asarray(cage.V[i], float) - c
     part = min(_sheets(cage.groups[group], cage.F), key=lambda s: np.linalg.norm(np.mean([at(i) for i in s], axis=0)))
     edge, a, b = rows(cage.F, cage.V, part, lambda i: np.arctan2(at(i) @ up, at(i) @ d)); far = lambda s: np.mean([np.linalg.norm(at(i)) for i in s])
     shell, lining = (a, b) if far(a) > far(b) else (b, a); run = line[-1] - line[0]

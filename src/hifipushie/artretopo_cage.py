@@ -437,8 +437,8 @@ class Cage:
         return {name: {**it, "loop": [remap[i] for i in it["loop"]]} for name, it in self.lines.items()}
 
     def sound(self):
-        """refuse what can't be saved (a group's name, a vertex that is no point, a line that is no loop of the cage), before anything is written"""
-        names_.check(self.groups); used = sorted({i for q in self.F for i in q})
+        """refuse what can't be saved (a group's name or weight, a vertex that is no point, a line that is no loop of the cage), before anything is written"""
+        names_.check(self.groups); used = sorted({i for q in self.F for i in q}); names_.weights(self.groups, used)
         bad = [i for i in used if np.shape(self.V[i]) != (3,) or not np.isfinite(np.asarray(self.V[i], float)).all()]
         if bad:
             raise ValueError(f"vertex {bad[0]} is no point: {np.asarray(self.V[bad[0]], float).tolist()} ({len(bad)} of the cage's {len(used)} are not): the cage code worked "

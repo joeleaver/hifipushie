@@ -1,4 +1,6 @@
 """Artist retopo: faults that used to pass in silence: a group's name the tools use themselves."""
+import json
+
 import numpy as np
 import pytest
 
@@ -61,7 +63,15 @@ c.groups["left horn"] = {0: np.float32(0.5)}          # numpy's own number, whic
     w = work(d); held = {p.name: p.read_bytes() for p in w.iterdir() if p.is_file()}; assert not made.fault(w, "cage")
     for extra, said in (("c.groups['press'] = {0: 1.0}", "can't be called that"), ("c.V[3] = np.array([np.nan, 0, 0])", "vertex 3 is no point"),
                         ("c.V[3] = np.array([0.1, 0])", "vertex 3 is no point"),
+                        *((f"c.groups['tail'] = {{2: 1, 3: {w}}}", rf"c.groups\['tail'\]: vertex 3 has the weight .*{said}.* no finite number")
+                          for w, said in (("None", "None"), ("'x'", "'x'"), ("np.ones(2)", "array"), ("[[1], [1, 2]]", "1, 2"), ("np.nan", "nan"), ("np.float32('inf')", "inf"))),
                         ("c.lines['x'] = {'loop': [0, 40], 'closed': False}", "no edge of the cage joins")):
         with pytest.raises(ValueError, match=said):
             R.cage(d, code + extra)
         assert not made.fault(w, "cage") and all((w / n).read_bytes() == b for n, b in held.items() if n.startswith("cage"))
+
+
+def test_weights_of_every_kind_of_number_and_groups_without_any_are_saved(tmp_path):
+    c = _rings(EVEN); loose = c.add([9.0, 9, 9])
+    c.groups.update({"tail": {0: 1, 1: np.float32(0.5), 2: np.int64(1), 3: True, 4: np.array(0.25), loose: None}, "ear": {5, 6}, "jaw": [7]}); c.save(tmp_path / "cage.ply")
+    got = json.loads((tmp_path / "cage_groups.json").read_text()); assert list(got["tail"].values()) == [1, 0.5, 1, 1, 0.25] and got["ear"] == [5, 6] and got["jaw"] == [7]

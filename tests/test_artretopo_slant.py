@@ -263,3 +263,25 @@ def test_a_right_ball_that_is_not_the_left_eyes_fellow_gets_no_lids():
     for others in ([bead], twin):
         with pytest.raises(ValueError, match="which ball on the right side .* can't be told"):
             _lid_centre([eye, *others], c=eye["c"])
+    for others, why in (([{"c": [-0.05, -0.1, 0.54], "R": 0.03}], "40.0 mm from there, its own radius or more"), (twin, "two fit about as well")):     # what to give, and where
+        with pytest.raises(ValueError, match=why) as e:
+            _lid_centre([eye, *others], c=eye["c"])
+        said = str(e.value); assert "retopo_primitives" in said and "eyes=[...]" in said and "retopo_cage" in said
+        new = json.loads(said.split("the mirror image itself: ")[1].split(")")[0]); assert _lid_centre([eye, new], c=eye["c"])["Right"]["c"] == [-0.05, -0.1, 0.5]
+
+
+@pytest.mark.parametrize("r", (0.03, 0.001))
+def test_a_centre_typed_back_from_a_message_is_taken(r):
+    """rounded to 0.1 mm it lay more than 2 % of R off the centre of a small eye, and was refused again"""
+    c = [0.0512345678, -0.1023456789, 0.5034567891]; eye = [{"c": [s * c[0], *c[1:]], "R": r} for s in (1, -1)]; bead = {"c": [0.09, 0, 0.4], "R": r / 2}
+    iris = {"c": c, "R": r * 0.93}; typed = lambda text, key: json.loads(text.split(key)[1].split("]")[0] + "]")
+    for eyes, ask, key in ((eye + [bead], {}, "(c "), (eye + [bead], {"c": [0.06, -0.1, 0.5]}, "balls there: c "), (eye, {"c": [0.06, -0.1, 0.5]}, "eyeball's centre ")):
+        with pytest.raises(ValueError) as e:
+            _lid_centre(eyes, **ask)
+        assert _lid_centre(eyes, c=typed(str(e.value), key))["Left"]["c"] == c
+    with pytest.raises(ValueError) as e:                                            # the right eye alone is known: the reader turns x round
+        _lid_centre(eye[1:], c=[0.06, -0.1, 0.5], R=r)
+    back = typed(str(e.value), "right side (c "); assert _lid_centre(eye[1:], c=[-back[0], *back[1:]], R=r)["Right"]["c"] == eye[1]["c"]
+    with pytest.raises(ValueError, match='"R" in "lids" as well') as e:
+        _lid_centre([eye[0], iris, eye[1]], c=c)
+    big = float(str(e.value).split(" R ")[1].split(";")[0]); assert _lid_centre([eye[0], iris, eye[1]], c=c, R=big)["Left"]["R"] == r

@@ -111,8 +111,13 @@ def _agreed(spec, ball, side):
     return a, out
 
 
+def _typed(c) -> list:
+    """a centre as a message gives it, to be typed back: to the micrometre, well within OFF of a ball of 1 mm"""
+    return np.round(np.asarray(c, float), 6).tolist()
+
+
 def _listed(balls):
-    return "; ".join(f"c {np.round(e['c'], 4).tolist()} R {float(e['R']):.4f}" for e in balls)
+    return "; ".join(f"c {_typed(e['c'])} R {_typed(e['R'])}" for e in balls)
 
 
 def _left(balls, want, R, others):
@@ -123,9 +128,9 @@ def _left(balls, want, R, others):
     ball = _said(balls, want, R, "Left") if len(balls) > 1 else balls[0]; off = 0 if want is None else np.linalg.norm(want - ball["c"])
     if off > OFF * ball["R"]:
         if len(balls) > 1:
-            raise ValueError(f'joints "lids": c {np.round(want, 4).tolist()} is no ball\'s centre: the nearest on the left side is {off * 1000:.1f} mm off, and a lid hinged off '
+            raise ValueError(f'joints "lids": c {_typed(want)} is no ball\'s centre: the nearest on the left side is {off * 1000:.1f} mm off, and a lid hinged off '
                              f"its ball's centre sinks into it as it turns. The balls there: {_listed(balls)}. Give the centre of the one that is the eyeball")
-        raise ValueError(f'joints "lids": c is {off * 1000:.1f} mm off the left eyeball\'s centre {np.round(ball["c"], 4).tolist()}: a lid '
+        raise ValueError(f'joints "lids": c is {off * 1000:.1f} mm off the left eyeball\'s centre {_typed(ball["c"])}: a lid '
                          "hinged there sinks into the ball as it turns. " + ("Give that centre" if others > 1 else "Leave c out"))
     return ball
 
@@ -137,12 +142,17 @@ def _right(balls, want, left, R):
         return _said(balls, want, R, "Right") if len(balls) > 1 else balls[0] if balls else None
     c, r = (want, R) if left is None else (left["c"], left["R"]); c = np.multiply(c, [-1, 1, 1])
     if left is None and min(np.linalg.norm(c - e["c"]) / e["R"] for e in balls) > OFF:
-        raise ValueError(f'joints "lids": no left eyeball is known, and c {np.round(want, 4).tolist()} is not across from a ball on the right side ({_listed(balls)}): '
+        raise ValueError(f'joints "lids": no left eyeball is known, and c {_typed(want)} is not across from a ball on the right side ({_listed(balls)}): '
                          "give retopo_primitives the left eyeball, or c as the mirror image (x turned round) of the right eyeball's centre")
     off = [np.linalg.norm(c - e["c"]) + (0 if r is None else abs(float(r) - e["R"])) for e in balls]; k = int(np.argmin(off)); rest = off[:k] + off[k + 1:]
-    if np.linalg.norm(c - balls[k]["c"]) >= balls[k]["R"] or (rest and off[k] > OFF * balls[k]["R"] and 2 * off[k] > min(rest)):
+    apart = np.linalg.norm(c - balls[k]["c"]); astray = apart >= balls[k]["R"]
+    if astray or (rest and off[k] > OFF * balls[k]["R"] and 2 * off[k] > min(rest)):
+        why = f"the likeliest lies {apart * 1000:.1f} mm from there, its own radius or more" if astray else "two fit about as well"
         raise ValueError(f'joints "lids": which ball on the right side ({_listed(balls)}) is the eye across from the left one can\'t be told: its centre should be near '
-                         f"{np.round(c, 4).tolist()}. Give retopo_primitives a right eyeball nearer to that")
+                         f"{_typed(c)}, the left one's mirror image, and {why}. Say it in retopo_primitives, not here: in eyes=[...] keep the left eyeball and give one right eyeball, "
+                         f'fitted to the sculpt\'s right eye, its centre less than its radius from there (the mirror image itself: {{"c": {_typed(c)}'
+                         + ("" if r is None else f', "R": {_typed(r)}') + "}), leaving out the balls there that are no eye; the other arguments as before. Then retopo_cage, "
+                         "retopo_press and the bake again")
     return balls[k]
 
 

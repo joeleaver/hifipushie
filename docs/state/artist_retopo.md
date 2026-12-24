@@ -53,5 +53,5 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
   a brow that slants with no axis said is taken for a level eye, and nothing asks.
 - Said now, not silent (12-24): several balls on a side (the lids' `c` picks), a group name the tools use (artretopo_names), long edges whose skin sags
   (artretopo_sag; true on both racers: Mabel 6 places, 13 mm at a hand, Marmalade 2), an open mouth's bag painted dark (cage_bag.json -> low_bag.json).
-  A long edge is reckoned for `c.levels`: pressed with other levels, nothing says the note is out of date.
+  A long edge is reckoned for `c.levels`: pressed with other levels, the press says the note is out of date.
 NEXT: `retopo_primitives` names the pieces it drops, and a report says which sculpt features neither the cage nor the normal map carries.

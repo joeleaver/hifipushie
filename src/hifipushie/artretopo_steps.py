@@ -97,6 +97,9 @@ def press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str 
     if drawn.get("landed_mm") and drawn.get("press_levels", 1) != levels:
         out["notes"] = out.get("notes", []) + [f"pressed with levels={levels}, but the cage's landed vertices (c.land, c.lips, c.eye) allow for levels={drawn.get('press_levels', 1)}: "
                         f"they come out elsewhere. Say c.levels = {levels} in the cage's code and make it again"]
+    if any(n.startswith("long edges") for n in drawn.get("notes", [])) and drawn.get("press_levels", 1) != levels:
+        out["notes"] = out.get("notes", []) + [f"pressed with levels={levels}, but the cage's note on its long edges was reckoned for levels={drawn.get('press_levels', 1)}: "
+                        f"it is out of date, which edges and how far. Say c.levels = {levels} in the cage's code and make it again"]
     if followed:
         out["lines"] = followed; out["lines_notes"] = lines_.notes(followed)
     if followed or "notes" in out:

@@ -212,9 +212,30 @@ def test_a_lid_that_can_not_cover_the_eye_says_so_and_what_does():
     """the line is laid on the ball as seen along `facing`: of an eye that looks far aside it stopped at the outline, unsaid"""
     for turn in (0, 30, -30):
         ends, told = _aside(turn); assert not told and ends[0] < -0.0435 and ends[1] > 0.0435, (turn, ends, told)
-    ends, told = _aside(30, reach=0.046); assert ends[1] < 0.0455 and len(told) == 1 and "at the end outward short" in told[0] and "nose" not in told[0], (ends, told)
-    ends, still = _aside(30, reach=0.046, facing=json.loads(told[0].split("facing=")[1][:-1])); assert not still and ends[0] < -0.049 and ends[1] > 0.049, (ends, still)
+    ends, told = _aside(30, reach=0.046); assert ends[1] < 0.0455 and len(told) == 1 and "at the end outward short" in told[0] and "nose" not in told[0] and "at rest again" in told[0], (ends, told)
+    ends, still = _aside(30, reach=0.046, facing=json.loads(told[0].split("facing=")[1].split(")")[0])); assert not still and ends[0] < -0.049 and ends[1] > 0.049, (ends, still)
     told = _aside(0, reach=1.3 * R)[1]; assert len(told) == 1 and "past the ball's outline" in told[0] and "facing" not in told[0], told
+
+
+def test_a_lids_reach_is_measured_where_its_edge_is_put():
+    """`lift` moves the edge on the ball, aside too where the line lies aslant to `facing`: measured without it, a lid that reached was told of. Every end told of
+    is short, and none that is short goes untold"""
+    a = np.linspace(0, 2 * np.pi, 73)[:-1]; seen = []
+    for turn in (0, 30, -30):
+        t = np.radians(turn); T = np.array([[np.cos(t), -np.sin(t), 0], [np.sin(t), np.cos(t), 0], [0, 0, 1]])
+        for up in (1, -1):
+            for lift in (0.0, 0.002, 0.006):
+                for x in np.linspace(0.030, 0.046, 9):
+                    c = Cage(Sculpt(_ball(R, EYE, n=12))); _lid(c, up); c.V = [EYE + T @ (p - EYE) for p in c.V]
+                    c.openings.append((EYE, EYE + np.stack([0.04 * np.cos(a), np.full(72, -0.03), 0.04 * np.sin(a)], 1) @ T.T))
+                    line = EYE + np.stack([np.linspace(-x, x, 30), np.full(30, -0.03), np.full(30, up * 0.025)], 1) @ T.T
+                    E = (np.array([c.V[i] for i in c.lid(line, EYE, R, "lid" if up > 0 else "lid_low", lift=lift)]) - EYE) @ T[:, 0]
+                    told = " ".join(n for n in c.notes if "ends short of the eye's own edge" in n)
+                    for side, gap in (("outward", 0.04 - E.max()), ("toward the nose", 0.04 + E.min())):
+                        if abs(gap - 0.02 * R) > 1e-5:
+                            assert (f"at the end {side}" in told) == (gap > 0.02 * R), (turn, up, lift, x, side, gap, told)
+                            seen.append(gap > 0.02 * R)
+    assert True in seen and False in seen
 
 
 def test_a_slanted_eyes_lid_covers_along_its_own_hinge():
