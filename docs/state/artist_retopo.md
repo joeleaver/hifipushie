@@ -1,4 +1,4 @@
-# Artist retopo (a fused concept sculpt -> rigged game character): STATE 2026-12-23
+# Artist retopo (a fused concept sculpt -> rigged game character): STATE 2026-12-24
 Director 2026-11-17: cartoon / Pixar / non-realistic characters and most organic shapes go concept -> oxidegen
 make_point_cloud (mesh_ply) -> THIS -> rig -> ROM -> refine. It replaces loop-plan (branch loop-plan stays unmerged,
 untouched) and limb loops. Codified from the oxidegen spike artifacts/budget3d_spike/retopo/ (3 rounds, Mabel +
@@ -49,6 +49,8 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
   climbs at the outer corner; wide, a notch at the lid's outer end; low detail: that notch at rest, facets on the nose side, a dark step at the corner when shut.
 - Mabel: creases under the jaw when the head turns. An eye's support lies nearer than `out` on a flat face; moving it moves every character's.
 - Eyes set aslant: one hinge, said in retopo_primitives `eyes=[{c, R, axis}]` (artretopo_extra.hinged), proved on made-up balls only (tests/test_artretopo_slant.py);
-  a brow that slants with no axis said is taken for a level eye, and nothing asks. No fast test that the rig calls `own_lip`; a mouth sculpted with its lips
-  6 mm apart gets no dark inside and says nothing; nothing warns of a cage edge far longer than its neighbours (the skin along it sags).
+  a brow that slants with no axis said is taken for a level eye, and nothing asks.
+- Said now, not silent (12-24): several balls on a side (the lids' `c` picks), a group name the tools use (artretopo_names), long edges whose skin sags
+  (artretopo_sag; true on both racers: Mabel 6 places, 13 mm at a hand, Marmalade 2), an open mouth's bag painted dark (cage_bag.json -> low_bag.json).
+  A long edge is reckoned for `c.levels`: pressed with other levels, nothing says the note is out of date.
 NEXT: `retopo_primitives` names the pieces it drops, and a report says which sculpt features neither the cage nor the normal map carries.
