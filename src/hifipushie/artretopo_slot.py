@@ -4,14 +4,17 @@ One column of vertices on its floor makes a wide V of it: the skin runs straight
 racer 1 m tall, further than the bake's rays reach. So the edges down the floor open to three columns, lip | floor | lip, the lips close by the slit.
 
 Where the lips lie is read off the sculpt: it is cut across the line at each vertex, and from the cleft's floor the outline is followed up both walls to
-where it has turned over to the outer skin (LIP degrees from it). On soft lips that is far out, so `width` bounds it, but never inside the cleft: a lip
-has the most of its wall (CLIMB) under it. A cleft that widens takes its lips out with it. The floor's vertices go to that
+where it lies flat (LIP degrees from the outer skin). Somewhere on the way the cleft's own wall ends, at its mouth: past its shoulder, where the outline has come down to
+the way it goes on from there, be that level or up the slope of a valley or a step (`_mouth`). A lip never lies under the mouth, however narrow the width asked for,
+so a cleft that widens takes its lips out with it; past it `width` bounds how far out on soft skin or up a slope it lies. The floor's vertices go to that
 floor too: one left part way down is pressed onto whichever wall is nearer. An end stays one vertex, all quads: the slit closes there. Where two
 fingers part the slit runs out into the gap between them, and its last vertex has six edges (the line, two round the root of each finger, the gap's own
 floor): it opens as well, and the gap's floor widens to meet it.
 
 Nothing of the cage is touched before all of it is known to work."""
 from __future__ import annotations
+
+from typing import NamedTuple
 
 import numpy as np
 
@@ -21,8 +24,10 @@ from .artretopo_names import _number, weights
 
 WIDE = 0.4                  # lip to lip at most, x the way across from the column on one side to the one on the other
 WALL, LIP = 35.0, 30.0      # degrees off the outer skin: a wall is steeper than the one, a lip is where it has come down to the other
-CLIMB = 0.95                 # x the wall's height: a lip lies no lower, however narrow the width asked for
-OPEN = 0.25                 # x the width: a cleft less deep than this has closed
+LEVEL = 12                  # points of the outline: a dip or a flat shorter than this is a bump on the wall
+EASE = 10.0                 # degrees: a wall has come down to the way the skin goes on from its shoulder when it is no steeper than that and this
+OPEN = 0.25                 # x the width asked for: a cleft less deep than this has closed
+STEEP = 0.6                 # x its width: less deep it is a valley, all of it skin, with no walls of its own to keep the lips off
 
 
 def _fan(v, faces, W):
@@ -44,9 +49,9 @@ def _turned(fan, x):
 
 
 def cross_cut(mesh, p, t, n, wide, reach):
-    """the sculpt cut across a line at p (t along it, n out of the skin): (the cleft's floor, its lip on the n x t side, the other lip, the depth) or None
-    where there is none: no walls steeper than WALL on both sides, `reach` or nearer. wide: lip to lip at most, but for a cleft that is wider itself"""
-    u = np.cross(n, t); step = wide / 40; best = None
+    """the sculpt cut across a line at p (t along it, n out of the skin): a Cut, the n x t side's wall first, or None where there is no cleft: no walls steeper than
+    WALL on both sides, `reach` (or half of `wide`) or nearer"""
+    u = np.cross(n, t); step = reach / 50; best = None
     for P, closed in mesh.outlines(p, t, u, n):
         P = np.vstack([P, P[:1]]) if closed else P; at = np.r_[0, np.linalg.norm(np.diff(P, axis=0), axis=1).cumsum()]
         if at[-1] < 8 * step:
@@ -62,24 +67,59 @@ def cross_cut(mesh, p, t, n, wide, reach):
         """the outline from its i-th point on, one way"""
         k = i + d * np.arange(m); return Q[k % m] if closed else Q[k[(k >= 0) & (k < m)]]
     low, floor = Q[i], (i, 1)
-    for d in (1, -1):                           # down to the floor, over bumps lower than two steps
-        y = way(i, d)[:, 1]; up = np.flatnonzero(y > np.minimum.accumulate(y) + 2 * step); y = y[:up[0]] if len(up) else y
+    for d in (1, -1):                           # down to the floor, over bumps lower than two steps, and not along level skin into the next cleft
+        y = way(i, d)[:, 1]; z = np.r_[y, np.full(LEVEL, y[-1])]; end = np.flatnonzero((y > np.minimum.accumulate(y) + 2 * step) | (y - z[LEVEL:] < LEVEL * step / 10)); y = y[:end[0] + 1] if len(end) else y
+        y = y[:int(y.argmin()) + 1]
         if y.min() < low[1] - 1e-12:
             low, floor = way(i, d)[y.argmin()], (i + d * int(y.argmin()), d)
-    ways = [way(floor[0] % m if closed else floor[0], d) for d in (1, -1)]; lips = []
+    ways = [way(floor[0] % m if closed else floor[0], d) for d in (1, -1)]; up = []
     if min(map(len, ways)) < 9:
         return None
     for R in sorted(ways, key=lambda R: -R[8][0]):          # the n x t side first, also where the slit goes in at a slant
-        side = -1 if lips else 1; k = np.arange(len(R)); g = R[np.minimum(k + 2, len(R) - 1)] - R[np.maximum(k - 2, 0)]; out = np.abs(R[:, 0] - low[0])
+        side = -1 if up else 1; k = np.arange(len(R)); g = R[np.minimum(k + 2, len(R) - 1)] - R[np.maximum(k - 2, 0)]; out = np.abs(R[:, 0] - low[0])
         steep = np.degrees(np.arctan2(g[:, 1], g[:, 0] * side)); wall = np.flatnonzero(steep > WALL)
         if not len(wall) or out[:wall[0] + 1].max() > max(reach, wide / 2):
             return None
-        turned = np.flatnonzero((k > wall[0]) & (steep < LIP)); top = int(turned[0]) if len(turned) else int(R[:, 1].argmax())
-        if R[top, 1] <= low[1] or top <= wall[0]:
+        on = R[np.minimum(k + LEVEL, len(R) - 1)] - R; turned = np.flatnonzero((k > wall[0]) & (steep < LIP) & (on[:, 1] <= np.tan(np.radians(LIP)) * np.hypot(*on.T))); top = int(turned[0]) if len(turned) else int(R[:, 1].argmax())
+        if R[top, 1] <= low[1] or top <= wall[0] or R[:wall[0] + 1, 1].min() < low[1] - (R[top, 1] - low[1]) / 4:     # a wall whose foot lies under the floor: another cleft's
             return None
-        near = np.flatnonzero((k > wall[0]) & (k < top) & (out > wide / 2) & (R[:, 1] - low[1] > CLIMB * (R[top, 1] - low[1]))); lips.append(R[near[0] if len(near) else top])
-    put = lambda q: np.asarray(p) + q[0] * u + q[1] * n
-    return put(low), put(lips[0]), put(lips[1]), float(min(lips[0][1], lips[1][1]) - low[1])
+        up.append((R[:top + 1], int(wall[0]) + 1, _mouth(R[:top + 1] * [side, 1], steep[:top + 1])))
+    (A, _, a), (B, _, b) = up; put = lambda q: np.asarray(p) + q[..., :1] * u + q[..., 1:] * n; mid, e = (A[a] + B[b]) / 2, (A[a] - B[b]) / max(np.linalg.norm(A[a] - B[b]), 1e-12)
+    return Cut(put(low), float(min(A[a, 1], B[b, 1]) - low[1]), float(np.linalg.norm(A[a] - B[b])),
+               [(put(R[foot:]), end - foot, np.abs((R[foot:] - mid) @ e), np.abs(R[foot:, 0] - low[0]), R[foot:, 1] - low[1]) for R, foot, end in up])
+
+
+class Cut(NamedTuple):
+    """the cleft cut across at one vertex: its floor, how deep it is under its mouth and how wide there, and its two walls, each up to where the skin lies flat: the
+    points, which of them is the mouth, how far out each lies from the mouth's middle and from the floor, how high over the floor"""
+    floor: np.ndarray
+    deep: float
+    across: float
+    walls: list
+
+    def lips(self, wide, cleft):
+        """the points `wide` apart, measured from side to side of the mouth (a slit may lean), but never inside it, nor further out than where the skin lies flat. No cleft: about the floor"""
+        got = []
+        for P, mouth, out, off, _ in self.walls:
+            far = np.flatnonzero(out > wide / 2) if cleft else np.flatnonzero(off > wide / 2); far = far[far >= mouth * cleft]; got.append(P[far[0] if len(far) else -1])
+        return got
+
+    def within(self, mouth):
+        """how deep it is where it is `mouth` wide, or at its own mouth if that is narrower: where the slit has closed, what is left of the valley round it is shallow"""
+        return min(float(high[np.r_[np.flatnonzero(off[:own + 1] > mouth / 2), own][0]]) for _, own, _, off, high in self.walls)
+
+
+def _mouth(R, steep):
+    """where a cleft's own wall ends on the outline R from its floor to where it lies flat: past its shoulder, the point furthest out from the straight line between
+    those two, where it has come down to the way it goes on from there. So a slope above the shoulder, however long, is skin"""
+    x, y = (R - R[0]).T; far = y * x[-1] - x * y[-1]; m = int(far.argmax())
+    if far[m] < (x[-1] ** 2 + y[-1] ** 2) / 25:             # straight up to the skin but for bumps
+        return len(R) - 1
+    on = R[-1] - R[m]; past = np.flatnonzero(steep[m:] <= np.degrees(np.arctan2(on[1], on[0])) + EASE); return m + int(past[0]) if len(past) else len(R) - 1
+
+
+def _open(cut, wide):
+    return cut is not None and cut.deep >= OPEN * wide
 
 
 class _Line:
@@ -113,7 +153,7 @@ class _Line:
                 raise ValueError(f"slot: the line turns back beside itself round the face at {np.mean([cage.V[i] for i in F[k]], 0).round(3).tolist()}: "
                                  "a line that runs straight on, from edge to edge, never two edges of one face")
         W = _wound([F[k] for k in self.faces]).tolist(); X = np.array([[cage.V[i] for i in q] for q in W]); g = np.cross(X[:, 2] - X[:, 0], X[:, 3] - X[:, 1])
-        if sum(a @ cage.body.normal_at(b) for a, b in zip(g, X.mean(1))) * (1 if cage.body.m.signed_volume() >= 0 else -1) < 0:
+        if sum(a @ cage.body.normal_at(cage.V[i]) for a, q in zip(g, W) for i in q if i not in here) * (1 if cage.body.m.signed_volume() >= 0 else -1) < 0:
             W, g = [q[::-1] for q in W], -g
         self.W, self.g = dict(zip(self.faces, W)), dict(zip(self.faces, g))
         self.fans = [_fan(i, [k for k in self.faces if i in F[k]], self.W) for i in line]; P = np.array([cage.V[i] for i in line]); self.t, self.n = [], []
@@ -150,7 +190,7 @@ def slot(cage, line, width=None):
     wide = float(width) if width else WIDE * float(np.median(reach)); cut = [cross_cut(cage.body.m, p, t, n, wide, np.median(reach) / 2) for p, t, n in zip(V, L.t, L.n)]
     shut = []
     for j, x in list(gap.items()):
-        if cut[j] is None or cut[j][3] < OPEN * wide:
+        if not _open(cut[j], wide):
             del gap[j]; shut.append(j)                   # six edges, but the slit is closed: an end like any other
         else:
             ahead, back = (x, line[j - 1]) if j else (line[1], x); mid[j] = L.sides(j, ahead, back)
@@ -162,10 +202,11 @@ def slot(cage, line, width=None):
         raise ValueError(f"slot: the sculpt has no cleft along this line (cut across at {np.round(V[min(mid)], 3).tolist()} and {len(mid) - 1} more places, up to {1e3 * max(wide, float(np.median(reach))):.0f} mm "
                          "wide, no two walls rise beside it): put its vertices on the cleft's floor, or say a larger width")
     # ---- where everything goes, before anything is changed
-    put, u = {}, {j: np.cross(L.n[j], L.t[j]) for j in mid}; half = np.median([[(cut[j][1 + s] - cut[j][0]) @ u[j] * (1 - 2 * s) for s in (0, 1)] for j in known])
+    cleft = bool(np.median([cut[j].deep / cut[j].across for j in known]) >= STEEP); lips = {j: cut[j].lips(wide, cleft) for j in known}      # one answer for the whole line
+    put, u = {}, {j: np.cross(L.n[j], L.t[j]) for j in mid}; half = np.median([[(lips[j][s] - cut[j].floor) @ u[j] * (1 - 2 * s) for s in (0, 1)] for j in known])
     for j in mid:
-        floor, *lips = cut[j][:3] if cut[j] else (V[j], *(cage.closest(V[j] + s * half * u[j]) for s in (1, -1)))
-        put[j] = (V[j] if line[j] in cage.pinned else floor, *lips)
+        floor, a, b = (cut[j].floor, *lips[j]) if cut[j] else (V[j], *(cage.closest(V[j] + s * half * u[j]) for s in (1, -1)))
+        put[j] = (V[j] if line[j] in cage.pinned else floor, a, b)
     new = {(j, s): len(cage.V) + k for k, (j, s) in enumerate((j, s) for j in sorted(mid) for s in (0, 1))}; F = {}; pos = {new[j, s]: put[j][1 + s] for j, s in new}
     pos.update({line[j]: put[j][0] for j in mid}); web = {k: j for j, x in gap.items() for k in L.faces if line[j] in cage.F[k] and x in cage.F[k]}
     for (j, s), i in new.items():
@@ -174,10 +215,11 @@ def slot(cage, line, width=None):
                 F[k] = [i if x == line[j] else x for x in F.get(k, L.W[k])]
     X = lambda q: np.array([pos[i] if i in pos else cage.V[i] for i in q]); face = lambda q: np.cross(q[2] - q[0], q[3] - q[1])
     out = {k: np.mean([L.n[line.index(i)] for i in L.W[k] if i in line], 0) for k in F}          # turned from how it lay, or, if it faced out of the skin, from that
-    gone = max(np.linalg.norm(put[j][1] - put[j][2]) for j in mid)
     if over := [k for k, q in F.items() if (g := face(X(q))) @ L.g[k] <= 0 or g @ out[k] <= 0 < L.g[k] @ out[k]]:
-        raise ValueError(f"slot: the face at {X(L.W[over[0]]).mean(0).round(3).tolist()} would turn over: the lips come out up to {1e3 * gone:.0f} mm apart and pass the column beside them. "
-                         + ("Say a smaller width, or move that column out first" if gone <= 1.01 * wide else "The cleft itself is that wide: move that column out over its lip first"))
+        at = [j for j in mid if line[j] in L.W[over[0]]]; gone = max(np.linalg.norm(put[j][1] - put[j][2]) for j in at); own = max(cut[j].across if cut[j] and cleft else 0 for j in at)
+        raise ValueError(f"slot: the face at {X(L.W[over[0]]).mean(0).round(3).tolist()} would turn over: the lips come out {1e3 * gone:.0f} mm apart and pass the column beside them. "
+                         + ("Say a smaller width" + f" (the cleft itself is {1e3 * own:.0f} mm wide: lips come no nearer)" * cleft + ", or move that column out first" if gone > 1.1 * own else
+                            "The cleft itself is that wide: move that column out over its lip first"))
     more, lip = [], lambda j, s: new.get((j, s), line[j])
     for j in range(last):                                # wound as the faces are: left of the line first
         a, b = line[j], line[j + 1]; l0, l1, r0, r1 = lip(j, 0), lip(j + 1, 0), lip(j, 1), lip(j + 1, 1)
@@ -212,21 +254,21 @@ def slot(cage, line, width=None):
             cage.seams |= {(min(a, m), max(a, m)), (min(b, m), max(b, m))}
     for it in cage.lines.values():
         p = it["loop"]; q = p + p[:1] * it["closed"]; q = [x for a, b in zip(q, q[1:]) for x in ([a] if step(a, b) is None else [a, step(a, b)])]; it["loop"] = q if it["closed"] else q + p[-1:]
-    cage.slots.append([frozenset(e) for e in zip(line, line[1:])]); _tell(cage, line, cut, mid, gap, shut, known, half, wide, width)
+    cage.slots.append([frozenset(e) for e in zip(line, line[1:])]); _tell(cage, line, cut, mid, gap, shut, known, half, wide, width and cleft)
     return [new[j, 0] for j in sorted(mid)], [new[j, 1] for j in sorted(mid)]
 
 
-def _tell(cage, line, cut, mid, gap, shut, known, half, wide, width):
-    at = lambda j: np.round(cage.V[line[j]], 3).tolist()
+def _tell(cage, line, cut, mid, gap, shut, known, half, wide, bounds):
+    at = lambda j: np.round(cage.V[line[j]], 3).tolist(); mouth = max(float(np.median([cut[j].across for j in known])), 1e-12)
     for j in {0, len(line) - 1} - set(gap):
-        if cut[j] and cut[j][3] >= OPEN * wide:
-            cage.notes.append(f"slot: the cleft is still {1e3 * cut[j][3]:.0f} mm deep at the line's end at {at(j)}, where the slot closes: carry the line on to where the cleft does")
+        if cut[j] and (deep := cut[j].within(mouth)) >= max(OPEN * wide, STEEP * mouth):
+            cage.notes.append(f"slot: the cleft is still {1e3 * deep:.0f} mm deep at the line's end at {at(j)}, where the slot closes: carry the line on to where the cleft does")
     for j in shut:
         cage.notes.append(f"slot: six edges meet at the line's end at {at(j)}, as where two fingers part, but the sculpt has no open cleft there, so the slot closes. If they do "
                           "part there, put that vertex up on the skin where they join, inside the cleft (c.put), and call slot after")
-    if width and (over := [j for j in known if np.linalg.norm(cut[j][1] - cut[j][2]) > 1.1 * wide]):
-        most = max(over, key=lambda j: np.linalg.norm(cut[j][1] - cut[j][2]))
-        cage.notes.append(f"slot: the cleft itself is wider than the {1e3 * wide:.0f} mm asked for: its lips lie {1e3 * np.linalg.norm(cut[most][1] - cut[most][2]):.0f} mm apart at {at(most)}")
+    if bounds and (over := [j for j in known if cut[j].across > 1.1 * wide]):
+        most = max(over, key=lambda j: cut[j].across)
+        cage.notes.append(f"slot: the cleft itself is wider than the {1e3 * wide:.0f} mm asked for: {1e3 * cut[most].across:.0f} mm from lip to lip at {at(most)}. Its lips lie that far apart there")
     if len(known) < len(mid):
         lost = [j for j in mid if j not in known]
         cage.notes.append(f"slot: at {len(lost)} of the {len(mid)} vertices between the line's ends (first at {at(lost[0])}) the sculpt shows no two walls: the lips lie "

@@ -127,6 +127,15 @@ def test_a_line_that_stops_short_or_leaves_the_cleft_is_told(shut):
     c, ids = _cage(shut); c.slot([ids[2, 0, 6, 0]] + _line(ids)); assert len(c.notes) == 1 and "no two walls" in c.notes[0]
 
 
+def _beside(s, off):
+    """its cage, the columns beside the slit `off` away"""
+    c, ids = _cage(s)
+    for i, x in ((1, -off), (3, off)):
+        for k in range(1, 6):
+            c.put(ids[i, 0, k, 0], c.front(OFF + x, SHUT[k]))
+    return c, ids
+
+
 def _wedge(top, bottom):
     """a block whose slit widens on its way down, from `top` to `bottom` metres"""
     def f(x, y, z):
@@ -135,25 +144,62 @@ def _wedge(top, bottom):
     return solid(f, (OFF - 0.056, -0.006, -0.056), (OFF + 0.056, 0.056, 0.056), 0.001)
 
 
-def _narrow(s):
-    """its cage, the columns beside the slit 10 mm off"""
-    c, ids = _cage(s)
-    for i, x in ((1, -0.01), (3, 0.01)):
-        for k in range(1, 6):
-            c.put(ids[i, 0, k, 0], c.front(OFF + x, SHUT[k]))
-    return c, ids
-
-
 def test_a_cleft_that_grows_wider_than_the_width_takes_its_lips_out_with_it():
     """the width bounds how far out a lip lies on soft skin, never how wide the cleft is: no lip on its floor, nor half way up a wall"""
     s = _wedge(0.003, 0.0095); depth = lambda c, q: max(c.V[i][1] for i in q)
-    c, ids = _narrow(s); line = _line(ids); before = _off(c, -0.02, 0.02); a, b = c.slot(line); assert _whole(c) and depth(c, a + b) < 0.004 and c.notes == [] and _off(c, -0.02, 0.02) < before / 2
-    c, ids = _narrow(s); a, b = c.slot(line, width=0.002); assert depth(c, a + b) < 0.004 and len(c.notes) == 1 and "wider than the 2 mm asked for" in c.notes[0]
+    c, ids = _beside(s, 0.01); line = _line(ids); before = _off(c, -0.02, 0.02); a, b = c.slot(line); assert _whole(c) and depth(c, a + b) < 0.004 and c.notes == [] and _off(c, -0.02, 0.02) < before / 2
+    c, ids = _beside(s, 0.01); a, b = c.slot(line, width=0.002); assert depth(c, a + b) < 0.004 and len(c.notes) == 1 and "wider than the 2 mm asked for" in c.notes[0]
+
+
+def _slope(ang, high, both, slit=0.0015):
+    """a slit 3 mm wide and 12 deep at the bottom of a valley, or (not both) at the foot of a step on its +x side: from it the skin itself rises at `ang` to `high`.
+    slit None: the valley alone"""
+    T = np.tan(np.radians(ang)); k = 0.003
+
+    def f(x, y, z):
+        x = x - OFF; rise = np.clip(T * ((np.abs(x) if both else x) - HALF), 0, high)
+        b = np.maximum(np.maximum((-y - rise) * np.cos(np.radians(ang)), y - 0.05), np.maximum(np.abs(x), np.abs(z)) - 0.05)
+        if slit is None:
+            return b
+        cut = np.maximum(np.abs(x) - slit, np.maximum(y - 0.012, np.abs(z) - 0.025)); return np.maximum(b, -cut) + np.maximum(k - np.abs(b + cut), 0) ** 2 / (4 * k)
+    return solid(f, (OFF - 0.056, -high - 0.006, -0.056), (OFF + 0.056, 0.056, 0.056), 0.001)
+
+
+def _apart(c, a, b):
+    return np.array([np.linalg.norm(c.V[i] - c.V[j]) for i, j in zip(a, b)])
+
+
+def test_the_slope_beside_a_slit_is_skin_and_no_wall_of_it():
+    """a slit at the bottom of a valley: the lips lie by its mouth, not at the valley's crests 40 mm apart, and where the slit has closed the valley is no cleft"""
+    s = _slope(40, 0.017, True); c, ids = _beside(s, 0.012); before = _off(c, -0.02, 0.02); a, b = c.slot(_line(ids)); gap = _apart(c, a, b)
+    assert _whole(c) and c.notes == [] and (gap > 2 * HALF).all() and (gap < 0.0105).all() and max(c.V[i][1] for i in a + b) < 0.001 and _off(c, -0.02, 0.02) < before / 2
+    c, ids = _beside(s, 0.017); wide = _apart(c, *c.slot(_line(ids))); c, ids = _beside(s, 0.017); near = _apart(c, *c.slot(_line(ids), width=0.009))
+    assert (wide > 0.0125).all() and (near < 0.0095).all() and c.notes == []                             # out on the slope `width` rules
+
+
+def test_a_slit_at_the_foot_of_a_step_leans_and_its_lips_are_no_further_apart_for_it():
+    c, ids = _beside(_slope(60, 0.014, False), 0.012); a, b = c.slot(_line(ids), width=0.008); gap = _apart(c, a, b)
+    assert _whole(c) and (gap > 2 * HALF).all() and (gap < 0.01).all() and max(c.V[i][1] for i in a + b) < 0.002
+
+
+def test_a_wide_valley_with_no_slit_in_it_has_no_mouth_to_keep_the_lips_off():
+    c, ids = _beside(_slope(40, 0.012, True, None), 0.012); gap = _apart(c, *c.slot(_line(ids), width=0.006)); assert (gap < 0.0065).all() and c.notes == []
+
+
+def test_a_line_past_the_clefts_end_takes_no_walls_of_the_slits_beside_it():
+    """two more slits run on 8 mm either side of the line, shallower than its own"""
+    def f(x, y, z):
+        x = np.abs(x - OFF); b = block(x, y, z, (0, 0.025, 0), (0.05, 0.025, 0.05), 0.008); k = 0.002
+        cut = np.minimum(np.maximum(x - HALF, np.maximum(y - DEEP, np.abs(z) - 0.025)), np.maximum(np.abs(x - 0.008) - HALF, np.maximum(y - 0.01, np.abs(z) - 0.045)))
+        return np.maximum(b, -cut) + np.maximum(k - np.abs(b + cut), 0) ** 2 / (4 * k)
+    c, ids = _beside(solid(f, (OFF - 0.056, -0.006, -0.056), (OFF + 0.056, 0.056, 0.056), 0.001), 0.014); line = [ids[2, 0, 6, 0]] + _line(ids)
+    c.put(line[1], c.front(OFF, 0.032)); a, b = c.slot(line); assert [n for n in c.notes if "no two walls" in n and "at 1 of the 4" in n]
+    assert abs(c.V[line[1]][0] - OFF) < 0.001 and max(c.V[i][1] for i in a + b) < 0.002 and _apart(c, a, b).max() < 0.0065
 
 
 def test_a_vertex_out_of_the_cleft_gets_its_lips_as_far_off_as_the_others():
-    c, ids = _narrow(_wedge(0.002, 0.011)); line = [ids[2, 0, 6, 0]] + _line(ids); a, b = c.slot(line); gap = [np.linalg.norm(c.V[i] - c.V[j]) for i, j in zip(a, b)]
-    assert abs(gap[0] - np.median(gap[1:])) < 0.0008 and min(gap[1:]) < gap[0] - 0.0012
+    c, ids = _beside(_wedge(0.002, 0.011), 0.01); line = [ids[2, 0, 6, 0]] + _line(ids); a, b = c.slot(line, width=0.002); gap = [np.linalg.norm(c.V[i] - c.V[j]) for i, j in zip(a, b)]
+    assert abs(gap[0] - np.median(gap[1:])) < 0.0008 and min(gap[1:]) < gap[0] - 0.0012 and max(gap[1:]) > gap[0] + 0.0012
 
 
 def test_the_floor_is_found_over_a_bump_and_the_lips_where_the_wall_ends():
@@ -165,8 +211,18 @@ def test_the_floor_is_found_over_a_bump_and_the_lips_where_the_wall_ends():
             return [(P - [0.002, -0.007], False)]
     t, n = np.array([0, 0, 1.0]), np.array([0, -1.0, 0]); u = np.cross(n, t)
     for wide in (0.008, 0.003):                                                          # wider than the slit, and narrower
-        floor, a, b, deep = slot.cross_cut(Cut(), np.zeros(3), t, n, wide, 0.02); low, a, b = ((q @ u, q @ n) for q in (floor, a, b))
+        cut = slot.cross_cut(Cut(), np.zeros(3), t, n, wide, 0.02); deep = cut.deep; low, a, b = ((q @ u, q @ n) for q in (cut.floor, *cut.lips(wide, True)))
         assert abs(low[1] + 0.008) < 1e-3 and abs(deep - 0.015) < 1.5e-3 and min(a[1], b[1]) > 0.0055 and a[0] - b[0] >= 0.0038
+
+
+def test_walls_that_rise_from_under_the_floor_are_another_clefts():
+    """cut by hand: the vertex on a flat 8 mm across, a slit 10 deep on either side of it, the skin beyond them 1 mm higher"""
+    half = np.array([[0.004, 0], [0.004, -0.01], [0.007, -0.01], [0.007, 0.001], [0.03, 0.001]]); P = np.vstack([half[::-1] * [-1, 1], half])
+
+    class Cut:
+        def outlines(self, p, t, u, n):
+            return [(P, False)]
+    assert slot.cross_cut(Cut(), np.zeros(3), np.array([0, 0, 1.0]), np.array([0, -1.0, 0]), 0.008, 0.014) is None
 
 
 def test_a_fork_drawn_under_the_web_is_told_and_a_weight_that_is_no_number_refused(fork):

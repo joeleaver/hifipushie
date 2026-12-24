@@ -362,11 +362,12 @@ left, right = c.slot(line)
 - `line` runs from where the cleft closes to where it closes (its end vertices stay one, on the skin there), or to the last vertex before two fingers
   part, the one both fingers' roots share: the slit then runs out into the gap by itself. Call it after everything round the cleft is drawn, once a cleft, and for each side
   of the character. An edge from the line to the columns beside it is two edges now: don't bridge along the old ones after.
-- The lips are read off the sculpt, the floor's vertices put on its floor. `width=0.012`: lip to lip at most, in metres (left out: 0.4 of the way across
-  between the columns beside it); less where a lip lands out on the round of the skin. A cleft wider than that keeps its own width: the lips never go inside it.
+- The lips are read off the sculpt, the floor's vertices put on its floor. A lip lies past the cleft's mouth, where its wall ends: never inside it, on whatever slope the
+  skin goes on. `width=0.012`: how far out on that skin, lip to lip at most, in metres (left out: 0.4 of the way across between the columns beside it); less where
+  the skin lies flat sooner. A cleft wider than that keeps its own width, and says so if you gave one.
 - "the cleft is still 9 mm deep at the line's end": add the next vertices to `line`. "the sculpt shows no two walls": the line has left the cleft there.
 - After the press look at the cleft from the front, from the side and at its ends, beside the sculpt, in low detail too. "folded" may name a few faces inside the slit: nobody sees them.
-  Folds on the lips: a smaller `width`.
+  Folds on the lips: a smaller `width`; if the call says the cleft itself is wider than that, move the columns beside it further out instead.
 
 ### Ears
 Out of a 2 x 2 hole in the head bands. Rings in planes x = const going outward: `c.ring_even((x * sd, 0, 0), X, Y, Z,
