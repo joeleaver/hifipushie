@@ -10,6 +10,7 @@ from hifipushie import artretopo_steps as S
 from hifipushie.artretopo_cage import Cage
 from hifipushie.artretopo_mesh import read_ply, write_ply
 from hifipushie.artretopo_state import work
+from test_artretopo_sag import EVEN, _rings
 
 H = 0.1                                          # half the box's side: its top edge is the square rim
 SQUARE = [[-H, -H, H], [H, -H, H], [H, H, H], [-H, H, H]]
@@ -93,4 +94,8 @@ def test_the_cage_and_the_press_report_it(tmp_path, monkeypatch):
     assert S.made.fault(work(d), "low") is None and "notes" not in out
     told = work(d) / "cage_check.json"; told.write_text(json.dumps({**json.loads(told.read_text()), "landed_mm": {"vertices": 4}, "press_levels": 1}))
     assert "c.levels = 0" in S.press(d, levels=0)["notes"][0] and "notes" not in S.press(d, levels=1)       # landed for other levels than it is pressed with
+    b = _rings(np.r_[EVEN[:3], EVEN[-3:]]); b.levels = 0; b.save(tmp_path / "b.ply"); long = [n for n in b.notes if "long edges" in n]; assert long
+    was = json.loads(told.read_text()); told.write_text(json.dumps({**was, "landed_mm": None, "press_levels": 0, "notes": long}))                   # so was the note on long edges
+    out = S.press(d, levels=1)["notes"]; assert len(out) == 1 and "long edges" in out[0] and "c.levels = 1" in out[0] and "notes" not in S.press(d, levels=0)
+    told.write_text(json.dumps({**was, "landed_mm": None, "press_levels": 0, "notes": []})); assert "notes" not in S.press(d, levels=1); told.write_text(json.dumps(was))
     assert "after=0" in S.press(d, after=0)["notes"][0] and "notes" not in S.press(d, after=2)

@@ -6,7 +6,8 @@ ever overwritten, is artretopo_state's docstring. Everything below lies in the C
   props.json          eyes and props rebuilt as primitives + the cut shapes                       (props)
   high_body.ply       the sculpt with the props cut out (rays, press and bake land on it)        (props)
   cage_v<N>.py, cage.py   the artist's cage code: every version tried, and the one cage.ply is from (cage)
-  cage.ply + cage_{pinned,seams,groups}.json, cage_lines.json (what each loop is to follow), cage_drawn.json (the lids c.lid drew)      (cage)
+  cage.ply + cage_{pinned,seams,groups}.json, cage_lines.json (what each loop is to follow), cage_drawn.json (the lids c.lid drew),
+                      cage_bag.json (which vertices are a mouth's bag)                        (cage)
   low.ply, lod1.ply, low_*.json, wire_*.png                                                      (press)
   color.png, normal.png, *_cover / island / invented / thin masks, low_uv.glb (bake)
   filled/             the repaired maps, under the same names                                     (fill)
@@ -29,6 +30,7 @@ from . import artretopo_made as made
 from . import artretopo_mouth as mouth_
 from .artretopo_body import Body
 from .artretopo_cage import X, Y, Z, Cage, az
+from .artretopo_extra import hinged
 from .artretopo_mesh import Mesh, write_ply
 from .artretopo_sculpt import Sculpt, fit_sphere
 from .artretopo_state import Run, folder, sha, work
@@ -116,14 +118,14 @@ def _check_parts(parts):
 def props(name: str, eyes=None, items=None, cut=None, margin: float = 0.006, parts=None, body=None) -> dict:
     """(parts: [{name, cut: [shapes (cut_mask)], bone, extrusion, reach, near}]: extrusion / reach for its bake, near: how far
     up from the body its texels are invented, its base reading the skin)"""
-    """eyes: [{c, R}] spheres (from fit_sphere); items: [{type: cylinder|sphere, axis, c, R, length, bone}] the props
+    """eyes: [{c, R}] spheres (from fit_sphere; "axis" for an eye set aslant: artretopo_extra.hinged); items: [{type: cylinder|sphere, axis, c, R, length, bone}] the props
     (bone "Head" or "Jaw": a prop held in the teeth rides the jaw); cut: extra cut shapes (default: every eye and item
     grown by margin); parts: [{name, cut: [shapes], bone}] soft parts of the sculpt kept as pieces of their own
     (part_<name>.ply: a comb, a wattle; skin within 2.5 cm of one keeps its bake, its holes filled smoothly); one whose cut keeps nothing is refused. body: [x, y, z],
     a point on the body, when the piece with most surface is not it (artretopo_body). Writes props.json and high_body.ply (what the cuts
     leave of the body); `dropped` names every other piece (artretopo_leftout.pieces). A refused call changes nothing."""
     d = work(name); parts = parts or []; _check_parts(parts)
-    eyes = eyes or []; items = items or []
+    eyes = hinged(eyes or []); items = items or []
     shapes = list(cut) if cut else (
         [{"type": "sphere", "c": e["c"], "R": e["R"] + margin} for e in eyes]
         + [{"type": "cylinder", "axis": it["axis"], "c": it["c"], "R": it["R"] + margin,
@@ -184,7 +186,8 @@ def cage(name: str, code: str, part: str | None = None) -> dict:
     else:
         body = Sculpt(d / "high_body.ply") if P0 else full
     c = Cage(full, body)
-    P = P0 or {"eyes": [], "props": []}
+    P = P0 or {"eyes": [], "props": []}; c.eyes = P["eyes"]
+    c.pressed = not any(q["name"] == part and "EyeLid" in q["bone"] for q in P.get("cut_parts", []))
     n = 1 + max([int(p.stem[len(stem) + 2:]) for p in d.glob(f"{stem}_v*.py") if p.stem[len(stem) + 2:].isdigit()] or [0])
     passed = [] if part else made.gate_shut(d, UNTESTED_CAGES)
     if passed:
@@ -198,7 +201,7 @@ def cage(name: str, code: str, part: str | None = None) -> dict:
     from . import artretopo_repose as RP
     scope = {"c": c, "s": body, "full": full, "low": low, "props": P, "az": az, "X": X, "Y": Y, "Z": Z, "np": np,
              "math": math, "fit_sphere": fit_sphere, "repose": RP.scope(r.entry)}
-    exec(compile(code, str(d / f"{stem}_v{n}.py"), "exec"), scope)
+    exec(compile(code, str(d / f"{stem}_v{n}.py"), "exec"), scope); c.sound()          # refused before the last good cage is marked as being replaced
     step = f"cage:{part}" if part else "cage"
     of = made.begin(d, step, *(["props"] if P0 else []), *(["low"] if part and read else []))      # read: clipped to the body
     (d / f"{stem}.py").write_text(code)              # only now: code that raised made no cage

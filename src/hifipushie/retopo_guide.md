@@ -211,10 +211,12 @@ Draw a face from its lines outward, not ring by ring from the front. In this ord
 3. The hole. `c.cut_out(pick)` takes the old faces away and gives the hole's loop, in order. Leave 10 mm or more between it and
    the line, and a row of faces between two holes.
 4. The rim: add the points, `c.pin`, `c.land`, `c.follow`. A pinned vertex isn't pressed; a landed one comes out where it is drawn.
+   For a brow, an eye, lips. A pit's or an ear's rim stays free (below): away from eyes and closed lips a pinned vertex loses the sculpt's own paint.
 5. The skin between: `c.loops(hole, rim, at, hold)`. The hole is the coarser loop, or equal; the rim has 0, 2, 4 ... more, at most
    three times as many. `hold=(0.006,)` is the supporting ring that keeps the rim sharp. `c.join(a, b)` is the same with no rings between.
    Look for one edge far longer than those beside it, down the middle between two holes above all: the press puts its ends on the sculpt and
    the skin between sags and swells (a 119 mm edge down a nose: a 2 mm ridge). Put points in it, in both holes' loops.
+   The cage's note "long edges" names those along which the skin will leave the sculpt by more than 0.5 % of its height; smaller ones only you see.
 
 A brow's edge, 7 cm wide at z = 0.60, as the top of a loop of 16 (numbers made up):
 ```python
@@ -239,6 +241,8 @@ What the notes mean:
   is fine; elsewhere add a supporting ring or points. `strays_mm` of `follow` is the measure that counts.
 - "pressed with levels=0, but the cage's landed vertices allow for levels=1": a cage as fine as LOD1 is pressed with `levels=0`. Say
   `c.levels = 0` in its code: `c.land` then allows for one smoothing, not two.
+- "long edges: 4 edges far longer than those round them": reckoned before the press, for `c.levels`: the ends lie on the sculpt, the skin between
+  them does not. Another loop across them there, or slide the loops at their ends closer together; over a narrow cleft, `c.slot`. Pressing with another `levels`? Say `c.levels` first.
 What goes wrong without a note: `c.land` keeps the place a vertex has when you call it, so `c.put` first, `c.land` after (again
 after every move). A traced line can take a stronger edge next to yours: look at its points before drawing on it.
 Redrawing part of a cage that is there: add its vertices and quads, pins, groups and seams first, then `c.cut_out` the part (its bag too) and drop
@@ -253,7 +257,7 @@ A nostril, an ear hole, a navel: rings run from the skin over the rim and down t
 hole, = c.cut_out(lambda p: p[1] < -0.05 and abs(p[0] - 0.03) < 0.03 and 0.44 < p[2] < 0.50)      # 10 mm or more outside the rim
 line = c.trace([c.front(x, z) for x, z in ((0.042, 0.47), (0.03, 0.482), (0.018, 0.47), (0.03, 0.458))], "ridge", closed=True)
 mid = line.mean(0); rim = [c.add(p) for p in c.spread(line, 12, closed=True)]
-c.pin(rim); c.land(rim); c.follow("nostril", rim, line, closed=True)
+c.follow("nostril", rim, line, closed=True)                                        # nothing pinned
 c.loops(hole, rim, at=(0.5,), hold=(0.005,))                                       # the skin outside
 floor = [c.add(c.front(*(mid + 0.6 * (c.V[i] - mid))[[0, 2]])) for i in rim]       # the rim at 0.6 of its size, on the floor
 c.loops(rim, floor, at=(0.3, 0.7))                                                 # down the wall
@@ -267,8 +271,9 @@ g = c.cap_grid(floor, 3, 3, lambda i, j, p: c.front(p[0], p[2])); c.fill(g, 3, 3
 - A pit that goes in at a slant: `c.front` meets its wall, not its floor. With d its direction (a unit vector), send the rays down it:
   `q = c.V[i] - mid; q = q - (q @ d) * d; c.hit(mid + 0.6 * q + 0.012 * d, d)` for each floor point, and the same for the grid's inside.
 - Two rings on the wall did for a pit twice as deep as it is wide. A dent a few mm deep needs none of this: the bake draws it.
-- Pin the rim only: the press lays the free wall and floor on the sculpt. Where the sculpt has no usable floor, invent one as deep as
-  the eye sees, and pin it.
+- Pin nothing: the press lays rim, wall and floor on the sculpt. A pinned rim cuts straight across between its points (3 to 5 mm inside an
+  ear's lip), and its colour is spread in from round it: the paint smears over the edge. A free one comes out 1 to 4 mm along the skin from
+  its line. Where the sculpt has no usable floor, invent one as deep as the eye sees, and pin that.
 
 ### Muzzle and mouth
 - A closed mouth on its traced line: trace it from corner to corner (kind "valley"), then `m = c.lips(line, n=16)`. It makes the lips,
@@ -291,7 +296,10 @@ g = c.cap_grid(floor, 3, 3, lambda i, j, p: c.front(p[0], p[2])); c.fill(g, 3, 3
   further apart, the subdivided slit gapes), closes the upper lip / nose pad with a grid, adds the mouth bag
   ("sock": ellipse rings with real height behind the slit; a flat bag folds over itself when the jaw opens) and its
   cap (a thin lip-roll ring first, so the lips meet at rest), and writes the groups `jaw` (lower lip, the loop below it, the bag's lower half; corners 0.5), `mouth_inside`
-  (painted dark, flat normals; head + jaw weights only; it ends a ring behind the lips, or the dark runs out over them) and `freeze` (not relaxed). `jaw_extra=[...]`: chin vertices
+  (painted dark, flat normals; head + jaw weights only; it ends a ring behind the lips, or the dark runs out over them) and `freeze` (not relaxed).
+  The bake darkens the whole bag, from 1 to 5 mm behind the lips on, also where the mouth stands open: `c.bag`, `c.mouth` and `c.lips` say which
+  vertices it is. Of a bag drawn by hand the bake knows only the group: put its walls in too; if they stay pale, its note says where the dark stops.
+  `jaw_extra=[...]`: chin vertices
   that ride the jaw too. A prop held in the teeth: the lips and jaw WRAP a shell just outside it (invented, pinned).
 
 ### A beak (or any mouth that opens along a line through the muzzle)
@@ -321,13 +329,17 @@ smears when the head turns.
   - It adds rows behind the front one until the shell goes round the ball in steps of 25 degrees or less: a shell that spans more cuts through
     the ball, and the ball shows through the lid as it shuts.
   - Once per eye, `line` and `centre` mirrored for the right one. `facing`: the way the eye looks, (0, -1, 0).
+  - `cover=True` runs the lid on beneath the skin past both corners of the eye `c.eye` drew there: a brow's line often ends short of them, and half shut a sliver of
+    ball shows beside the lid. The cage notes a lid that needs it.
   - `off=.04`: how far outside the ball (x R). `lift=.002`: how far past the line, so it hides under the brow (a dark slit there: more).
     `hold=.012`: how far above the edge the next shell row lies; at .016 the lid showed through the brow.
-  - Its colour: what shows of the lid at rest; of a lid hidden under a brow, the brow's skin right above it. Nothing to paint by hand.
+  - Its colour: what shows of the lid at rest; of a lid hidden under a brow, the brow's skin just above its edge, at both detail levels. Nothing to paint by hand.
     A shell drawn without `c.lid` is told from the brow's skin by the brow lying over it: cage the brow too, and finely, or its colour is
     the sculpt's there (a brow that has lid shares itself isn't pressed: in 20 mm faces it lies too far off to tell, in 10 mm ones not). Better `c.lid`.
 - A brow that goes round the ball itself (its face 1.1 to 1.25 R from the centre) can BE the lid: `c.eye(..., brow=...)` with no `lid`, and shares in
-  `c.groups["lid"]` for the rim, pocket and skin. No second shell, so no ring shows, and it opens wide too. The share of an edge point: the degrees from it down
+  `c.groups["lid"]` for the rim, pocket and skin. No second shell, so no ring shows, and it opens wide too. Its line has to reach as far as the eye's own
+  edge at both corners, or the lid climbs there half shut and leaves a notch when wide: `c.eye` notes an end that stops short, and the place to trace it on to. No
+  further than that: past the eye's edge the skin beside it folds. The share of an edge point: the degrees (round the lids' hinge) from it down
   to the eye's lower edge below it, over the most any point has (that is `shut`); it fades over 65 degrees up the forehead and 15 mm past the corners, and below
   a corner by how far there is left to go. Shares that small at the corners leave the edge sagging when half shut, and slivers of ball at the corners
   when shut: give the ends most of the middle's share, they go down in front of the cheek. Nothing pinned there but the rim: the brow's skin keeps the
@@ -340,10 +352,41 @@ smears when the head turns.
   vertex keeping its angle round the eye axis, then `c.closest`), a lid ring ON the eyeball (52 deg), a hidden ring
   inside it (35 deg) and a `cap8`, all pinned. The eyeball is parented rigidly to the Head bone.
 
+### Clefts narrower than a quad
+A cloven hoof's cleft, the slit between two fused fingers: a few mm wide, deep, your columns 20 mm or more apart. One column down its floor makes a
+wide V of it, the skin up to 18 mm under the sculpt beside it, and broken shading. Three columns do it: lip, floor, lip. Draw the one, then open it:
+```python
+line = [r[k] for r in rings]                 # the vertices down the cleft's floor, one a ring, in order: 4 or more
+left, right = c.slot(line)
+```
+- `line` runs from where the cleft closes to where it closes (its end vertices stay one, on the skin there), or to the last vertex before two fingers
+  part, the one both fingers' roots share: the slit then runs out into the gap by itself. Call it after everything round the cleft is drawn, once a cleft, and for each side
+  of the character. An edge from the line to the columns beside it is two edges now: don't bridge along the old ones after.
+- The lips are read off the sculpt, the floor's vertices put on its floor. A lip lies past the cleft's mouth, where its wall ends: never inside it, on whatever slope the
+  skin goes on. `width=0.012`: how far out on that skin, lip to lip at most, in metres (left out: 0.4 of the way across between the columns beside it); less where
+  the skin lies flat sooner. A cleft wider than that keeps its own width, and says so if you gave one.
+- "the cleft is still 9 mm deep at the line's end": add the next vertices to `line`. "the sculpt shows no two walls": the line has left the cleft there.
+- After the press look at the cleft from the front, from the side and at its ends, beside the sculpt, in low detail too. "folded" may name a few faces inside the slit: nobody sees them.
+  Folds on the lips: a smaller `width`; if the call says the cleft itself is wider than that, move the columns beside it further out instead.
+
 ### Ears
 Out of a 2 x 2 hole in the head bands. Rings in planes x = const going outward: `c.ring_even((x * sd, 0, 0), X, Y, Z,
 8, pick, start_dir)` (an ear's section is a crescent). Close to the ear's REAL tip: `c.close_to(ring,
 c.extreme(box_lo, box_hi, (sd, 0, 0)))`, the whole sculpt's furthest vertex out that way.
+A round tip needs a ring close under it, or it comes out as a low roof; a hollow needs a loop on its lip's crest and one on its floor, or the
+lip is shaved off and the hollow shows from the side. An ear that stands up, on rings of 8 with a vertex in front (numbers made up):
+```python
+tip = c.extreme((0.02, -0.1, 0.9), (0.14, 0.1, 1.2), (0, 0, 1))                     # r: the last ring, still open
+mid = np.mean([c.V[i] for i in r], 0); out = lambda p: (p - mid) / np.linalg.norm(p - mid)
+last = c.bridge_new(r, [c.closest(p + 0.55 * (tip - p) + 0.012 * out(p)) for p in (c.V[i] for i in r)]); c.cap8(last, tip)
+hole, = c.cut_out(lambda p: p[1] < -0.01 and abs(p[0] - 0.08) < 0.04 and 0.98 < p[2] < 1.06)     # the 2 x 2 faces over the hollow: a loop of 8
+rough = [c.front(x, z) for x, z in ((0.108, 1.02), (0.099, 1.052), (0.08, 1.065), (0.061, 1.052), (0.052, 1.02), (0.061, 0.988), (0.08, 0.975), (0.099, 0.988))]
+line = np.array([c.front(*p[[0, 2]]) for p in c.spread(rough, 48, closed=True)])                 # on the lip's crest, round once
+mid = line.mean(0); rim = [c.add(p) for p in c.spread(line, 8, closed=True)]                         # not pinned
+floor = [c.add(c.front(*(mid + 0.6 * (c.V[i] - mid))[[0, 2]])) for i in rim]
+c.join(hole, rim); c.join(rim, floor); c.cap8(floor, c.front(*mid[[0, 2]]))
+```
+Take the lip's points off close-ups from the front: `c.trace(..., "ridge", closed=True)` runs back on itself where the hollow's lower side has no lip.
 
 ### Horns
 Out of two cells of the crown grid. Rings in planes across the horn (z = const for a horn going up, y = const for one
@@ -429,15 +472,23 @@ the part, 0.5 on its root ring):
 |---|---|---|
 | `"tail": [[x, y, z], ...]` root to tip, any number, on or off the centre line | Tail1.. under Hips | `tail` |
 | `"ears": [[x, y, z], ...]` the LEFT ear, root to tip | LeftEar1.., RightEar1.. under Head | `ear` |
-| `"lids": {"axis": [1, 0, 0], "upper": {"shut": 45, "wide": 15}, "lower": {...}}` the LEFT eye, either lid or both | LeftEyeLid (upper), LeftEyeLidLow, and the right ones, under Head | `lid`, `lid_low` |
+| `"lids": {"upper": {"shut": 45, "wide": 15}, "lower": {...}}` the LEFT eye, either lid or both | LeftEyeLid (upper), LeftEyeLidLow, and the right ones, under Head | `lid`, `lid_low` |
 Points run down the MIDDLE of the tail or ear, a joint where it should bend (3-5 for a tail). A tail or ear with neither
 its group nor a piece of its own (retopo_primitives parts) is refused; a lid needs one or the other too. Where the tail's share is a half or more, the thighs have none.
 A LID IS PART OF A BALL round the eyeball's centre, so that it slides over the eye: a skin fold or a half shell 3-5 % outside
 the ball (retopo_press leaves these groups where you draw them, not on the sculpt, and holds their outer face at least 3 %
 outside: subdividing draws a coarse shell inside),
 reaching far enough back under the brow to cover the eye when it has turned down. It hinges at the centre of the eyeball
-`retopo_primitives` knows; `axis` runs from corner to corner of the eye (turned, for an eye that faces outward);
-`shut` / `wide` are degrees from rest. In the game a POSITIVE turn about the bone's own x shuts any lid, upper or lower,
+`retopo_primitives` knows, round a line from corner to corner of the eye: straight across; for an eye that faces outward a turned one,
+`"axis": [0.88, 0.47, 0]` in the lids. AN EYE SET ASLANT (one corner higher) has a leaning hinge, and `c.lid`, the press and the rig all shape
+the lid by it, so say it before the cage: `retopo_primitives(eyes=[{c, R, "axis": [0.87, 0, 0.5]}, {c, R}])`, from the inner corner to the outer
+one, z up; the other eye gets the mirrored one. 44 degrees at most; an eye that isn't
+the other's mirror image needs its own (without one its lids hinge level, and nothing says so). The joints then need no `axis`; one that leans more than 5 degrees from the eye's is refused.
+`retopo_primitives` given more than one ball on a side (a bead, a highlight; a nose in the middle is on neither): `"c": [x, y, z]` in the lids says which is the
+left eyeball, and `"R"` too where two share a centre; without it the rig refuses. The right eye is the ball across from it, and need be no exact mirror image.
+A straight brow slanting over a level eye is no slanted eye: go by the eye's own corners.
+`shut` / `wide` are degrees from rest, 45 and 15 if left out. Where the lid check still shows ball under the shut lid's edge, a `shut` of a degree or two more
+closes it (47 on a big ball). In the game a POSITIVE turn about the bone's own x shuts any lid, upper or lower,
 left or right. Give the whole lid share 1: skin shared with the head is drawn into the ball as it turns, so let the
 hand-over lie off the ball. Its colour is the sculpt's nearest skin; the ball behind it keeps the sculpt's own eyeball colour (else
 the nearest on the ball), so opening wide shows eye, not skin: look at both. A lid that is its own piece: `retopo_primitives(parts=[{"name": "lid_L", "cut": [...], "bone": "LeftEyeLid"}])`,
@@ -579,7 +630,7 @@ of near (and coloured within tol of rgb 0-255: pick an eye's white or yellow). R
 it is a ball).
 
 ### `retopo_primitives`
-`retopo_primitives(name, eyes=[{c, R}], items=[{name, type, axis, c, R, length, bone}], cut=None, margin=0.006,
+`retopo_primitives(name, eyes=[{c, R, axis}], items=[{name, type, axis, c, R, length, bone}], cut=None, margin=0.006,
 parts=[{name, cut: [shapes], bone}], body=None)`: writes props.json, high_body.ply (what the cut shapes leave of the body) and part_<name>.ply per part. Shells of their own in the sculpt (horns, teeth) are dropped unless you act: DROPPED, first in the text,
 names each with a cut to paste that takes the whole piece and nothing else; settle every one (a part, a primitive, or left out knowingly). cut shapes: {type: sphere, c, R} or
 {type: cylinder, axis, c, R, span: [lo, hi] along the axis, bounds: {"y": [lo, hi]} optional}: every triangle whose middle is inside; or
@@ -627,10 +678,14 @@ point on it. NOT a scrap: your cuts went right through the body and as much is l
 - `c.loops(..., coarse=k)`: the first k rings keep the first loop's count. Use it when that loop lies in a crease (under a chin): the small quads that change the count fold there
 - `c.cut_out(pick)`: pick(p) True for a face's middle, or a set of vertices (every face that touches one); returns the loops round what is
   left open, longest first (at the mesh's own border the loop runs along the border)
+- `c.slot(line, width=None)`: the edges down a narrow cleft's floor open to three columns, lip | floor | lip; `line` its vertices in order, 4 or more; `width` metres, lip to
+  lip at most; returns (left lips, right lips) as one goes along the line on the skin. Groups, pins, seams and followed lines go with it. Refused, the cage as it was: a line
+  that isn't joined, meets itself, turns back or lies on a border, faces that are no quads, no cleft there, a second call
 - `c.land(i | [i...])`: pinned vertices that come out where they are at this call; how far they miss is in the notes when over 1 mm
 - `c.levels = 1`: the `levels` you will press with; `c.land` allows for it
 - `c.seam(loop, closed=True)`, `c.groups[name] = {vertex: weight} | {vertices}` (jaw, mouth_inside, freeze, head_only; tail, ear, lid, lid_low); `c.loops`, `c.join` and `c.lid` turn a set into
   {vertex: weight} when a new vertex takes only a share of it: add to it by `c.groups[name] = {**dict.fromkeys(old, 1.0), v: 1.0}`, not `.add`
+  A group may have any name of your own but a few the tools, Blender or a mesh file use ("press", "m", "x", ...): the cage is refused and says which.
 Refused (nothing saved past the code) when edges are open, non-manifold, or a face isn't 4 distinct vertices. Notes
 (not refusals): inconsistent winding (the press fixes it), quads folded across a diagonal (look at them).
 

@@ -62,7 +62,7 @@ def build(cage, r1, r2, lip, gap=0.0005, bag=BAG, jaw_extra=(), nose=None):
     for shrink, depth, height in bag:
         ring = cage.bridge_new(ring, sock(cage, mouth, mc, shrink, depth, height), pin=True); rings.append(ring)
     cap = cage.cap_grid(ring[2:] + ring[:2], 2, 2, lambda i, j, p: p); cage.fill(cap, 2, 2)
-    cage.pinned.update(cap.values())
+    cage.pinned.update(cap.values()); cage.bags.append((mouth, {i for r in rings for i in r} | set(cap.values())))
     _groups(cage, mouth, rings, cap, [r1[k] for k in lip] + list(jaw_extra))
     return {"mouth": mouth, "upper": r2u, "bag": rings, "cap": cap, "nose": ng}
 
@@ -164,7 +164,7 @@ def lips(cage, line, n=16, out=0.012, tuck=0.0005, roll=0.003, bag=None) -> dict
     inner[ends] += 0.03 * (P.mean(0) - P[[0, -1]]) * [1, 0, 0]              # the corners a little in: the inside narrows from there
     inner[1:half, 2] -= 0.001; inner[half + 1:, 2] += 0.001
     ring = cage.bridge_new(mouth, list(inner), pin=True)
-    rings, cap = cage.bag(ring, bag); _shape_bag(cage, mouth, rings, cap, bag); _groups(cage, mouth, [ring] + rings, cap)
+    rings, cap = cage.bag(ring, bag); cage.bags.append((mouth, set(ring))); _shape_bag(cage, mouth, rings, cap, bag); _groups(cage, mouth, [ring] + rings, cap)
     _share_opening(cage, [mouth, ring, support], rings, cap)
     cage.seam(mouth); cage.follow("lower lip", low, line); cage.follow("upper lip", [low[0]] + high[::-1] + [low[-1]], line)
     return {"mouth": mouth, "support": support}

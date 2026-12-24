@@ -171,9 +171,12 @@ if "mouth_inside" in G:
     skin_, own_ = (BVHTree.FromPolygons([v.co[:] for v in o.data.vertices], [tuple(p.vertices) for p in o.data.polygons]) for o in (high, low))
     deep = [skin_.find_nearest(v.co)[3] for v in low.data.vertices]; at_ = [(v.co[:], v.normal[:]) for v in low.data.vertices]
     seen_ = lambda i: TINT.sight(*at_[i], lambda o, d: own_.ray_cast(o.tolist(), d.tolist())[0] is not None)
-    vertex_mask(low, TINT.mouth(dict(enumerate(G["mouth_inside"])), inv, [tuple(e.vertices) for e in low.data.edges], deep, seen_), "low_mouth", RES)
+    back = json.load(open(f"{D}/low_bag.json")) if os.path.exists(f"{D}/low_bag.json") else {"lips": [], "bag": []}
+    dark, told = TINT.mouth(dict(enumerate(G["mouth_inside"])), inv, [tuple(e.vertices) for e in low.data.edges], deep, seen_, TINT.behind([p for p, _ in at_], **back))
+    vertex_mask(low, dark, "low_mouth", RES); out.update({"notes": TINT.notes(told, [p for p, _ in at_])} if told else {})
 near = set()                 # skin beside an eye, a prop or a cut part: it may look into the hole that was cut out
 NEAR = 0.012
+LIP = 0.003                  # metres: a drawn lip further off the sculpt than this is no longer its painted lip
 CUT = []                     # parts cut out of the sculpt (a comb, a wattle)
 for cp in P.get("cut_parts", []):
     po = C.load_ply(f"{D}/{cp['file']}", "cut_part")
@@ -199,8 +202,11 @@ for v in low.data.vertices:
             near.add(v.index)
 nv = len(low.data.vertices)
 # a lid is drawn: its colour is lid_colour's, not what a ray through it finds. Not where a brow is the lid: that is the sculpt's skin (the press says which)
-LID = EYES.lid_colour(low, high, [w * (i in inv) for i, w in enumerate(np.sum([G[g] for g in ("lid", "lid_low") if g in G] or [np.zeros(nv)], axis=0))], P["eyes"])
+LID = EYES.lid_colour(low, high, [w * (i in inv) for i, w in enumerate(np.sum([G[g] for g in ("lid", "lid_low") if g in G] or [np.zeros(nv)], axis=0))], P["eyes"],
+                      {i for i, w in enumerate(G.get("lid_low", ())) if w > 0.5})
 RIM = EYES.rim_colour(low, high, (near & inv) - set(LID), P["eyes"], NEAR)
+if "mouth_inside" in G:
+    LIPS = EYES.lip_colour(low, high, inv - set(LID) - set(RIM), back["lips"], back["bag"], LIP); RIM.update(LIPS); out["lip_verts"] = len(LIPS)
 near -= inv
 out["invented_verts"] = len(inv); out["beside_verts"] = len(near)
 if inv:
@@ -294,7 +300,7 @@ if os.path.exists(f"{D}/lod1.ply"):          # LOD1: its own UVs on the same sea
         p.use_smooth = True
     C.unwrap(LOD, json.load(open(f"{D}/lod1_seams.json")))
     bake_onto(LOD, high, "lod1", J.get("lod_res", RES // 2), EXTR, REACH)
-    np.save(f"{D}/lod1_at.npy", LODS.low_under(LOD, low, high, J.get("lod_res", RES // 2), EXTR, REACH))
+    np.save(f"{D}/lod1_at.npy", LODS.low_under(LOD, low, high, J.get("lod_res", RES // 2), EXTR, REACH, set(LID)))
 C.select_only(low, *ACC, *([LOD] if LOD else []), active=low)
 bpy.ops.export_scene.gltf(filepath=f"{D}/low_uv.glb", use_selection=True, export_format="GLB")
 out["props"] = [o.name for o in ACC]; out["lod1"] = bool(LOD)

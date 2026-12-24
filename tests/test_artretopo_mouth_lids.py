@@ -1,4 +1,6 @@
 """Artist retopo: closed lips along any line (`Cage.lips`) and a lid's edge put on a line (`Cage.lid`), on a made-up ball of a head."""
+import json
+
 import numpy as np
 import pytest
 
@@ -182,6 +184,73 @@ def test_a_lids_new_rows_are_the_lids_whatever_kind_its_group_is(kind):
         got = added & set(c.groups[name]); assert len(got) == len(added) * 5 // 8, (name, len(got), len(added))      # five of each ring's eight
     tail = c.groups["tail"]; near = next(iter(q for q in c.F if set(q) & set(root) and set(q) & added))
     assert isinstance(tail, dict) and all(0 < tail.get(i, 0) < 1 for i in set(near) & added & set(c.groups["lid"])) and all(tail[i] == 1 for i in root)
+
+
+@pytest.mark.parametrize("up, way", ((1, 1), (1, -1), (-1, 1)))
+def test_a_lid_runs_on_over_the_whole_opening(up, way):
+    """the brow's line ends 20 mm from the middle, the eye's opening 40: with `cover` the lid ends beyond that, level with the line, and stays on its ball"""
+    a = np.linspace(0, 2 * np.pi, 73)[:-1]; opening = EYE + np.stack([0.04 * np.cos(a), np.full(72, -0.03), 0.04 * np.sin(a)], 1); name = "lid" if up > 0 else "lid_low"
+    line = EYE + np.stack([np.linspace(-0.02, 0.02, 30)[::way], np.full(30, -0.07), np.full(30, up * 0.01)], 1); got = {}
+    for cover in (False, True):
+        c = Cage(Sculpt(_ball(R, EYE))); _lid(c, up); c.openings.append((EYE, opening))
+        got[cover] = np.array([c.V[i] for i in c.lid(line, EYE, R, name, lift=0, cover=cover)]) - EYE; told = [n for n in c.notes if "short of the eye's own edge" in n]
+        assert len(told) == (not cover) and all("20 mm at the end outward" in n and "20 mm at the end toward the nose" in n and "cover=True" in n for n in told), told
+    E = got[True]; level = np.degrees(np.arctan2(E[:, 2], -E[:, 1])); assert abs(np.abs(got[False][[0, -1], 0]) - 0.02).max() < 1e-6
+    assert (np.abs(E[[0, -1], 0]) > 0.0435).all() and (np.sign(E[[0, -1], 0]) == [-way, way]).all() and np.allclose(np.linalg.norm(E, axis=1), 1.04 * R, atol=2e-4) and (E[:, 1] < 0).all()
+    assert abs(level[[0, -1]] - up * np.degrees(np.arctan2(0.01, np.sqrt((1.04 * R) ** 2 - 0.02 ** 2 - 0.01 ** 2)))).max() < 0.5, level
+
+
+def _aside(turn, reach=0.04, **kw):
+    """a lid with `cover` over an eye that looks `turn` degrees outward, its opening `reach` to each side: (its edge's ends along the hinge, the notes)"""
+    a = np.linspace(0, 2 * np.pi, 73)[:-1]; t = np.radians(turn); T = np.array([[np.cos(t), -np.sin(t), 0], [np.sin(t), np.cos(t), 0], [0, 0, 1]])
+    c = Cage(Sculpt(_ball(R, EYE))); _lid(c, 1); c.V = [EYE + T @ (p - EYE) for p in c.V]; c.openings.append((EYE, EYE + np.stack([reach * np.cos(a), np.full(72, -0.03), 0.04 * np.sin(a)], 1) @ T.T))
+    line = EYE + np.stack([np.linspace(-0.02, 0.02, 30), np.full(30, -0.07), np.full(30, 0.01)], 1) @ T.T
+    E = np.array([c.V[i] for i in c.lid(line, EYE, R, "lid", lift=0, cover=True, **kw)]) - EYE; x = E @ T[:, 0]; return sorted((x[0], x[-1])), [n for n in c.notes if "could not run it on" in n]
+
+
+def test_a_lid_that_can_not_cover_the_eye_says_so_and_what_does():
+    """the line is laid on the ball as seen along `facing`: of an eye that looks far aside it stopped at the outline, unsaid"""
+    for turn in (0, 30, -30):
+        ends, told = _aside(turn); assert not told and ends[0] < -0.0435 and ends[1] > 0.0435, (turn, ends, told)
+    ends, told = _aside(30, reach=0.046); assert ends[1] < 0.0455 and len(told) == 1 and "at the end outward short" in told[0] and "nose" not in told[0] and "at rest again" in told[0], (ends, told)
+    ends, still = _aside(30, reach=0.046, facing=json.loads(told[0].split("facing=")[1].split(")")[0])); assert not still and ends[0] < -0.049 and ends[1] > 0.049, (ends, still)
+    told = _aside(0, reach=1.3 * R)[1]; assert len(told) == 1 and "past the ball's outline" in told[0] and "facing" not in told[0], told
+
+
+def test_a_lids_reach_is_measured_where_its_edge_is_put():
+    """`lift` moves the edge on the ball, aside too where the line lies aslant to `facing`: measured without it, a lid that reached was told of. Every end told of
+    is short, and none that is short goes untold"""
+    a = np.linspace(0, 2 * np.pi, 73)[:-1]; seen = []
+    for turn in (0, 30, -30):
+        t = np.radians(turn); T = np.array([[np.cos(t), -np.sin(t), 0], [np.sin(t), np.cos(t), 0], [0, 0, 1]])
+        for up in (1, -1):
+            for lift in (0.0, 0.002, 0.006):
+                for x in np.linspace(0.030, 0.046, 9):
+                    c = Cage(Sculpt(_ball(R, EYE, n=12))); _lid(c, up); c.V = [EYE + T @ (p - EYE) for p in c.V]
+                    c.openings.append((EYE, EYE + np.stack([0.04 * np.cos(a), np.full(72, -0.03), 0.04 * np.sin(a)], 1) @ T.T))
+                    line = EYE + np.stack([np.linspace(-x, x, 30), np.full(30, -0.03), np.full(30, up * 0.025)], 1) @ T.T
+                    E = (np.array([c.V[i] for i in c.lid(line, EYE, R, "lid" if up > 0 else "lid_low", lift=lift)]) - EYE) @ T[:, 0]
+                    told = " ".join(n for n in c.notes if "ends short of the eye's own edge" in n)
+                    for side, gap in (("outward", 0.04 - E.max()), ("toward the nose", 0.04 + E.min())):
+                        if abs(gap - 0.02 * R) > 1e-5:
+                            assert (f"at the end {side}" in told) == (gap > 0.02 * R), (turn, up, lift, x, side, gap, told)
+                            seen.append(gap > 0.02 * R)
+    assert True in seen and False in seen
+
+
+def test_a_slanted_eyes_lid_covers_along_its_own_hinge():
+    a = np.linspace(0, 2 * np.pi, 73)[:-1]; h = np.array([np.cos(0.2), 0, np.sin(0.2)]); u = np.array([-np.sin(0.2), 0, np.cos(0.2)]); got = []
+    for axis in (h.tolist(), None):
+        c = Cage(Sculpt(_ball(R, EYE))); _lid(c, 1); c.eyes = [{"c": EYE.tolist(), "R": R, **({"axis": axis} if axis else {})}]
+        c.openings.append((EYE, EYE + 0.04 * np.cos(a)[:, None] * h + 0.02 * np.sin(a)[:, None] * u + [0, -0.03, 0])); line = EYE + np.linspace(-0.02, 0.02, 30)[:, None] * h + 0.01 * u + [0, -0.07, 0]
+        E = np.array([c.V[i] for i in c.lid(line, EYE, R, "lid", lift=0, cover=True)]) - EYE; got.append(np.ptp(E[[0, -1]] @ u))
+    assert got[0] < 0.003 < got[1], got            # level with the line about the eye's own hinge, not about a level one
+
+
+def test_a_lid_covers_no_eye_that_was_not_drawn():
+    c = Cage(Sculpt(_ball(R, EYE))); _lid(c); c.openings.append((EYE + [0.1, 0, 0], np.zeros((3, 3))))
+    with pytest.raises(ValueError, match="call c.eye first"):
+        c.lid(np.array([[0.03, -0.2, 0.03], [0.09, -0.2, 0.03]]), EYE, R, cover=True)
 
 
 def test_a_lid_without_a_lining_is_refused():

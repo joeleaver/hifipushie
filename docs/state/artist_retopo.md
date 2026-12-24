@@ -1,4 +1,4 @@
-# Artist retopo (a fused concept sculpt -> rigged game character): STATE 2026-12-23
+# Artist retopo (a fused concept sculpt -> rigged game character): STATE 2026-12-24
 Director 2026-11-17: cartoon / Pixar / non-realistic characters and most organic shapes go concept -> oxidegen
 make_point_cloud (mesh_ply) -> THIS -> rig -> ROM -> refine. It replaces loop-plan (branch loop-plan stays unmerged,
 untouched) and limb loops. Codified from the oxidegen spike artifacts/budget3d_spike/retopo/ (3 rounds, Mabel +
@@ -36,8 +36,11 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Tail, ears, eyelids: optional joints + cage groups (artretopo_extra, blender_artretopo_{extra,lids,eyes}); a separate lid piece: made-up shape only.
 - Low detail: what its rays missed or hit too deep comes from the finished full mesh (blender_artretopo_lod). By vertex, or by "invented skin": worse.
 - Lines: `c.trace`, `c.eye`, `c.lips`, `c.loops`, `c.lid` draw a face; `c.follow` reports how far a loop strays from its line.
-- Colour the sculpt never shows (artretopo_tint): a lid with under 10 % showing at rest takes the brow above it, else what shows of it (today's
-  Marmalade and Mabel: no vertex changed); an eye's drawn rim takes the sculpt's colour beside it; the mouth is dark from 5 mm behind the lips on.
+- Pits and ear hollows: rim, wall and floor all free, pressed (12-24; pinned, the rim sank up to 5 mm inside an ear's lip and its paint smeared; giving pinned points
+  the sculpt's colour in the bake was tried: the form stays wrong, and an ear's paint comes right only with a 6 mm reach, whose other risks are untested: /mnt/data/hifipushie/racer-ears/pits). Mabel's and Marmalade's finished cages are as they were.
+- Narrow clefts (12-24): `c.slot(line)` (artretopo_slot). Mabel's hoof and hand clefts on a copy, before | after: /mnt/data/hifipushie/racer-ears/slot; her finished cage is as it was.
+- Colour the sculpt never shows (artretopo_tint): a lid with under 10 % showing at rest takes the brow just above the brow's edge, in the same place
+  along the hinge, else what shows of it; the low detail's drawn lids are copied from the full mesh; an eye's drawn rim and closed lips take the sculpt's colour beside them; the mouth is dark from 5 mm behind the lips on.
 - Left out (artretopo_leftout; 10 s at 1M triangles): retopo_start and retopo_primitives name the sculpt's loose shells; the press and the report name
   what neither the mesh nor its bake carries: out of the bake's rays, or a wall steeper than 60 deg and 0.5 % of the height that the skin lacks.
   A loose piece is cut by name, {type: shell, at: a point on it}: the printed cut keeps all of it. The warning never stops a step (NOT FULLY CHECKED).
@@ -49,10 +52,14 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Faint ridges on the back beside a moved shoulder; lumps on a raised tail's root.
 - Marmalade's redrawn face, posed (/mnt/data/hifipushie/racer-facepose, poses_*.jpg): mouth dark, lids in the brow's colours, full-detail lid shut over the ball.
   Low detail: lids whole at half and shut, no back faces (a lid's weights go by the cage's groups: blender_artretopo_lodweights, lod1_groups.json).
-- Marmalade: the eyeball beside the half-shut lid, 16 mm2 through the shut one; the cream patch on the dark lid; the lip pocket from the side, 49 mm2.
+- Marmalade: her lip pocket is shut (the 49 mm2 counted the lips' own skin). Her finished cage has no `c.lid(cover=True)`: with it and shut 47 (/mnt/data/hifipushie/racer-lids2/fix, compare.jpg)
+  the ball beside the lid half shut goes from 97..126 mm2 to 0, through the shut one 10 to 0, both detail levels; at rest and wide as before.
 - Mabel's redrawn eyes (/mnt/data/hifipushie/racer-mabeleyes, eyes.jpg): the brow IS the lid (`c.eye(brow=)`, no shell), accepted 12-23. Left: half shut, white
-  climbs at the outer corner; wide, a notch at the lid's outer end; low detail: that notch at rest, facets on the nose side, a dark step at the corner when shut.
+  climbs at the outer corner; wide, a notch at the lid's outer end (her brow's line stops 6 mm short of the eye's edge, and `c.eye` now says so; traced on, both go: a numpy trial); low detail: that notch at rest, facets on the nose side, a dark step at the corner when shut.
 - Mabel: creases under the jaw when the head turns. An eye's support lies nearer than `out` on a flat face; moving it moves every character's.
-- `over_ball` takes a level lid hinge, `joints.lids.axis` may tilt; no fast test that the rig calls `own_lip`; a mouth sculpted with its lips
-  6 mm apart gets no dark inside and says nothing; nothing warns of a cage edge far longer than its neighbours (the skin along it sags).
+- Eyes set aslant: one hinge, said in retopo_primitives `eyes=[{c, R, axis}]` (artretopo_extra.hinged), proved on made-up balls only (tests/test_artretopo_slant.py);
+  a brow that slants with no axis said is taken for a level eye, and nothing asks.
+- Said now, not silent (12-24): several balls on a side (the lids' `c` picks), a group name the tools use (artretopo_names), long edges whose skin sags
+  (artretopo_sag; true on both racers: Mabel 6 places, 13 mm at a hand, Marmalade 2), an open mouth's bag painted dark (cage_bag.json -> low_bag.json).
+  A long edge is reckoned for `c.levels`: pressed with other levels, the press says the note is out of date.
 NEXT: draw what LEFT OUT names on Mabel (horns as a part, the clefts in hooves and hands), then look whether the wall height (0.5 %) is right by eye.

@@ -13,7 +13,8 @@ own needs no cut and turns whole.
   - it lies farther than `radius` from the straight line pivot - hand: something else hangs on it (a cape, a belly).
 Loose parts (joined to nothing): a closed void inside the arm is dropped (nobody sees it, and it may run past the cut);
 a piece that sits wholly on the arm (a button, a fleck) goes with it; one that also sits on the body, floats off the arm's
-skin or reaches out past `radius` stays, and says so."""
+skin or reaches out past `radius` stays, and says so. Where both arms are parts of their own, what reaches the middle of the body stays with
+it, whichever piece has the most vertices: no arm reaches it."""
 from __future__ import annotations
 
 import numpy as np
@@ -164,13 +165,21 @@ def mark(m, hands: dict, cut, pivot, radius: float) -> tuple[dict, np.ndarray, d
 
 def _loose(m, part, count, void, arms, rep, piv, hand, radius, touch) -> np.ndarray:
     """add to `arms` the loose parts that sit wholly on one; returns the vertices of voids inside one"""
-    V = m.V; size = np.bincount(part, minlength=count); drop = np.zeros(len(V), bool)
+    V = m.V; drop = np.zeros(len(V), bool)
     held = np.unique(part[arms["left"] | arms["right"]]); rest = np.setdiff1d(np.arange(count), held)
     solid = rest[~void[rest]]
-    main = [int(solid[np.argmax(size[solid])])] if len(solid) and all(r["own_part"] for r in rep.values()) else []     # the body
-    ref = np.flatnonzero(np.isin(part, np.concatenate([held, main]).astype(int))); kd = cKDTree(V[ref])
-    order = np.argsort(part, kind="stable"); at = np.searchsorted(part[order], np.arange(count + 1))
-    for i in np.setdiff1d(rest, main):
+    order = np.argsort(part, kind="stable"); at = np.searchsorted(part[order], np.arange(count + 1)); middle = []
+    if all(r["own_part"] for r in rep.values()):            # the body is none of `held`: it is among what reaches the middle, as no arm does
+        middle = [int(i) for i in solid if V[ids := order[at[i]:at[i + 1]], 0].min() <= touch / 2 and V[ids, 0].max() >= -touch / 2]
+    ref = np.flatnonzero(np.isin(part, np.concatenate([held, middle]).astype(int))); kd = cKDTree(V[ref])
+    for i in middle if len(middle) > 1 else []:             # one alone is the body; of several, none is known to be it
+        ids = order[at[i]:at[i + 1]]; more = ref[part[ref] != i]; d, j = cKDTree(V[more]).query(V[ids])
+        for side in arms:
+            on = arms[side][more[j]]
+            if on.mean() > 0.05 and d[on].min() <= touch:
+                rep[side]["left_behind"].append({"at": V[ids].mean(0).round(3).tolist(), "vertices": len(ids),
+                                                 "why": "reaches the middle of the body (right for the body itself and what it wears; a thing held in the hand is a prop: cut it out first)"})
+    for i in np.setdiff1d(rest, middle):
         ids = order[at[i]:at[i + 1]]; d, j = kd.query(V[ids])
         for side in arms:
             on = arms[side][ref[j]]

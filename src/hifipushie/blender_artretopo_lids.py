@@ -43,7 +43,7 @@ class Eye:
     def __init__(self, side, ball, joints, body, props, PFX):
         self.c, self.R = np.array(ball["c"]), ball["R"]; found = [b for o in props if EYEBALL.fullmatch(o.name) for b in [EXTRA.sphere_of(_world(o))] if b]
         self.c, self.R = min((b for b in found if np.linalg.norm(b[0] - self.c) < self.R), key=lambda b: np.linalg.norm(b[0] - self.c), default=(self.c, self.R))
-        self.look = np.array(ball["look"]); self.views = _views(self.look)
+        self.look = np.array(ball["look"]); self.up = EXTRA.above(ball["axis"]); self.views = _views(self.look)
         lids = [side + EXTRA.LIDS[k][0] for k in joints["lids"]["turn"]]; self.parts, held = [], dict.fromkeys(lids, 0)
         for o in [body, *props]:
             if EYEBALL.fullmatch(o.name):
@@ -98,13 +98,13 @@ class Eye:
         return seen, through, poke, (deep, place, many), rise
 
     def where(self, seen, side):
-        """the middle of what shows, in words"""
-        d = DIRS[seen].mean(0); out = np.array([1.0 if side == "Left" else -1.0, 0, 0]); out -= self.look * (out @ self.look)
+        """the middle of what shows, in words: along the lid's hinge (the corners) and square to it (above, below)"""
+        d = DIRS[seen].mean(0); out = np.array([1.0 if side == "Left" else -1.0, 0, 0]); out -= self.look * (out @ self.look); out -= self.up * (out @ self.up)
         if np.linalg.norm(out) < 0.3:                       # an eye on the side of the head: its corners are front and back
-            out, corner = np.array([0, 1.0, 0]) - self.look * self.look[1], ("at the front corner", "at the back corner")
+            out, corner = np.array([0, 1.0, 0]) - self.look * self.look[1] - self.up * self.up[1], ("at the front corner", "at the back corner")
         else:
             corner = ("toward the nose", "at the outer corner")
-        up = math.degrees(math.asin(np.clip(d[2] / np.linalg.norm(d), -1, 1))); across = float(d @ out)
+        up = math.degrees(math.asin(np.clip(d @ self.up / np.linalg.norm(d), -1, 1))); across = float(d @ out)
         said = (["above the middle"] if up > 12 else ["below the middle"] if up < -12 else ["across the middle"]) + ([corner[across > 0]] if abs(across) > 0.3 else [])
         return ", ".join(said) + f", near {(self.c + d / np.linalg.norm(d) * self.R).round(3).tolist()}"
 

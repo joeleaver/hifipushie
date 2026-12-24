@@ -18,8 +18,8 @@ from pathlib import Path
 
 from .artretopo_state import locked, write_json
 
-FILES = {"props": ("props.json", "high_body.ply"), "cage": ("cage.ply", "cage_pinned.json", "cage_seams.json", "cage_groups.json", "cage_lines.json", "cage_drawn.json"),
-         "low": ("low.ply", "low_seams.json", "low_groups.json", "low_invented.json", "lod1.ply", "lod1_seams.json", "lod1_groups.json"),
+FILES = {"props": ("props.json", "high_body.ply"), "cage": ("cage.ply", "cage_pinned.json", "cage_seams.json", "cage_groups.json", "cage_lines.json", "cage_drawn.json", "cage_bag.json"),
+         "low": ("low.ply", "low_seams.json", "low_groups.json", "low_invented.json", "lod1.ply", "lod1_seams.json", "lod1_groups.json", "low_bag.json"),
          "bake": ("low_uv.glb", "color.png", "normal.png"), "fill": ("filled/",), "final": ("final.glb",), "rig": ("rigged.blend", "rigged.glb", "rig.json"),
          "rom": ("rom.json",), "lod": ("lod1_rigged.glb",)}
 TOOL = {"props": "retopo_primitives", "cage": "retopo_cage", "low": "retopo_press", "bake": "retopo_bake",

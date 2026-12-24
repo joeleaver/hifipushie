@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from scipy.spatial import cKDTree
 
+from hifipushie import artretopo_arm as A
 from hifipushie import artretopo_patch as PA
 from hifipushie import artretopo_repose as RP
 from hifipushie import artretopo_run as R
@@ -311,3 +312,25 @@ def test_rims_are_one_simple_loop_each():
     keep, loops = PA.open_rims(cut, n, was)
     assert len(keep) == len(cut) - 1 and len(loops) == 1 and len(loops[0]) == 7
     keep, loops = PA.open_rims(F, n, was); assert len(keep) == len(F) and loops == []       # the sheet's own edge is let be
+
+
+def _dense_and_sparse(bar=False):
+    """a body, two arms and a bead on the left wrist, all parts of their own, the bead with far more vertices than the body; bar: one held in the left hand, across to the right"""
+    from test_artretopo_mouth_lids import _ball as ball
+    parts = [ball(0.2, n=12), ball(0.05, (0.3, 0, 0), n=12), ball(0.05, (-0.3, 0, 0), n=12), ball(0.012, (0.3, -0.064, 0), n=12 if bar else 60)] + ([ball(0.1, (0, -0.16, -0.3), n=12)] if bar else [])
+    if bar:
+        parts[-1].V[:, 0] *= 3.4; parts[-1].V[:, 1] = -0.055 + 0.2 * (parts[-1].V[:, 1] + 0.16); parts[-1].V[:, 2] = -0.02 + 0.1 * (parts[-1].V[:, 2] + 0.3)
+    at = np.cumsum([0] + [len(p.V) for p in parts]); m = Mesh(np.vstack([p.V for p in parts]), np.vstack([p.F + k for p, k in zip(parts, at)]), weld=False)
+    hands = {"left": m.V[at[1]:at[2]][0], "right": m.V[at[2]:at[3]][0]}; return m, at, A.mark(m, hands, None, [0.3, 0, 0], 0.08)
+
+
+def test_a_dense_bead_on_an_arm_is_not_taken_for_the_body():
+    """the piece with the most vertices was taken for the body: a dense bead stayed in the air where the arm had been, unsaid"""
+    m, at, (arms, _, rep) = _dense_and_sparse(); assert at[4] - at[3] > 5 * at[1]
+    assert arms["left"][at[3]:at[4]].all() and not arms["left"][:at[1]].any() and not arms["right"][:at[1]].any()
+    assert len(rep["left"]["carried"]) == 1 and not rep["left"]["left_behind"] + rep["right"]["left_behind"]
+
+
+def test_a_thing_held_across_the_body_stays_and_says_so():
+    m, at, (arms, _, rep) = _dense_and_sparse(bar=True)
+    assert not (arms["left"] | arms["right"])[at[4]:].any() and any("held in the hand" in x["why"] and x["vertices"] == at[5] - at[4] for x in rep["left"]["left_behind"])
