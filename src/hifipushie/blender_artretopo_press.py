@@ -35,7 +35,7 @@ import artretopo_onto as ONTO  # noqa: E402
 import artretopo_round as ROUND  # noqa: E402
 import blender_artretopo_common as C  # noqa: E402
 
-DRAWN_G, LINE_G = "press: drawn", "press: line"      # this script's own vertex groups: a cage's may be called anything a person would write
+DRAWN_G, LINE_G, BAG_G = "press: drawn", "press: line", ("press: lips", "press: bag")      # this script's own vertex groups: a cage's may be called anything a person would write
 REACH = 0.03                    # how far along its normal a vertex looks for the sculpt (metres)
 J = C.job(); D = J["dir"]; LEVELS = J.get("levels", 1); RELAX = J.get("relax", 6); AFTER = J.get("after", 1)
 CN, ON = J.get("cage", "cage"), J.get("out", "low")      # a separate part: part_<name>_cage -> part_<name>_low
@@ -72,6 +72,9 @@ LINES = json.load(open(f"{D}/{CN}_lines.json")) if os.path.exists(f"{D}/{CN}_lin
 ONLINE = sorted({i for it in LINES.values() for i in it["loop"]} & PINNED); g = cage.vertex_groups.new(name=LINE_G); g.add([v.index for v in cage.data.vertices], 0.0, "REPLACE")
 if ONLINE:                      # subdivided, the points between two of a line's are on it too
     g.add(ONLINE, 1.0, "REPLACE")
+BAG = json.load(open(f"{D}/{CN}_bag.json")) if ON == "low" and os.path.exists(f"{D}/{CN}_bag.json") else None
+for name in BAG_G if BAG else ():
+    g = cage.vertex_groups.new(name=name); g.add([v.index for v in cage.data.vertices], 0.0, "REPLACE"); g.add(BAG[name[7:]], 1.0, "REPLACE")
 SEAMS = json.load(open(f"{D}/{CN}_seams.json")) if os.path.exists(f"{D}/{CN}_seams.json") else []
 want = {tuple(sorted(e)) for e in SEAMS}
 for e in cage.data.edges:
@@ -201,7 +204,7 @@ def lid_skin(o, ids):
 
 
 def export_ply(o, path):
-    for k in (DRAWN_G, LINE_G):
+    for k in (DRAWN_G, LINE_G, *BAG_G):
         if k in o.vertex_groups:
             o.vertex_groups.remove(o.vertex_groups[k])
     C.select_only(o)
@@ -238,6 +241,11 @@ pw = {v.index: next((x.weight for x in v.groups if x.group == gp), 1.0) for v in
 json.dump([list(e.vertices) for e in low.data.edges if e.use_seam], open(f"{D}/{ON}_seams.json", "w"))
 json.dump({name: [next((x.weight for x in v.groups if x.group == low.vertex_groups[name].index), 0.0) for v in low.data.vertices]
            for name in GROUPS}, open(f"{D}/{ON}_groups.json", "w"))
+if BAG:                         # the finished mesh's lips, and all that lies behind them
+    of = lambda name, least: [v.index for v in low.data.vertices if any(x.group == low.vertex_groups[name].index and x.weight > least for x in v.groups)]
+    json.dump({"lips": of(BAG_G[0], 0.99), "bag": of(BAG_G[1], 0.0)}, open(f"{D}/low_bag.json", "w"))
+elif ON == "low" and os.path.exists(f"{D}/low_bag.json"):
+    os.remove(f"{D}/low_bag.json")
 skin = lid_skin(low, [i for i, w in pw.items() if LID and w < 0.5])
 json.dump([i for i, w in pw.items() if w < 0.5 and i not in skin], open(f"{D}/{ON}_invented.json", "w"))
 bad = []

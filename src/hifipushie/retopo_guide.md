@@ -294,7 +294,10 @@ g = c.cap_grid(floor, 3, 3, lambda i, j, p: c.front(p[0], p[2])); c.fill(g, 3, 3
   further apart, the subdivided slit gapes), closes the upper lip / nose pad with a grid, adds the mouth bag
   ("sock": ellipse rings with real height behind the slit; a flat bag folds over itself when the jaw opens) and its
   cap (a thin lip-roll ring first, so the lips meet at rest), and writes the groups `jaw` (lower lip, the loop below it, the bag's lower half; corners 0.5), `mouth_inside`
-  (painted dark, flat normals; head + jaw weights only; it ends a ring behind the lips, or the dark runs out over them) and `freeze` (not relaxed). `jaw_extra=[...]`: chin vertices
+  (painted dark, flat normals; head + jaw weights only; it ends a ring behind the lips, or the dark runs out over them) and `freeze` (not relaxed).
+  The bake darkens the whole bag, from 1 to 5 mm behind the lips on, also where the mouth stands open: `c.bag`, `c.mouth` and `c.lips` say which
+  vertices it is. Of a bag drawn by hand the bake knows only the group: put its walls in too; if they stay pale, its note says where the dark stops.
+  `jaw_extra=[...]`: chin vertices
   that ride the jaw too. A prop held in the teeth: the lips and jaw WRAP a shell just outside it (invented, pinned).
 
 ### A beak (or any mouth that opens along a line through the muzzle)

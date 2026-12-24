@@ -21,8 +21,8 @@ What an artist does with RetopoFlow / Quad Draw, as functions on `Cage` (guide(t
   follow(name, loop, line)           the line a rim or loop is meant to lie on: the report says how far it strays
 Coordinates: z up, faces -y, left = +x, mirror plane x = 0. Ring directions: az(deg), 0 = front, 90 = +x.
 
-The cage is saved as cage.ply + cage_{pinned,seams,groups}.json (and cage_lines.json, cage_drawn.json); then press (Blender:
-subdivide, press onto the sculpt along normals, relax) and bake. `c.s` is the sculpt the rings are sliced from (the
+The cage is saved as cage.ply + cage_{pinned,seams,groups}.json (and cage_lines.json, cage_drawn.json, cage_bag.json); then press
+(Blender: subdivide, press onto the sculpt along normals, relax) and bake. `c.s` is the sculpt the rings are sliced from (the
 whole, closed sculpt); `c.body` the one rays and snaps land on (the body with the rebuilt eyes / props cut out)."""
 from __future__ import annotations
 
@@ -54,6 +54,7 @@ class Cage:
         self.s, self.body = sculpt, body or sculpt
         self.V, self.F, self.names, self.pinned = [], [], {}, set()
         self.seams, self.groups, self.lines = set(), {}, {}
+        self.bags = []                       # [(an opening's loop, the vertices behind it)]: the bake paints a mouth dark by it
         self.landing, self.landed, self.notes = {}, {}, []
         self.drawn = set()                   # the vertices of the lids `lid` was given: the press never takes them for the sculpt's skin
         self.eyes = []                       # retopo_primitives' eyeballs [{c, R, axis}]: `lid` reads the hinge of an eye set aslant
@@ -272,7 +273,7 @@ class Cage:
             ring = self.bridge_new(ring, sock(self, mouth, mc, shrink, depth, height), pin=True); out.append(ring)
         half = len(mouth) // 2; nx = half - 2; m = half // 2         # cap_grid starts at the lower edge's middle
         g = self.cap_grid(ring[m:] + ring[:m], nx, 2, lambda i, j, p: p)
-        self.fill(g, nx, 2); self.pinned.update(g.values())
+        self.fill(g, nx, 2); self.pinned.update(g.values()); self.bags.append((list(mouth), {i for r in out for i in r} | set(g.values())))
         return out, g
 
     # ---- face loops
@@ -434,7 +435,8 @@ class Cage:
         return {name: {**it, "loop": [remap[i] for i in it["loop"]]} for name, it in self.lines.items()}
 
     def save(self, path):
-        """cage.ply + _pinned / _seams / _groups json, _lines json when `follow` was used, _drawn json when `lid` was (unused vertices dropped, indices remapped)"""
+        """cage.ply + _pinned / _seams / _groups json, _lines json when `follow` was used, _drawn json when `lid` was, _bag json when an opening has a bag
+        (unused vertices dropped, indices remapped)"""
         path = str(path)
         used = sorted({i for q in self.F for i in q}); remap = {o: n for n, o in enumerate(used)}; lines = self._lines(remap)
         V = np.array([self.V[i] for i in used]); F = [[remap[i] for i in q] for q in self.F]
@@ -466,4 +468,8 @@ class Cage:
         kept = Path(path.replace(".ply", "_drawn.json")); kept.unlink(missing_ok=True); drawn = sorted(remap[i] for i in self.drawn if i in remap)
         if drawn:
             kept.write_text(json.dumps(drawn))
+        kept = Path(path.replace(".ply", "_bag.json")); kept.unlink(missing_ok=True)
+        lips, bag = ({remap[i] for b in self.bags for i in b[k] if i in remap} for k in (0, 1))
+        if bag:                              # c.lips has its bag begin at the roll behind the lips: that ring opens c.bag, and is bag itself
+            kept.write_text(json.dumps({"lips": sorted(lips - bag), "bag": sorted(bag)}))
         return V, F

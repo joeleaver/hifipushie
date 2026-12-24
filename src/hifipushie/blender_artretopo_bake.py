@@ -171,7 +171,9 @@ if "mouth_inside" in G:
     skin_, own_ = (BVHTree.FromPolygons([v.co[:] for v in o.data.vertices], [tuple(p.vertices) for p in o.data.polygons]) for o in (high, low))
     deep = [skin_.find_nearest(v.co)[3] for v in low.data.vertices]; at_ = [(v.co[:], v.normal[:]) for v in low.data.vertices]
     seen_ = lambda i: TINT.sight(*at_[i], lambda o, d: own_.ray_cast(o.tolist(), d.tolist())[0] is not None)
-    vertex_mask(low, TINT.mouth(dict(enumerate(G["mouth_inside"])), inv, [tuple(e.vertices) for e in low.data.edges], deep, seen_), "low_mouth", RES)
+    back = json.load(open(f"{D}/low_bag.json")) if os.path.exists(f"{D}/low_bag.json") else {"lips": [], "bag": []}
+    dark, told = TINT.mouth(dict(enumerate(G["mouth_inside"])), inv, [tuple(e.vertices) for e in low.data.edges], deep, seen_, TINT.behind([p for p, _ in at_], **back))
+    vertex_mask(low, dark, "low_mouth", RES); out.update({"notes": TINT.notes(told, [p for p, _ in at_])} if told else {})
 near = set()                 # skin beside an eye, a prop or a cut part: it may look into the hole that was cut out
 NEAR = 0.012
 CUT = []                     # parts cut out of the sculpt (a comb, a wattle)
