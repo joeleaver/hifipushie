@@ -53,6 +53,8 @@ test_face_shapes upper_teeth_show 71; test_toile_open worn_open_the_fronts 60; t
 test_denselm the_set_is_symmetric 25; test_recolour_masks setup 22; test_undefined_names no_module_reads 21; test_fieldjit blocks 18, lava 17,
 facets 12; test_head_route pose_is_parameters 17, offset_built_shapes[mouthSmileLeft] 14; test_clutter setup 16; test_moved no_script 14;
 test_disk every_stage_writer 11; test_disk_kills _skin_x take-in 11, back-again 10; test_artretopo all_pinned_part 10.
+Later the same day, fe62f14c: 14.8 min, 2109 passed, load 30+. The artist retopo tests are 65-80 CPU s of it; the three at 3 CPU s or
+more in two runs went to the slow tier by hand (about 16 CPU s). The rest of the overrun is the older tests above: it needs the --recut.
 
 NEXT: read suite_sweep/full_green1.txt: exit 0 -> land full-green; anything new -> triage it (leak first: run it with its
 neighbours), then `bin/suite --recut`, commit slow_tests.txt, and `bin/suite` on a quiet machine to prove the 10 minutes.

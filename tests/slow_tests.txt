@@ -205,3 +205,7 @@ tests/test_featuremap.py::test_masses_are_built_from_their_marks
 tests/test_featuremap.py::test_the_view_to_believe_is_measured_against
 tests/test_featuremap.py::test_forms_are_laid_from_their_marks
 tests/test_hair_cards_job.py
+# Artist retopo tests at 3 CPU s or more in two runs with $HIFIPUSHIE_TEST_CPULOG, 2026-12-23
+tests/test_artretopo_mouth_lids.py::test_closed_lips_are_shut_and_end_where_the_line_does
+tests/test_artretopo_pit.py::test_the_guides_examples_draw_what_they_say
+tests/test_artretopo_state.py::test_killed_between_any_two_writes_it_is_the_old_state_or_the_new

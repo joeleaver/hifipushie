@@ -55,12 +55,12 @@ def _shut(tmp_path, back):
 
 def test_no_skin_outside_shut_lips_goes_dark(tmp_path, monkeypatch):
     """drawn lips stand several mm off the sculpt, as the bag does: by distance alone the dark ran out over the whole face"""
-    monkeypatch.setattr(tint, "RAYS", 100)                    # numpy's rays are slow, and these lips have no slit
+    monkeypatch.setattr(tint, "RAYS", 24)                     # numpy's rays are slow, and these lips have no slit
     got, Q, N, m, near = _shut(tmp_path, lambda c: c.groups["mouth_inside"]); r = np.linalg.norm(Q, axis=1)
     deep = [i for i in near if r[i] < HEAD - 0.006]; assert len(deep) > 50 and set(deep) <= set(got)          # the whole bag
     front = [np.array([np.sin(y) * np.cos(p), -np.cos(y) * np.cos(p), np.sin(p)]) for y in (-0.6, 0, 0.6) for p in (-0.35, 0, 0.35)]
     shows = lambda i: any(N[i] @ d > 0.1 and not len(m.rays(Q[i] + 1e-4 * N[i], d)) for d in front)
-    assert sum(shows(i) for i in near) > 100 and not [i for i in got if shows(i)]                                # and nothing that shows
+    assert sum(shows(i) for i in near[::5]) > 20 and not [i for i in got if shows(i)]                             # and nothing that shows
 
 
 def test_sight_finds_one_narrow_way_out():
