@@ -21,6 +21,11 @@ def _axis(deg):
     a = np.radians(deg); return np.array([np.cos(a), 0, np.sin(a)])
 
 
+def _up(h):
+    """square to a hinge, as far up as may be"""
+    u = np.array([0, 0, 1.0]) - h[2] * np.asarray(h); return u / np.linalg.norm(u)
+
+
 def _eyes(deg, said=True):
     e = [{"c": C.tolist(), "R": R}, {"c": (C * MIRROR).tolist(), "R": R}]
     return [{**e[0], "axis": _axis(deg).tolist()}, e[1]] if said else e
@@ -138,7 +143,7 @@ def test_the_press_holds_a_slanted_brow_clear_of_the_ball(tmp_path):
     (tmp_path / "cage_seams.json").write_text("[]")
     blender("press", {"dir": str(tmp_path), "eyes": _eyes(30)[:1], "levels": 1, "relax": 0, "after": 1, "centre": C.tolist(), "scale": 0.2}, 4)
     Q = read_ply(tmp_path / "low.ply")[0]; g = np.array(json.loads((tmp_path / "low_groups.json").read_text())["lid"]); r = np.linalg.norm(Q - C, axis=1) / R; w = (Q - C) / (r * R)[:, None]; h = _axis(30)
-    el = np.degrees(np.arctan2(w @ X.above(h), -w[:, 1])) % 360; on = (r > 0.95) & (abs(w @ h) < 0.85) & (g > 0.02) & (el > 22) & (el < 124)       # the outer face, off the slab's rim
+    el = np.degrees(np.arctan2(w @ _up(h), -w[:, 1])) % 360; on = (r > 0.95) & (abs(w @ h) < 0.85) & (g > 0.02) & (el > 22) & (el < 124)       # the outer face, off the slab's rim
     got = _shut(Q, C, g, h)[on]; print("pressed, shut", on.sum(), got.min().round(4)); assert on.sum() > 500 and got.min() > 0.99            # as if level: 0.936, 13 % of it inside
 
 
@@ -149,7 +154,7 @@ def test_a_slanted_lid_shuts_in_the_rig(tmp_path):
     d = tmp_path; _figure(d); lean = np.cos(np.radians(30)) * np.array(OUT) + [0, 0, 0.5]; eyes = [{**EYES[0], "axis": lean.tolist()}, EYES[1]]
     v, q = _ball(1.05 * EYES[0]["R"], True)
     for e, side, m in zip(EYES, "LR", (np.ones(3), MIRROR)):
-        x = lean * m / np.linalg.norm(lean); z = X.above(x); _ply(d / f"part_lid_{side}_low.ply", v @ np.array([x, np.cross(z, x), z]) + e["c"], q)
+        x = lean * m / np.linalg.norm(lean); z = _up(x); _ply(d / f"part_lid_{side}_low.ply", v @ np.array([x, np.cross(z, x), z]) + e["c"], q)
     j = X.resolve({**J0, "lids": {"upper": {"shut": 90, "wide": 30}}}, eyes)
     blender("rig", {"dir": str(d), "joints": j, "source": "low.ply", "parts": ["eye_0.ply", "eye_1.ply", "part_lid_L_low.ply", "part_lid_R_low.ply"]}, 4)
     for side, r in _rom(d, ["lids_shut"])["lids"].items():
