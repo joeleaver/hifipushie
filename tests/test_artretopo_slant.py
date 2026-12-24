@@ -224,3 +224,14 @@ def test_with_several_balls_on_a_side_the_joints_say_which_is_the_eye():
     with pytest.raises(ValueError, match='"R" in "lids" as well'):
         _lid_centre(iris + eye, c=[0.05, -0.1, 0.5])
     assert _lid_centre(iris + eye, c=[0.05, -0.1, 0.5], R=0.03)["Left"]["R"] == 0.03
+
+
+def test_a_ball_in_the_middle_is_on_neither_side():
+    """a nose given as a ball, its centre off the middle by a rounding: the left side had two balls, and a call as plain as this was refused"""
+    eye = [{"c": [s * 0.05, -0.1, 0.5], "R": 0.03} for s in (1, -1)]
+    for x in (0.0, 1e-9, -1e-9, 0.001, -0.001):
+        nose = {"c": [x, -0.2, 0.45], "R": 0.02}; got = _lid_centre([nose, *eye]); assert got["Left"]["c"] == eye[0]["c"] and got["Right"]["c"] == eye[1]["c"]
+        with pytest.raises(ValueError, match="no left eyeball is known"):
+            _lid_centre([nose])
+    with pytest.raises(ValueError, match="2 balls lie on the left side"):
+        _lid_centre([{"c": [0.01, -0.2, 0.45], "R": 0.02}, *eye])                 # beside the middle: a bead, or an eye; not guessed

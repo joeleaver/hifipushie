@@ -32,6 +32,7 @@ LIDS = {"upper": ("EyeLid", "lid"), "lower": ("EyeLidLow", "lid_low")}
 SHUT, WIDE = 45.0, 15.0
 AGREE = 5.0                         # degrees between two hinges that are still one: a lid pressed for a hinge that far off sinks 0.6 % of R deeper
 OFF = 0.02                          # how far (x R) a lid's hinge may lie off the ball's centre
+MIDDLE = 0.1                        # a ball whose centre lies this close (x R) to the middle is on neither side (a nose): an eye there would be one with its fellow
 
 
 def _points(joints, key):
@@ -136,7 +137,7 @@ def _lids(spec, eyes) -> tuple[list, dict]:
                 raise ValueError(f'joints "lids" {k}: {{"shut": 0-180, "wide": 0-90}}, both degrees from the rest pose, both positive')
     bones, balls, eyes = [], {}, hinged(eyes)
     for side, sg in SIDES:
-        flip = np.array([sg, 1, 1]); mine = [e for e in eyes if e["c"][0] * sg > 0]
+        flip = np.array([sg, 1, 1]); mine = [e for e in eyes if e["c"][0] * sg > MIDDLE * e["R"]]
         want = None if spec.get("c") is None else np.asarray(spec["c"], float) * flip
         ball = _which(mine, want, spec.get("R"), side)
         if ball is not None:
