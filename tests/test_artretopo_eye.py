@@ -48,3 +48,12 @@ def test_the_rim_lies_straight_across_from_a_hole_that_runs_close_by():
     assert [min(abs(at - x)) < 1 for x in (20, 160)] == [True, True]                          # the brow's ends are kept
     assert np.linalg.norm(np.roll(P, -1, 0) - P, axis=1).max() < 0.75                         # and no stretch is left bare
     whole = eye.rim_points(edge, H * 1.0, 8, (), 5.0); assert len(whole) == 8                  # close by all the way round: one each
+
+
+def test_the_support_lies_on_skin_that_comes_steeply_forward_below_the_eye(tmp_path):
+    """a wall that comes at the viewer from under the eye (a muzzle): `out` straight aside of the edge is deep inside it. The supporting loop walks up the skin"""
+    out = 0.008; wall = sheet(lambda x, z: -3.0 * np.maximum(-z - 0.06, 0), h=0.003, w=0.2); c = Cage(wall)
+    hole = [c.add(c.closest([0.13 * np.cos(a), -0.2 * max(-np.sin(a), 0), 0.13 * np.sin(a)])) for a in np.arange(10) * 2 * np.pi / 10 + 0.1]
+    r = c.eye(hole, C, R, n=14); S = np.array([c.V[i] for i in r["support"]]); far = np.array([np.linalg.norm(r["line"] - p, axis=1).min() for p in S])
+    assert (S[:, 1] < -0.005).any()                                                           # some of it is on the wall
+    assert far.min() > 0.4 * out and far.max() < 1.3 * out, far.round(4)                      # neither on the edge itself nor far up the wall

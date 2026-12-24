@@ -34,6 +34,16 @@ def _run_on(skin, p, before, after, way, c, r):
     q = p + t * s if 0 <= t < 0.02 else c + r * _unit(w); return q, s
 
 
+def _along(cage, p, before, after, way, out, steps=4):
+    """`out` along the skin from p, away from the ball. Skin that comes steeply forward from under the eye (a muzzle) lies far from the point
+    `out` straight aside: the skin in front of that is 10-20 mm on, and the nearest to it is p itself"""
+    s, q = way, p
+    for k in range(steps):
+        m = _unit(cage.body.normal_at(q)); s = _unit(np.cross(m, after - before)) if k == 0 else _unit(s - (s @ m) * m)
+        s = -s if s @ way < 0 else s; q = np.asarray(cage.closest(q + out / steps * s), float)
+    return q
+
+
 def _under(P, c, r):
     """points no further than r from c: the others straight in to it"""
     w = P - c; return c + w * np.minimum(1, r / np.linalg.norm(w, axis=1))[:, None]
@@ -75,12 +85,16 @@ def build(cage, hole, centre, R, brow=None, n=12, out=0.008, gap=0.002, lid=None
     for i in np.nonzero(~hood)[0]:                          # the skin, run on in its own slope until it is in the ball
         P[i], slope[i] = _run_on(cage.body, old[i], old[i - 1], old[(i + 1) % n], way[i], c, R - SINK)
     S = []
-    for p, o in zip(P, way):                                # seen from in front of the eye, so a brow's face and not its underside
+    for i, (p, o) in enumerate(zip(P, way)):                # seen from in front of the eye, so a brow's face and not its underside
         q = p + out * o
         try:
-            h = cage.body.hit(q + 0.1 * axis, -axis); S.append(h if np.linalg.norm(h - q) < 3 * out else cage.closest(q))
+            h = cage.body.hit(q + 0.1 * axis, -axis); off = np.linalg.norm(h - q)
         except ValueError:
-            S.append(cage.closest(q))
+            h, off = None, np.inf
+        if off < (3 * out if hood[i] else out):
+            S.append(h)
+        else:
+            S.append(cage.closest(q) if hood[i] else _along(cage, old[i], old[i - 1], old[(i + 1) % n], o, out))
     S = np.array(S); d = _unit(P - c); rim = P
     pocket = np.where(hood[:, None], c + R * (1 + HOOD) * _unit(d + 0.14 * _unit(way - (way * d).sum(1)[:, None] * d)), _under(P + out * slope, c, 0.93 * R))
     H = np.array([cage.V[i] for i in hole]); flat = lambda X: np.stack([(X - c) @ e for e in _frame(axis)], 1)
