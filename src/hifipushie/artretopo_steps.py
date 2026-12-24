@@ -74,9 +74,12 @@ def _drop_maps(d: Path):
 
 def left_out(d: Path, part: str | None = None, **reaches) -> dict:
     """the sculpt's features that the body, with its primitives and the parts pressed from their cages now (part: this one too),
-    does not carry (artretopo_leftout)"""
-    names = [c["name"] for c in (made.props(d) or {}).get("cut_parts", [])]
-    return leftout.left_out(d, [n for n in names if n == part or not made.fault(d, f"low:{n}")], **reaches)
+    does not carry (artretopo_leftout): the biggest leftout.KEPT, `more`: how many others. Never raises: `failed` says what went wrong"""
+    def look():
+        names = [c["name"] for c in (made.props(d) or {}).get("cut_parts", [])]
+        return leftout.left_out(d, [n for n in names if n == part or not made.fault(d, f"low:{n}")], **reaches)
+    r = leftout.or_words(look); found = r.get("places", [])
+    return {**r, "places": found[:leftout.KEPT], "more": max(0, len(found) - leftout.KEPT)}
 
 
 # ---- press
@@ -107,15 +110,16 @@ def press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str 
                         f"they come out elsewhere. Say c.levels = {levels} in the cage's code and make it again"]
     if followed:
         out["lines"] = followed; out["lines_notes"] = lines_.notes(followed)
-    if not part or not made.fault(d, "low"):            # what of the sculpt the bake will not find on this mesh either
-        out["left_out"] = left_out(d, part=part)
-    (d / ("press.json" if not part else f"{on}_press.json")).write_text(json.dumps(out, indent=1))
+    kept = d / ("press.json" if not part else f"{on}_press.json"); kept.write_text(json.dumps(out, indent=1))
     vs = ("front", "side", "back", "3q"); pre = "wire" if not part else f"wire_{on}"
     sheet = d / ("wire_sheet.jpg" if not part else f"wire_{on}_sheet.jpg")
     sheets.grid(sheet, [d / f"{pre}_{t}_{v}.png" for t in ("cage", "low") for v in vs],
                 cols=4, tile=420, labels=[f"{t} {v}" for t in ("cage", "low") for v in vs])
-    made.done(d, step, of); out["sheet"] = str(sheet)
-    return out
+    made.done(d, step, of)
+    if not part or not made.fault(d, "low"):            # what of the sculpt the bake will not find on this mesh either. Last: the press
+        out["left_out"] = left_out(d, part=part)        # stands, whatever becomes of its warning
+        kept.write_text(json.dumps(out, indent=1))
+    return {**out, "sheet": str(sheet)}
 
 
 # ---- bake, fill, assemble, compare

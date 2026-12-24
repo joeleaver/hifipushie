@@ -394,6 +394,9 @@ says `relax_skipped`; give such a part `after=0` too.
 `LEFT OUT` (first in the press's text, and again in the report): what the sculpt shows and your mesh does not: a horn that was
 dropped, a pit or a cleft nobody drew. "The map can't reach it": no bake ray ends there (further than extrusion outside the skin or
 reach - extrusion inside). "The map only shades them": walls steeper than 60 deg, 0.5% of the sculpt's longest side or more, on a skin without them.
+"Lump": the sculpt stands out of your mesh there; "pit": it goes in under it (a slot drawn too wide and too shallow is both, each with its own
+measure); "no mesh there": further than a tenth of the sculpt from anything built, a stretch no cage covers. press.json holds the biggest 20 and
+counts the rest. NOT FULLY CHECKED says what could not be looked at, and why; the press stands. In the report of an older bake the reach is ASSUMED.
 Look at each (`retopo_look` centre=, clay, high beside low), then draw it or leave it and say so in your decisions. It doesn't look inside the mouth.
 `unreached` (and `unreached_at`): pressed vertices with no sculpt within 3 cm along their normal. They stay where the cage put them and
 the bake finds nothing there: move the cage nearer. `levels=0` presses a cage that is already as fine as LOD1 should be.
@@ -579,8 +582,10 @@ it is a ball).
 `retopo_primitives(name, eyes=[{c, R}], items=[{name, type, axis, c, R, length, bone}], cut=None, margin=0.006,
 parts=[{name, cut: [shapes], bone}])`: writes props.json, high_body.ply (the sculpt minus the cut shapes, biggest part
 kept) and part_<name>.ply per part. Shells of their own in the sculpt (horns, teeth) are dropped unless you act: DROPPED, first in the text,
-names each with a cut that takes it; settle every one (a part, a primitive, or left out knowingly). cut shapes: {type: sphere, c, R} or
-{type: cylinder, axis, c, R, span: [lo, hi] along the axis, bounds: {"y": [lo, hi]} optional}. Shows the body.
+names each with a cut to paste that takes the whole piece and nothing else; settle every one (a part, a primitive, or left out knowingly). cut shapes: {type: sphere, c, R} or
+{type: cylinder, axis, c, R, span: [lo, hi] along the axis, bounds: {"y": [lo, hi]} optional}: every triangle whose middle is inside; or
+{type: shell, at: [x, y, z]}: the whole loose piece owning the vertex nearest `at`, every triangle of it and none of the body (refused when that
+vertex is the body's). A part whose cut keeps nothing is refused. Shows the body.
 
 ### `retopo_cage`
 `retopo_cage(name, code, part=None)`: code is Python run with: `c` (the Cage), `s` (the body sculpt), `full` (the whole sculpt), `low` (the pressed body, if any),

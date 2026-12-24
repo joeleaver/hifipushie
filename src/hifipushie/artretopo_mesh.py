@@ -77,6 +77,8 @@ def read_ply(path) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
                 for j, a in enumerate(("red", "green", "blue", "alpha")):
                     if a in arr.dtype.names:
                         C[:, j] = arr[a]
+        elif e["name"] == "face" and not e["n"]:
+            pass                                    # a piece nothing was kept of
         elif e["name"] == "face" and e["props"] and e["props"][0][0] == "list":
             _, ct, it, _ = e["props"][0]
             ct, it = np.dtype("<" + _PLY_T[ct]), np.dtype("<" + _PLY_T[it])

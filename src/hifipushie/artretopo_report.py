@@ -42,7 +42,8 @@ def write(name: str, decisions: str, out_dir: str | None = None) -> str:
     (out / "decisions.md").write_text(decisions.strip() + "\n")
     J = lambda f: json.loads((d / f).read_text()) if (d / f).exists() else {}
     rom, press, bake, cage = J("rom.json"), J("press.json"), J("bake.json"), J("cage_check.json")
-    lost = leftout.left_out_text(left_out(d, **{k: bake[k] for k in ("extrusion", "reach") if k in bake}))       # by what the bake really reached
+    reached = {k: bake[k] for k in ("extrusion", "reach") if k in bake}             # what the bake really reached; one of before 12-23 doesn't say
+    lost = leftout.left_out_text(left_out(d, **reached), assumed=len(reached) < 2)
     L = [f"# {r.d.name}: artist retopo report", "", *([lost] if lost else []),
          f"- cage: {cage.get('quads')} quads, {cage.get('vertices')} verts, version {cage.get('version')} "
          f"({len(list(d.glob('cage_v*.py')))} versions), pinned {cage.get('pinned')}, seam edges {cage.get('seam_edges')}",

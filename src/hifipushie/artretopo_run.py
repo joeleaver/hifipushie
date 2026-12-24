@@ -79,19 +79,44 @@ def _shape_mask(P, sh) -> np.ndarray:
         lo, hi = sh.get("span", [-1e9, 1e9])
         m = (r < sh["R"]) & (P[:, ax] >= lo) & (P[:, ax] < hi)
     else:
-        raise ValueError(f"cut shape type {sh['type']!r}: sphere or cylinder")
+        raise ValueError(f"cut shape type {sh['type']!r}: sphere, cylinder or shell")
+    return m & _in_bounds(P, sh)
+
+
+def _in_bounds(P, sh) -> np.ndarray:
+    m = np.ones(len(P), bool)
     for a, (lo, hi) in (sh.get("bounds") or {}).items():
         k = "xyz".index(a); m &= (P[:, k] >= lo) & (P[:, k] < hi)
     return m
 
 
+def cut_mask(m: Mesh, shapes, shells=None) -> np.ndarray:
+    """which triangles of the sculpt m the cut shapes take: a sphere or a cylinder those whose middle is in it (_shape_mask);
+    {type: shell, at: [x, y, z]} the whole loose piece (connected shell) that owns the vertex nearest `at`, every triangle of
+    it and none of the body's: the body itself can't be named so. shells: m.components(), if the caller has it"""
+    mid = m.tri.mean(1); out = np.zeros(len(mid), bool)
+    for sh in shapes:
+        if sh.get("type") != "shell":
+            out |= _shape_mask(mid, sh); continue
+        at = np.asarray(sh.get("at", ()), float)
+        if at.shape != (3,) or not np.isfinite(at).all():
+            raise ValueError(f"cut shape {sh}: a shell is named by a point on it, at: [x, y, z]")
+        shells = m.components() if shells is None else shells
+        of = shells[np.linalg.norm(m.tri - at, axis=2).min(1).argmin()]
+        if of == np.bincount(shells).argmax():
+            raise ValueError(f"cut shape {sh}: the skin nearest that point is the body's own, not a loose piece's. Give a point on the piece "
+                             "(retopo_primitives prints one for each it drops), or cut a sphere or a cylinder out of the body")
+        out |= (shells == of) & _in_bounds(mid, sh)
+    return out
+
+
 def props(name: str, eyes=None, items=None, cut=None, margin: float = 0.006, parts=None) -> dict:
-    """(parts: [{name, cut: [shapes], bone, extrusion, reach, near}]: extrusion / reach for its bake, near: how far
+    """(parts: [{name, cut: [shapes (cut_mask)], bone, extrusion, reach, near}]: extrusion / reach for its bake, near: how far
     up from the body its texels are invented, its base reading the skin)"""
     """eyes: [{c, R}] spheres (from fit_sphere); items: [{type: cylinder|sphere, axis, c, R, length, bone}] the props
     (bone "Head" or "Jaw": a prop held in the teeth rides the jaw); cut: extra cut shapes (default: every eye and item
     grown by margin); parts: [{name, cut: [shapes], bone}] soft parts of the sculpt kept as pieces of their own
-    (part_<name>.ply: a comb, a wattle; skin within 2.5 cm of one keeps its bake, its holes filled smoothly). Writes props.json and
+    (part_<name>.ply: a comb, a wattle; skin within 2.5 cm of one keeps its bake, its holes filled smoothly); one whose cut keeps nothing is refused. Writes props.json and
     high_body.ply (the biggest part left after the cut); `dropped` names every other piece (artretopo_leftout.pieces)."""
     d = work(name)
     eyes = eyes or []; items = items or []
@@ -102,22 +127,22 @@ def props(name: str, eyes=None, items=None, cut=None, margin: float = 0.006, par
                      it["c"]["xyz".index(it["axis"])] + it["length"] / 2 + margin]} if it["type"] == "cylinder"
            else {"type": "sphere", "c": it["c"], "R": it["R"] + margin} for it in items])
     m = Mesh.load(d / "high.ply")
-    centres = m.tri.mean(1)
-    kill = np.zeros(len(centres), bool)
-    for sh in shapes:
-        kill |= _shape_mask(centres, sh)
+    shells = m.components(); kill = cut_mask(m, shapes, shells); takes = [cut_mask(m, pt["cut"], shells) for pt in parts or []]
+    for pt, pk in zip(parts or [], takes):      # refused before anything is written
+        if not pk.any():
+            raise ValueError(f"part {pt['name']!r} keeps nothing: no triangle of the sculpt has its middle in its cut {json.dumps(pt['cut'])}. The sculpt spans "
+                             f"{m.V.min(0).round(4).tolist()} to {m.V.max(0).round(4).tolist()}: move or grow the cut, or name a loose piece by a point on it, {{type: shell, at: [x, y, z]}}")
+    if np.logical_or.reduce([kill, *takes]).all():
+        raise ValueError("nothing of the body is left: the cut shapes take the whole sculpt")
     of = made.begin(d, "props"); cut_parts = []
-    for pt in parts or []:      # soft parts of the sculpt kept as their own pieces (a comb, a wattle): cut out whole
-        pk = np.zeros(len(centres), bool)
-        for sh in pt["cut"]:
-            pk |= _shape_mask(centres, sh)
+    for pt, pk in zip(parts or [], takes):      # soft parts of the sculpt kept as their own pieces (a comb, a wattle): cut out whole
         piece = m.submesh(pk); f = f"part_{pt['name']}.ply"; write_ply(d / f, piece.V, piece.F, piece.C)
         cut_parts.append({"name": pt["name"], "file": f, "bone": pt.get("bone", "Head"), "triangles": int(pk.sum()),
                           "extrusion": pt.get("extrusion", 0.006), "reach": pt.get("reach", 0.02), "near": pt.get("near", 0.01)})
         kill |= pk
     body = m.submesh(~kill)
     lab = body.components(); big = np.bincount(lab).argmax(); parts = len(np.unique(lab))
-    dropped = leftout.pieces(body, lab, big, eyes, m.components()[~kill])
+    dropped = leftout.or_words(leftout.pieces, body, lab, big, eyes, shells[~kill])
     body = body.submesh(lab == big)
     write_ply(d / "high_body.ply", body.V, body.F, body.C)
     J = {"eyes": eyes, "props": items, "cut": shapes, "cut_parts": cut_parts}

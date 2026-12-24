@@ -41,6 +41,7 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 
 - Left out (artretopo_leftout; 10 s at 1M triangles): retopo_start and retopo_primitives name the sculpt's loose shells; the press and the report name
   what neither the mesh nor its bake carries: out of the bake's rays, or a wall steeper than 60 deg and 0.5 % of the height that the skin lacks.
+  A loose piece is cut by name, {type: shell, at: a point on it}: the printed cut keeps all of it. The warning never stops a step (NOT FULLY CHECKED).
 
 ## Open
 - LEFT OUT finds on the shipped racers: Mabel's horns (dropped), her hooves' clefts (12 mm) and hands' clefts (17 mm); Marmalade's ear hollows' outer

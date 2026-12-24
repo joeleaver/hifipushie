@@ -1,7 +1,7 @@
 """Artist retopo: what of the sculpt is not in the build, said while the artist can still act. Warnings, never refusals.
 
 `pieces(m, face_labels, body)`: the sculpt's loose shells other than the body (horns, teeth, buttons: a fused sculpt keeps
-them as shells of their own), as data: {where, centre, box, size_mm, triangles, pair, came}; crumbs are only counted.
+them as shells of their own), as data: {where, centre, box, size_mm, triangles, pair, came, shells: a point on it, for the cut that takes exactly it}; crumbs are only counted.
 retopo_start says which there are, retopo_primitives which of them it dropped (`dropped_text`).
 
 `left_out(d, extrusion, reach)`: after the press, and in the report with what the bake really used: the places of the
@@ -11,6 +11,8 @@ sculpt that neither the mesh nor its normal map carries. A point of the sculpt i
   `reach - extrusion` below it, nothing further. A thin part's second, shorter bake only replaces the first where it hit; or
 - it is on a wall the mesh has not ("flat"): within reach, but steeper than STEEP to the skin and WALL high or more. The rays
   fall along such a wall and the map holds a sliver of it: a pit or a lump becomes a shaded patch on a smooth skin.
+What stands out of the built skin is a "lump", what goes in under it a "pit", never one place; what lies further than BARE from anything built is
+"bare": no cage covers that stretch.
 It can be seen when enough of the sky over it is free of the rest of the sculpt (OPEN): that silences what lies behind an
 eyeball, under a prop or between two parts that touch, with no list of such places.
 Not looked at: what the artist cut away for a primitive or a part (gone from high_body.ply), and the mouth's inside (where the
@@ -35,7 +37,17 @@ STEEP = 0.5     # the cosine of 60 degrees: from there on the map gives a wall l
 WALL = SEEN / 2 # of the size: how high such a wall must be. Seen from the side it shifts the picture by its height at most; a head
                 # fills the screen at twice the whole figure's size, so this too is some ten pixels
 SKY = 200       # directions looked along; a hundred over any point, so OPEN is some five of them
+BARE = 0.1      # of the size: further than this from anything built a place is no lump on the skin: nothing was built there
 LINES = 6       # places listed; the rest are counted
+KEPT = 20       # places press.json holds
+
+
+def or_words(f, *a, **k) -> dict:
+    """f's answer, or {"failed": [what went wrong]}: a warning that breaks must be read, and must not take the step with it"""
+    try:
+        return f(*a, **k)
+    except Exception as e:
+        return {"failed": [f"{type(e).__name__}: {e}"]}
 
 
 # ---- where a thing is, in words
@@ -60,24 +72,32 @@ def _pairs(things, H) -> list:
         flip = np.array([-1, 1, 1]); size = np.ptp(a["box"], axis=0); a["pair"] = False
         for j in range(i + 1, len(things)):
             b = things[j]
-            if (j not in used and abs(a["centre"][0]) > ALIKE * H / 2 and np.linalg.norm(a["centre"] * flip - b["centre"]) < ALIKE * H
+            if (j not in used and all(a.get(k) == b.get(k) for k in ("is", "kind")) and abs(a["centre"][0]) > ALIKE * H / 2 and np.linalg.norm(a["centre"] * flip - b["centre"]) < ALIKE * H
                     and np.abs(size - np.ptp(b["box"], axis=0)).max() < ALIKE * H):
-                used.add(j); a = {**(a if a["centre"][0] > 0 else b), "pair": True}; break
+                used.add(j); left, right = (a, b) if a["centre"][0] > 0 else (b, a); a = {**left, "pair": True}
+                if "mm" in left:
+                    a["mm"] = max(left["mm"], right["mm"])
+                if "shells" in left:
+                    a["shells"] = left["shells"] + right["shells"]
+                break
         out.append(a)
     return out
 
 
 def _told(a, lo, hi, eyes) -> dict:
-    """a thing as plain data, with its place in words"""
-    return {"where": where(a["centre"], lo, hi, eyes, a["pair"]), **a, "centre": a["centre"].round(3).tolist(), "box": a["box"].round(3).tolist(),
-            "size_mm": (1000 * np.ptp(a["box"], axis=0)).round().astype(int).tolist()}
+    """a thing as plain data, with its place in words; to a thousandth of the size or finer (a sculpt may be 1 cm high)"""
+    fine = max(0, -round(np.log10((hi - lo).max()))); size = (1000 * np.ptp(a["box"], axis=0)).round(fine)
+    return {"where": where(a["centre"], lo, hi, eyes, a["pair"]), **a, "centre": a["centre"].round(3 + fine).tolist(), "box": a["box"].round(3 + fine).tolist(),
+            "size_mm": (size if fine else size.astype(int)).tolist()}
 
 
 # ---- loose pieces
 def pieces(m: Mesh, lab, body, eyes=(), whole=None) -> dict:
     """{pieces: [...], crumbs: how many too small to see}: every shell of m (lab: its label per triangle) but `body`.
-    whole: per triangle, the label it had before anything was cut: a piece that was then the body's is a scrap of the cut"""
+    whole: per triangle, the label it had before anything was cut: a piece that was then the body's is a scrap of the cut; any other
+    gets `shells`, a point naming it for a cut shape {type: shell, at} (a pair: the left one's and the right one's)"""
     lo, hi = m.bounds(); H = (hi - lo).max(); order = np.argsort(lab, kind="stable"); T = m.tri; found = []; crumbs = 0
+    was = None if whole is None else np.bincount(whole[lab == body]).argmax(); skin, named = None, {}
     ids, at = np.unique(lab[order], return_index=True)
     for k, f in zip(ids, np.split(order, at[1:])):
         if k == body:
@@ -85,10 +105,23 @@ def pieces(m: Mesh, lab, body, eyes=(), whole=None) -> dict:
         P = T[f].reshape(-1, 3); box = np.array([P.min(0), P.max(0)])
         if np.linalg.norm(box[1] - box[0]) < SEEN * H:
             crumbs += 1; continue
-        cut = whole is not None and whole[f[0]] == np.bincount(whole[lab == body]).argmax()
-        found.append({"centre": box.mean(0), "box": box, "triangles": len(f), "came": "cut off the body by your cut shapes" if cut else "a separate shell in the sculpt"})
+        a = {"centre": box.mean(0), "box": box, "triangles": len(f), "came": "a separate shell in the sculpt"}; found.append(a)
+        if whole is not None and whole[f[0]] == was:
+            a["came"] = "cut off the body by your cut shapes"
+        elif whole is not None:
+            if whole[f[0]] not in named:                      # what is left of a shell your cut went through may be several pieces
+                if skin is None:
+                    from scipy.spatial import cKDTree
+                    skin = cKDTree(m.V[np.unique(m.F[lab == body])])
+                P = P[:: 1 + len(P) // 2000]; named[whole[f[0]]] = _exact(P[skin.query(P)[0].argmax()])     # its point furthest from the body
+            a["shells"] = [named[whole[f[0]]]]
     found.sort(key=lambda a: -np.linalg.norm(np.ptp(a["box"], axis=0)))
     return {"pieces": [_told(a, lo, hi, eyes) for a in _pairs(found, H)], "crumbs": crumbs}
+
+
+def _exact(p) -> list:
+    """a vertex in the fewest digits that still name it alone (a PLY holds seven to nine)"""
+    return [float(str(np.float32(x))) if float(np.float32(x)) == x else float(x) for x in p]
 
 
 def _line(p) -> str:
@@ -98,6 +131,8 @@ def _line(p) -> str:
 
 def pieces_text(r: dict) -> str:
     """for the input check: what else than the body there is"""
+    if r.get("failed"):
+        return f"they could not be listed ({'; '.join(r['failed'])})"
     L = [_line(p) for p in r["pieces"][:LINES]]
     if len(r["pieces"]) > LINES:
         L.append(f"{len(r['pieces']) - LINES} smaller ones")
@@ -108,20 +143,24 @@ def pieces_text(r: dict) -> str:
 
 def dropped_text(r: dict) -> str:
     """for retopo_primitives: what is no longer in the body, and what to do about it; empty when nothing was dropped"""
+    if r.get("failed"):
+        return ("DROPPED pieces could not be listed (" + "; ".join(r["failed"]) + "): only the biggest connected piece is the body; "
+                "look at high beside body for a horn or a tooth that is gone\n")
     if not r["pieces"]:
         return f"dropped: {r['crumbs']} crumbs too small to see, nothing else\n" if r["crumbs"] else ""
     L = ["DROPPED from the sculpt (only the biggest connected piece is the body; these will be in NOTHING you build unless you act):"]
+    told = []
     for p in r["pieces"][:LINES]:
         L.append(f"- {_line(p)}; {p['came']}")
         if p["came"].startswith("cut"):
             L.append("  a scrap: grow the cut over it, or shrink the cut if it is skin you want")
             continue
-        b = np.array(p["box"]); R = round(float(np.linalg.norm(b[1] - b[0]) / 2), 3); c = p["centre"]
-        cuts = [{"type": "sphere", "c": [s * c[0], *c[1:]], "R": R, "bounds": {a: sorted([s * b[0][i], s * b[1][i]] if i == 0 else [b[0][i], b[1][i]]) for i, a in enumerate("xyz")}}
-                for s in ((1, -1) if p["pair"] else (1,))]
-        L.append(f"  keep it: parts=[{{\"name\": ..., \"bone\": \"Head\", \"cut\": {json.dumps(cuts)}}}] (then its own cage; the body's skin inside the cut goes with it)")
+        if all(q in told for q in p["shells"]):
+            L.append("  more of a shell named above: its cut takes this too"); continue
+        told += p["shells"]; cuts = [{"type": "shell", "at": q} for q in p["shells"]]
+        L.append(f"  keep it: parts=[{{\"name\": ..., \"bone\": \"Head\", \"cut\": {json.dumps(cuts)}}}] (then its own cage; all of the piece, nothing of the body)")
     if len(r["pieces"]) > LINES:
-        L.append(f"- and {len(r['pieces']) - LINES} smaller ones (all under `dropped`)")
+        L.append(f"- and {len(r['pieces']) - LINES} smaller ones: settle these and call again, it names the next")
     if r["crumbs"]:
         L.append(f"- and {r['crumbs']} crumbs too small to see")
     return "\n".join(L + ["Or rebuild one as a primitive (items), or leave it out knowingly and say so in your decisions."]) + "\n"
@@ -199,18 +238,51 @@ def walls(P, height, H):
     return np.where(tall >= WALL * H, tall, 0.0)
 
 
+def _inside(P, built, cell):
+    """how far round each point what is built closes (the winding number: 1 inside it, 0 outside, a cage's open end counted for what it
+    closes). Each cell's triangles stand as one, so P must lie further than a cell or so from the skin"""
+    T = np.concatenate([m.tri for m, *_ in built]); n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]) / 2; area = np.linalg.norm(n, axis=1)
+    at = np.unique(np.floor(T.mean(1) / cell).astype(np.int64) @ [1, 1 << 20, 1 << 40], return_inverse=True)[1].ravel()
+    add = lambda w: np.bincount(at, w); n = np.array([add(n[:, k]) for k in range(3)]).T; c = np.array([add(area * T.mean(1)[:, k]) for k in range(3)]).T / np.maximum(add(area), 1e-30)[:, None]
+    out = np.empty(len(P))
+    for k in range(0, len(P), 256):
+        r = c[None] - P[k:k + 256, None]; out[k:k + 256] = (np.einsum("abc,bc->ab", r, n) / np.maximum(np.einsum("abc,abc->ab", r, r), 1e-30) ** 1.5).sum(1)
+    return out / (4 * np.pi)
+
+
+def _outside(P, up, dist, built, H):
+    """which of these points lie outside what is built. up: outside by the normal of the nearest skin, which holds near it; further off
+    the nearest skin may be an edge (the neck a first cage ends at, the corner of a pit) whose normal says nothing"""
+    cell = SEEN * H; f = np.nonzero(dist > 1.5 * cell)[0]; up = up.copy()
+    if len(f):
+        _, one, of = np.unique((np.floor(P[f] / cell).astype(np.int64) @ [1, 1 << 20, 1 << 40]) * 2 + up[f], return_index=True, return_inverse=True)
+        up[f] = (_inside(P[f][one], built, cell) < 0.5)[of.ravel()]
+    return up
+
+
 def places(P, N, off, tall, H) -> list:
     """points grouped into places (nearer than SEEN of each other: one), those worth a line, biggest first. off: how far from
-    everything built where no ray reaches (+ outside), else 0; tall: how high the wall it is on"""
-    out = []
+    everything built where no ray reaches (+ outside), else 0; tall: how high the wall it is on. What stands out and what goes in
+    are never one place: a slot drawn too wide and too shallow is a lump at its sides and a pit at its floor, each with its measure"""
+    from scipy.spatial import cKDTree
+    groups = []
     for on in _joined(P, SEEN * H):
+        out, in_, flat = on[off[on] > 0], on[off[on] < 0], on[off[on] == 0]
+        if not (len(out) and len(in_)):
+            groups.append(on); continue
+        near = cKDTree(P[out]).query(P[flat])[0] < cKDTree(P[in_]).query(P[flat])[0]      # a wall goes with what it leads to
+        for part in (np.r_[out, flat[near]], np.r_[in_, flat[~near]]):
+            groups += [part[g] for g in _joined(P[part], SEEN * H)]
+    found = []
+    for on in groups:
         Q = P[on]; box = np.array([Q.min(0), Q.max(0)]); far = off[on][off[on] != 0]
         if np.linalg.norm(box[1] - box[0]) < SEEN * H:
             continue
-        lump = np.median(far) > 0 if len(far) else np.einsum("ij,ij->i", Q - Q.mean(0), N[on]).mean() > 0      # a lump's walls face away from its middle
-        out.append({"centre": box.mean(0), "box": box, "kind": "missing" if len(far) else "flat", "is": "lump" if lump else "pit",
-                    "mm": round(1000 * float(np.abs(far).max() if len(far) else tall[on].max()))})
-    return sorted(out, key=lambda a: -np.linalg.norm(np.ptp(a["box"], axis=0)))
+        lump = far[0] > 0 if len(far) else np.einsum("ij,ij->i", Q - Q.mean(0), N[on]).mean() > 0      # a lump's walls face away from its middle
+        most = float(np.abs(far).max() if len(far) else tall[on].max())
+        found.append({"centre": box.mean(0), "box": box, "kind": "missing" if len(far) else "flat", "mm": round(1000 * most),
+                      "is": "pit" if not lump else "bare" if len(far) and most > BARE * H else "lump"})
+    return sorted(found, key=lambda a: -np.linalg.norm(np.ptp(a["box"], axis=0)))
 
 
 def missing(full: Mesh, sources, built, eyes=(), hole=None) -> list:
@@ -237,7 +309,8 @@ def missing(full: Mesh, sources, built, eyes=(), hole=None) -> list:
     if not len(on):
         return []
     Q, Qn = (np.concatenate(a) for a in zip(*skins)); dist, i = cKDTree(Q).query(P[on])
-    off = np.where(lost[on], np.where(np.einsum("ij,ij->i", P[on] - Q[i], Qn[i]) > 0, dist, -dist), 0.0)
+    off = np.zeros(len(on)); f = lost[on]; up = np.einsum("ij,ij->i", P[on][f] - Q[i][f], Qn[i][f]) > 0
+    off[f] = np.where(_outside(P[on][f], up, dist[f], built, H), dist[f], -dist[f])
     return [_told(a, lo, hi, eyes) for a in _pairs(places(P[on], N[on], off, tall[on], H), H)]
 
 
@@ -269,7 +342,7 @@ def _rod(it, n=32) -> Mesh:
 
 
 def left_out(d: Path, parts=(), extrusion=0.012, reach=0.03) -> dict:
-    """{places, uncaged, reach_mm} for the pressed body in d (a sculpt's folder) with its primitives and those of its parts
+    """{places, uncaged, reach_mm, failed: what could not be looked at, in words} for the pressed body in d (a sculpt's folder) with its primitives and those of its parts
     that are pressed (parts: their names; the caller knows which are of today's cages)"""
     full, low = Mesh.load(d / "high.ply"), Mesh.load(d / "low.ply"); P = json.loads((d / "props.json").read_text()) if (d / "props.json").exists() else {}
     G = json.loads((d / "low_groups.json").read_text()) if (d / "low_groups.json").exists() else {}; hole = None
@@ -278,38 +351,55 @@ def left_out(d: Path, parts=(), extrusion=0.012, reach=0.03) -> dict:
         hole = np.asarray(G["mouth_inside"], float)[cKDTree(read_ply(d / "low.ply")[0]).query(low.V)[1]]
     built = [(low, extrusion, reach - extrusion)]; eyes = P.get("eyes", [])
     built += [(_ball(e), 0.015, 0.03) for e in eyes] + [(_rod(i) if i["type"] == "cylinder" else _ball(i), 0.015, 0.03) for i in P.get("props", [])]
-    sources, uncaged = [full], []                              # the bake's own numbers for a primitive: 15 mm out, 45 in all
+    sources, uncaged, failed, unread = [full], [], [], False                              # the bake's own numbers for a primitive: 15 mm out, 45 in all
     if P:
         body = Mesh.load(d / "high_body.ply"); sources = [body]; kept = [body]
         for c in P.get("cut_parts", []):
-            piece = Mesh.load(d / c["file"]); kept.append(piece)
-            if c["name"] in parts:
+            try:
+                piece = Mesh.load(d / c["file"])
+            except Exception as e:
+                failed.append(f"part {c['name']}: its file {c['file']} can't be read ({type(e).__name__}: {e}); nor are dropped loose pieces looked for"); unread = True; continue
+            if not len(piece.F):
+                failed.append(f"part {c['name']}: its cut kept nothing of the sculpt, so it is in nothing you build. Cut it again"); continue
+            kept.append(piece)
+            if c["name"] not in parts:
+                uncaged.append(c["name"]); continue
+            try:
                 e = c.get("extrusion", 0.006); built.append((Mesh.load(d / f"part_{c['name']}_low.ply"), e, c.get("reach", 0.02) - e)); sources.append(piece)
-            else:
-                uncaged.append(c["name"])
-        from .artretopo_run import _shape_mask
+            except Exception as e:
+                failed.append(f"part {c['name']}: its pressed mesh can't be read ({type(e).__name__}: {e}); press it again")
+        from .artretopo_run import cut_mask
         gone = ~np.isin(_key(full.V), np.concatenate([_key(k.V) for k in kept]))[full.F].any(1)     # neither kept nor in a cut: dropped
-        for sh in P.get("cut", []):
-            gone &= ~_shape_mask(full.tri.mean(1), sh)
-        if gone.any():
+        gone &= ~cut_mask(full, P.get("cut", []))
+        if gone.any() and not unread:
             sources.append(full.submesh(gone))
-    return {"places": missing(full, sources, built, eyes, hole), "uncaged": uncaged, "reach_mm": [round(1000 * extrusion), round(1000 * (reach - extrusion))]}
+    return {"places": missing(full, sources, built, eyes, hole), "uncaged": uncaged, "failed": failed,
+            "reach_mm": [round(1000 * extrusion), round(1000 * (reach - extrusion))]}
 
 
 def _key(V):
     return np.ascontiguousarray(np.asarray(V, "<f4") + 0.0).view("V12").ravel()
 
 
-def left_out_text(r: dict) -> str:
-    """empty when the build carries the sculpt"""
-    L = []
+def left_out_text(r: dict, assumed: bool = False) -> str:
+    """empty when the build carries the sculpt. assumed: the bake did not say how far it reached, so the measure is the default's"""
+    L = [f"LEFT OUT NOT FULLY CHECKED: {f}" for f in r.get("failed", [])]
+    if L:
+        L.append("Compare high with low by eye (retopo_look) for what the mesh lacks there.")
+    guess = "; ASSUMED, this bake is older and does not say" if assumed else ""
+    if assumed and not r["places"] and not L:
+        L.append("left out: nothing, if the bake reached 12 mm out of the skin and 18 mm in (assumed: this bake is older and does not say)")
     if r["places"]:
-        L.append(f"LEFT OUT: the sculpt shows these, the mesh does not (the bake reaches {r['reach_mm'][0]} mm out of the skin, {r['reach_mm'][1]} mm in). Draw each, or leave it knowingly:")
+        L.append(f"LEFT OUT: the sculpt shows these, the mesh does not (the bake reaches {r['reach_mm'][0]} mm out of the skin, {r['reach_mm'][1]} mm in{guess}). Draw each, or leave it knowingly:")
         for p in r["places"][:LINES]:
+            if p["is"] == "bare":
+                L.append(f"- no mesh there: {_line(p)}; nothing is built on this stretch, up to {p['mm']} mm from anything that is")
+                continue
             L.append(f"- {p['is']}: {_line(p)}; " + (f"up to {p['mm']} mm from anything built, the map can't reach it" if p["kind"] == "missing"
                                                      else f"its walls, {p['mm']} mm, are not in the mesh: the map only shades them"))
-        if len(r["places"]) > LINES:
-            L.append(f"- and {len(r['places']) - LINES} smaller ones (all under `left_out`)")
-    if r["uncaged"]:
+        rest = len(r["places"]) + r.get("more", 0) - LINES
+        if rest > 0:
+            L.append(f"- and {rest} smaller ones (press.json, `left_out`, has the biggest {KEPT} of all)")
+    if r.get("uncaged"):
         L.append(f"cut out as parts, no cage pressed yet, so in nothing built so far: {', '.join(r['uncaged'])}")
     return "\n".join(L) + ("\n" if L else "")

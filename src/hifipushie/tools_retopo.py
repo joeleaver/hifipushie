@@ -138,7 +138,7 @@ def retopo_primitives(name: str, eyes: list[dict] | None = None, items: list[dic
     """Rebuild eyeballs and held accessories as primitives and cut them out of the fused mesh (-> high_body.ply, the biggest part
     kept, every other piece it drops named: horns, teeth; props.json). eyes [{c, R}]; items [{name, type: cylinder|sphere, axis, c, R, length, bone: Head|Jaw}]; cut:
     your own cut shapes (default: each one grown by margin); parts [{name, cut: [shapes], bone, extrusion, reach,
-    near}]: soft pieces kept as their own (a comb, a wattle). Details: guide(topic="retopo_primitives")."""
+    near}]: soft pieces kept as their own (a comb, a wattle; a loose horn: {type: shell, at: a point on it}). Details: guide(topic="retopo_primitives")."""
     from . import artretopo_leftout as Lo, artretopo_run as R, artretopo_study as St
     rep = R.props(name, eyes, items, cut, margin, parts); dropped = Lo.dropped_text(rep.pop("dropped"))
     p, txt = St.views(name, "body", ("front", "side"), style="clay")

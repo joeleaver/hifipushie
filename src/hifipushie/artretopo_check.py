@@ -34,9 +34,9 @@ def check_input(m: Mesh) -> dict:
     if out["open_edges"]:
         faults.append(f"{out['open_edges']} open edges: the sculpt isn't watertight (slices give open chains, dropped)")
     if len(parts) > 1:
-        from .artretopo_leftout import pieces, pieces_text
+        from .artretopo_leftout import or_words, pieces, pieces_text
         faults.append(f"{len(parts)} separate parts (the biggest has {max(parts.values())} triangles). Besides it: "
-                      f"{pieces_text(pieces(m, lab, max(parts, key=parts.get)))}. Slices pick regions by a point, so loose bits do them no harm, but "
+                      f"{pieces_text(or_words(pieces, m, lab, max(parts, key=parts.get)))}. Slices pick regions by a point, so loose bits do them no harm, but "
                       "retopo_primitives keeps only the biggest: settle for each whether it is an eye, a prop, a part of its own, or left out")
     if out["mirror_error_p95"] > 0.02 * size[2]:
         faults.append(f"not mirror-symmetric about x = 0 (95% of mirrored vertices within {out['mirror_error_p95']}): "
