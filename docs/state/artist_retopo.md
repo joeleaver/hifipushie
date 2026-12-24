@@ -9,6 +9,8 @@ Scraps); its lessons are in retopo_guide.md (the playbook) and the tools. Ledger
   PIL; no trimesh / shapely / cv2), blender_artretopo_*.py,
   tools_retopo.py (18 tools: start, look, slices, measure, check, fit, fit_cylinder, primitives, cage, press, bake,
   fill, assemble, compare, armature, rom, lod, report), tests/test_artretopo.py.
+- **Before landing a change to this code** (`artretopo_*`, `blender_artretopo_*`, `tools_retopo.py`): besides `bin/suite`, run its slow tests,
+  which the suite's fast tier skips, on the same head: `/mnt/data/hifipushie/bin/capped uv run pytest -q -m slow tests/test_artretopo*.py`.
 - Folded in from Hettie (oxidegen, 11-17): its rules are in the guide. Weights module: blender_artretopo_weights.py.
 - Playbook: guide(topic="retopo") = src/hifipushie/retopo_guide.md; worked cages: examples/retopo/{mabel,scraps}_cage.py
   (guide topics retopo_mabel / retopo_scraps). Blind kit: docs/blind/artist_retopo.md.
