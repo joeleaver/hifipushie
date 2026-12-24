@@ -12,10 +12,14 @@ Between that row and the shell's root, rows are added, STEP or less apart round 
 through the ball, and that part comes into view when the lid shuts, however well it hides at rest.
 Where the cage goes on past a row's ends inside the ball (a lid drawn as closed rings), it goes in straight beneath them: from
 anywhere else it draws the lid's corners down over the eye.
+Up, shut and round the ball are all told square to the lid's hinge: the eye's own `axis` (`cage.eyes`, from retopo_primitives) where it is
+set aslant, else a level one.
 What moves with the lid by more than half is noted in `cage.drawn`: a drawn lid however near the brow it lies, never the sculpt's skin."""
 from __future__ import annotations
 
 import numpy as np
+
+from .artretopo_extra import above, hinged
 
 LINING = 0.96               # of R: how far out the lining's first row lies
 UNDER = 0.85                # of R: how deep what goes on past the lid's ends lies beneath them
@@ -119,7 +123,7 @@ def rows(F, V, part, shut) -> tuple:
         sides.append(side)
     if edge is None or len(sides) != 2 or any(len(s) != len(edge) for s in sides):
         raise ValueError("lid: no edge found in the group: a lid is rows of vertices from corner to corner, all in the group: a shell over the ball, its edge, and "
-                         "at least one row of lining behind the edge")
+                         "at least one row of lining behind the edge. Rows that lean belong to an eye set aslant: retopo_primitives eyes=[{c, R, \"axis\"}] says how far")
     return edge, *sides
 
 
@@ -129,7 +133,8 @@ def put(cage, line, centre, R, group="lid", off=0.04, lift=0.002, hold=0.012, fa
     if off <= 0 or hold <= 0:
         raise ValueError(f"lid: off {off} (of R, outside the ball), hold {hold} (metres): both more than 0")
     c, d, line = np.asarray(centre, float), np.asarray(facing, float), np.asarray(line, float); d = d / np.linalg.norm(d); r = (1 + off) * R
-    up = np.array([0, 0, 1.0 if group == "lid" else -1.0]); at = lambda i: np.asarray(cage.V[i], float) - c
+    own = min((e for e in hinged(cage.eyes) if np.linalg.norm(c - e["c"]) < R), key=lambda e: np.linalg.norm(c - e["c"]), default={})
+    up = above(own.get("axis")) * (1.0 if group == "lid" else -1.0); at = lambda i: np.asarray(cage.V[i], float) - c
     part = min(_sheets(cage.groups[group], cage.F), key=lambda s: np.linalg.norm(np.mean([at(i) for i in s], axis=0)))
     edge, a, b = rows(cage.F, cage.V, part, lambda i: np.arctan2(at(i) @ up, at(i) @ d)); far = lambda s: np.mean([np.linalg.norm(at(i)) for i in s])
     shell, lining = (a, b) if far(a) > far(b) else (b, a); run = line[-1] - line[0]

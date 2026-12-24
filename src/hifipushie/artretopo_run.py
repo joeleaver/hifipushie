@@ -27,6 +27,7 @@ from . import artretopo_lines as lines_
 from . import artretopo_made as made
 from . import artretopo_mouth as mouth_
 from .artretopo_cage import X, Y, Z, Cage, az
+from .artretopo_extra import hinged
 from .artretopo_mesh import Mesh, write_ply
 from .artretopo_sculpt import Sculpt, fit_sphere
 from .artretopo_state import Run, folder, sha, work
@@ -87,13 +88,13 @@ def _shape_mask(P, sh) -> np.ndarray:
 def props(name: str, eyes=None, items=None, cut=None, margin: float = 0.006, parts=None) -> dict:
     """(parts: [{name, cut: [shapes], bone, extrusion, reach, near}]: extrusion / reach for its bake, near: how far
     up from the body its texels are invented, its base reading the skin)"""
-    """eyes: [{c, R}] spheres (from fit_sphere); items: [{type: cylinder|sphere, axis, c, R, length, bone}] the props
+    """eyes: [{c, R}] spheres (from fit_sphere; "axis" for an eye set aslant: artretopo_extra.hinged); items: [{type: cylinder|sphere, axis, c, R, length, bone}] the props
     (bone "Head" or "Jaw": a prop held in the teeth rides the jaw); cut: extra cut shapes (default: every eye and item
     grown by margin); parts: [{name, cut: [shapes], bone}] soft parts of the sculpt kept as pieces of their own
     (part_<name>.ply: a comb, a wattle; skin within 2.5 cm of one keeps its bake, its holes filled smoothly). Writes props.json and
     high_body.ply (the biggest part left after the cut)."""
     d = work(name)
-    eyes = eyes or []; items = items or []
+    eyes = hinged(eyes or []); items = items or []
     shapes = list(cut) if cut else (
         [{"type": "sphere", "c": e["c"], "R": e["R"] + margin} for e in eyes]
         + [{"type": "cylinder", "axis": it["axis"], "c": it["c"], "R": it["R"] + margin,
@@ -157,7 +158,7 @@ def cage(name: str, code: str, part: str | None = None) -> dict:
     else:
         body = Sculpt(d / "high_body.ply") if P0 else full
     c = Cage(full, body)
-    P = P0 or {"eyes": [], "props": []}
+    P = P0 or {"eyes": [], "props": []}; c.eyes = P["eyes"]
     n = 1 + max([int(p.stem[len(stem) + 2:]) for p in d.glob(f"{stem}_v*.py") if p.stem[len(stem) + 2:].isdigit()] or [0])
     passed = [] if part else made.gate_shut(d, UNTESTED_CAGES)
     if passed:

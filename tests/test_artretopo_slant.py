@@ -1,0 +1,156 @@
+"""Artist retopo: an eye set aslant. Its lids' hinge leans, and the cage's lid, the press, the rig and the lid check all turn about that one
+hinge (artretopo_extra.hinged). Made-up balls; the lid is drawn in the eye's own frame: along its hinge, and round it from the front up."""
+import json
+
+import numpy as np
+import pytest
+
+from hifipushie import artretopo_extra as X
+from hifipushie.artretopo_cage import Cage
+from hifipushie.artretopo_mesh import Mesh, read_ply
+from hifipushie.artretopo_sculpt import Sculpt
+from hifipushie.artretopo_steps import blender
+from test_artretopo_extra import EYES, J0, OUT, _ball, _figure, _ply, _rom
+
+C, R = np.array([0.1, -0.12, 0.6]), 0.05
+MIRROR = np.array([-1.0, 1, 1])
+
+
+def _axis(deg):
+    """the left eye's hinge, its outer corner deg higher than the inner one"""
+    a = np.radians(deg); return np.array([np.cos(a), 0, np.sin(a)])
+
+
+def _eyes(deg, said=True):
+    e = [{"c": C.tolist(), "R": R}, {"c": (C * MIRROR).tolist(), "R": R}]
+    return [{**e[0], "axis": _axis(deg).tolist()}, e[1]] if said else e
+
+
+def _ball_at(deg, el, across):
+    """points of the unit ball: el degrees round the hinge from the front up, `across` along it (-1 .. 1)"""
+    h = _axis(deg); up = np.array([-h[2], 0, h[0]]); e = np.radians(el); s = np.sqrt(1 - across ** 2)
+    return across[:, None] * h + (s * np.sin(e))[:, None] * up - (s * np.cos(e))[:, None] * [0, 1.0, 0]
+
+
+def _turned(w, axis, deg):
+    """w, each turned deg (one, or one each) about the axis"""
+    a = np.radians(np.broadcast_to(deg, len(w)))[:, None]; return w * np.cos(a) + np.cross(axis, w) * np.sin(a) + np.outer(w @ axis, axis) * (1 - np.cos(a))
+
+
+def _brow(deg):
+    """a brow that is the lid, drawn on the ball itself as subdividing leaves it: whole up to 95 degrees round, then handed over to the head by 130.
+    (directions, shares, how far along the hinge)"""
+    el, s = (g.ravel() for g in np.meshgrid(np.linspace(15, 130, 60), np.linspace(-0.95, 0.95, 60)))
+    share = 1 - X.ramp(el, 95, 130); return _ball_at(deg, el, s), share, s
+
+
+def _shut(Q, c, share, axis):
+    """how far from the ball's centre (x R) the skin lies when the lid has turned shut: each point shared between the head and the lid"""
+    w = Q - c; return np.linalg.norm((1 - share)[:, None] * w + share[:, None] * _turned(w, axis, X.SHUT), axis=1) / R
+
+
+def measure(deg, said=True):
+    """[(skin inside the ball when shut: %, deepest mm; how far the skin at the lid's corners stands off the ball at rest: mm)] left, right"""
+    d, share, s = _brow(deg); out = []
+    for m, turn in ((np.ones(3), _axis(deg)), (MIRROR, _axis(deg) * [1, -1, -1])):
+        c = C * m; Q = X.over_ball(c + R * d * m, d * m, share, _eyes(deg, said)); r = _shut(Q, c, share, turn)
+        out.append((100 * (r < 0.995).mean(), 1e3 * R * max(0, 1 - r.min()), 1e3 * R * (np.linalg.norm(Q - c, axis=1)[abs(s) > 0.7].max() / R - 1)))
+    return np.array(out)
+
+
+@pytest.mark.parametrize("deg", (0, 15, 30, -20))
+def test_a_slanted_lids_skin_clears_the_ball_and_its_corners_stay_down(deg):
+    """as a level eye's do: 1 % of the skin half a mm inside the ball, the corners 2 mm off it. Held as if the hinge were level: 7 % at 15 degrees
+    and 11 % at 30, 2.3 mm deep, and the corners 5 to 6 mm off, a flap"""
+    got = measure(deg); print("slant", deg, got.round(2).tolist()); assert np.allclose(got[0], got[1])            # the two eyes mirrored
+    assert np.allclose(got[0], measure(0, False)[0], atol=1e-6) and got[0][0] < 1.1 and got[0][1] < 0.5 and got[0][2] < 2, got
+
+
+# ---- Cage.lid
+def _drawn(c, deg, m=np.ones(3), low=False):
+    """a lid as rows round the leaning hinge: root, shell, edge, lining; returns the edge's row"""
+    rows = []; s = np.sin(np.radians([-60, -30, 0, 30, 60])); f = -1 if low else 1
+    for el, r in ((110, 1.05), (75, 1.05), (12, 1.05), (30, 0.95)):
+        rows.append([c.add(C * m + R * r * p * m) for p in _ball_at(deg, np.full(5, f * el), s)])
+    for a, b in zip(rows, rows[1:]):
+        c.F += [[a[k], a[k + 1], b[k + 1], b[k]] for k in range(4)]
+    c.pin(*rows); c.groups["lid_low" if low else "lid"] = {i: 1.0 for r in rows for i in r}; return rows
+
+
+def lid_slip(deg, m=np.ones(3), low=False, said=True):
+    """a lid's edge put on a line that leans as the eye does: how far (mm) the edge and the shell's row beside it slid along the hinge"""
+    side = np.linspace(0, 2 * np.pi, 9)[:-1]; ball = [[0, 0, 1.0], [0, 0, -1.0]] + [[np.cos(a), np.sin(a), 0] for a in side]
+    tri = [t for k in range(8) for t in ((0, 2 + k, 2 + (k + 1) % 8), (1, 2 + (k + 1) % 8, 2 + k))]
+    c = Cage(Sculpt(Mesh(C * m + 0.5 * R * np.array(ball), np.array(tri)))); c.eyes = _eyes(deg, said); rows = _drawn(c, deg, m, low)
+    s = np.linspace(-0.8, 0.8, 5); h = _axis(deg); up = np.array([-h[2], 0, h[0]]); f = -1 if low else 1; line = C * m + R * (s[:, None] * h + 0.2 * f * up - 2 * np.array([0, 1.0, 0])) * m
+    edge = c.lid(line, C * m, R, "lid_low" if low else "lid"); w = lambda ids: (np.array([c.V[i] for i in ids]) - C * m) * m
+    assert sorted(edge) == sorted(rows[2]); E, S = w(edge), w(rows[1] if edge == rows[2] else rows[1][::-1]); lift = E @ up * f - 0.2 * R
+    return 1e3 * abs(E @ h - R * s).max(), 1e3 * abs(lift - 0.002).max(), 1e3 * abs(S[2] @ h), 1e3 * (S[2] - E[2]) @ up * f
+
+
+@pytest.mark.parametrize("low", (False, True))
+@pytest.mark.parametrize("deg", (15, 30))
+def test_a_slanted_lids_edge_and_the_row_beside_it_go_round_its_own_hinge(deg, low):
+    """moved straight up instead, the shell's row slid 3 mm toward a corner at 15 degrees; at 30 the edge was not found"""
+    level = lid_slip(0, low=low)
+    for m in (np.ones(3), MIRROR):
+        got = lid_slip(deg, m, low); print("lid", deg, np.round(got, 3)); assert np.allclose(got, level, atol=1e-6)
+
+
+# ---- one hinge for all
+def _lids(eyes, **more):
+    return X.resolve({"lids": {"upper": {}, "lower": {}, **more}}, eyes)
+
+
+def test_the_bones_turn_about_the_eyes_own_hinge():
+    for eyes in (_eyes(30), _eyes(30)[::-1], [_eyes(30, False)[0], {**_eyes(30)[1], "axis": (_axis(30) * -MIRROR).tolist()}]):        # said by either eye, either way along it
+        j = _lids(eyes); by = {e["bone"]: np.array(e["x"]) for e in j["extra"]}
+        assert np.allclose(by["LeftEyeLid"], _axis(30)) and np.allclose(by["RightEyeLid"], _axis(30) * [1, -1, -1])
+        assert np.allclose(by["LeftEyeLidLow"], -_axis(30)) and np.allclose(by["RightEyeLidLow"], -_axis(30) * [1, -1, -1])
+        for e in X.hinged(eyes):
+            assert np.allclose(e["axis"], j["lids"]["eyes"]["Left" if e["c"][0] > 0 else "Right"]["axis"])                             # the press's is the bones'
+    level = _eyes(0, False); assert X.hinged(level) == level and X.hinged(X.hinged(_eyes(30))) == X.hinged(_eyes(30))
+
+
+def test_two_hinges_that_disagree_are_refused():
+    tilt = lambda d: _axis(d).tolist()
+    for eyes, axis, says in ((_eyes(0, False), tilt(20), "leans 20 degrees .*a level one"), (_eyes(30), [1, 0, 0], "leans 30 degrees .*the eye's own"),
+                             (_eyes(30), tilt(-30), "leans 60 degrees")):
+        with pytest.raises(ValueError, match=says):
+            _lids(eyes, axis=axis)
+    both = _eyes(30); both[1]["axis"] = tilt(30)                                     # the left eye's, copied: the right one leans the other way
+    with pytest.raises(ValueError, match="no mirror images"):
+        X.hinged(both)
+    with pytest.raises(ValueError, match="not a hinge"):
+        X.hinged([{"c": C.tolist(), "R": R, "axis": [0, 0, 1]}])
+    assert _lids(_eyes(30), axis=tilt(32)) and _lids(_eyes(0, False), axis=[0.88, 0.47, 0]) and _lids([], axis=tilt(20), c=C.tolist(), R=R)      # close enough; turned, not leaning; no eye known
+
+
+# ---- Blender
+@pytest.mark.slow
+def test_the_press_holds_a_slanted_brow_clear_of_the_ball(tmp_path):
+    """a coarse brow that is the lid, subdivided into the ball; pressed, then shut"""
+    el, s = (g.ravel() for g in np.meshgrid(np.linspace(15, 130, 10), np.linspace(-0.9, 0.9, 9), indexing="ij")); u = _ball_at(30, el, s); n = len(u)
+    F = [[i * 9 + j, i * 9 + j + 1, (i + 1) * 9 + j + 1, (i + 1) * 9 + j] for i in range(9) for j in range(8)]; edge = {(a, b) for q in F for a, b in zip(q, q[1:] + q[:1])}
+    F += [[i + n for i in q[::-1]] for q in F] + [[b, a, a + n, b + n] for a, b in edge if (b, a) not in edge]; V = np.vstack([C + R * u, C + 0.8 * R * u])
+    share = 1 - X.ramp(el, 95, 130); _ply(tmp_path / "cage.ply", V, F); _ply(tmp_path / "high.ply", V, F)
+    (tmp_path / "cage_groups.json").write_text(json.dumps({"lid": {str(i): float(w) for i, w in enumerate(share)}})); (tmp_path / "cage_pinned.json").write_text(json.dumps(list(range(2 * n))))
+    (tmp_path / "cage_seams.json").write_text("[]")
+    blender("press", {"dir": str(tmp_path), "eyes": _eyes(30)[:1], "levels": 1, "relax": 0, "after": 1, "centre": C.tolist(), "scale": 0.2}, 4)
+    Q = read_ply(tmp_path / "low.ply")[0]; g = np.array(json.loads((tmp_path / "low_groups.json").read_text())["lid"]); r = np.linalg.norm(Q - C, axis=1) / R; w = (Q - C) / (r * R)[:, None]; h = _axis(30)
+    el = np.degrees(np.arctan2(w @ X.above(h), -w[:, 1])) % 360; on = (r > 0.95) & (abs(w @ h) < 0.85) & (g > 0.02) & (el > 22) & (el < 124)       # the outer face, off the slab's rim
+    got = _shut(Q, C, g, h)[on]; print("pressed, shut", on.sum(), got.min().round(4)); assert on.sum() > 500 and got.min() > 0.99            # as if level: 0.936, 13 % of it inside
+
+
+
+@pytest.mark.slow
+def test_a_slanted_lid_shuts_in_the_rig(tmp_path):
+    """half a shell over each ball, leaning with its eye, which looks partly outward; retopo_primitives alone was told the axis"""
+    d = tmp_path; _figure(d); lean = np.cos(np.radians(30)) * np.array(OUT) + [0, 0, 0.5]; eyes = [{**EYES[0], "axis": lean.tolist()}, EYES[1]]
+    v, q = _ball(1.05 * EYES[0]["R"], True)
+    for e, side, m in zip(EYES, "LR", (np.ones(3), MIRROR)):
+        x = lean * m / np.linalg.norm(lean); z = X.above(x); _ply(d / f"part_lid_{side}_low.ply", v @ np.array([x, np.cross(z, x), z]) + e["c"], q)
+    j = X.resolve({**J0, "lids": {"upper": {"shut": 90, "wide": 30}}}, eyes)
+    blender("rig", {"dir": str(d), "joints": j, "source": "low.ply", "parts": ["eye_0.ply", "eye_1.ply", "part_lid_L_low.ply", "part_lid_R_low.ply"]}, 4)
+    for side, r in _rom(d, ["lids_shut"])["lids"].items():
+        s = r["seen"]; print(side, s, r["sinks_mm"], r["lifts_mm"]); assert s["shut"] <= X.SEEN and s["wide"] > s["rest"] > s["half"] > 5 and r["lifts_mm"] < 0.1, (side, r)

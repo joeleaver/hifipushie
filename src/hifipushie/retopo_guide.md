@@ -327,7 +327,7 @@ smears when the head turns.
     A shell drawn without `c.lid` is told from the brow's skin by the brow lying over it: cage the brow too, and finely, or its colour is
     the sculpt's there (a brow that has lid shares itself isn't pressed: in 20 mm faces it lies too far off to tell, in 10 mm ones not). Better `c.lid`.
 - A brow that goes round the ball itself (its face 1.1 to 1.25 R from the centre) can BE the lid: `c.eye(..., brow=...)` with no `lid`, and shares in
-  `c.groups["lid"]` for the rim, pocket and skin. No second shell, so no ring shows, and it opens wide too. The share of an edge point: the degrees from it down
+  `c.groups["lid"]` for the rim, pocket and skin. No second shell, so no ring shows, and it opens wide too. The share of an edge point: the degrees (round the lids' hinge) from it down
   to the eye's lower edge below it, over the most any point has (that is `shut`); it fades over 65 degrees up the forehead and 15 mm past the corners, and below
   a corner by how far there is left to go. Shares that small at the corners leave the edge sagging when half shut, and slivers of ball at the corners
   when shut: give the ends most of the middle's share, they go down in front of the cheek. Nothing pinned there but the rim: the brow's skin keeps the
@@ -422,14 +422,18 @@ the part, 0.5 on its root ring):
 |---|---|---|
 | `"tail": [[x, y, z], ...]` root to tip, any number, on or off the centre line | Tail1.. under Hips | `tail` |
 | `"ears": [[x, y, z], ...]` the LEFT ear, root to tip | LeftEar1.., RightEar1.. under Head | `ear` |
-| `"lids": {"axis": [1, 0, 0], "upper": {"shut": 45, "wide": 15}, "lower": {...}}` the LEFT eye, either lid or both | LeftEyeLid (upper), LeftEyeLidLow, and the right ones, under Head | `lid`, `lid_low` |
+| `"lids": {"upper": {"shut": 45, "wide": 15}, "lower": {...}}` the LEFT eye, either lid or both | LeftEyeLid (upper), LeftEyeLidLow, and the right ones, under Head | `lid`, `lid_low` |
 Points run down the MIDDLE of the tail or ear, a joint where it should bend (3-5 for a tail). A tail or ear with neither
 its group nor a piece of its own (retopo_primitives parts) is refused; a lid needs one or the other too. Where the tail's share is a half or more, the thighs have none.
 A LID IS PART OF A BALL round the eyeball's centre, so that it slides over the eye: a skin fold or a half shell 3-5 % outside
 the ball (retopo_press leaves these groups where you draw them, not on the sculpt, and holds their outer face at least 3 %
 outside: subdividing draws a coarse shell inside),
 reaching far enough back under the brow to cover the eye when it has turned down. It hinges at the centre of the eyeball
-`retopo_primitives` knows; `axis` runs from corner to corner of the eye (turned, for an eye that faces outward);
+`retopo_primitives` knows, round a line from corner to corner of the eye: straight across; for an eye that faces outward a turned one,
+`"axis": [0.88, 0.47, 0]` in the lids. AN EYE SET ASLANT (one corner higher) has a leaning hinge, and `c.lid`, the press and the rig all shape
+the lid by it, so say it before the cage: `retopo_primitives(eyes=[{c, R, "axis": [0.87, 0, 0.5]}, {c, R}])`, from the inner corner to the outer
+one, z up; the other eye gets the mirrored one. The joints then need no `axis`; one that leans more than 5 degrees from the eye's is refused.
+A straight brow slanting over a level eye is no slanted eye: go by the eye's own corners.
 `shut` / `wide` are degrees from rest. In the game a POSITIVE turn about the bone's own x shuts any lid, upper or lower,
 left or right. Give the whole lid share 1: skin shared with the head is drawn into the ball as it turns, so let the
 hand-over lie off the ball. Its colour is the sculpt's nearest skin; the ball behind it keeps the sculpt's own eyeball colour (else
@@ -572,7 +576,7 @@ of near (and coloured within tol of rgb 0-255: pick an eye's white or yellow). R
 it is a ball).
 
 ### `retopo_primitives`
-`retopo_primitives(name, eyes=[{c, R}], items=[{name, type, axis, c, R, length, bone}], cut=None, margin=0.006,
+`retopo_primitives(name, eyes=[{c, R, axis}], items=[{name, type, axis, c, R, length, bone}], cut=None, margin=0.006,
 parts=[{name, cut: [shapes], bone}])`: writes props.json, high_body.ply (the sculpt minus the cut shapes, biggest part
 kept) and part_<name>.ply per part. cut shapes: {type: sphere, c, R} or
 {type: cylinder, axis, c, R, span: [lo, hi] along the axis, bounds: {"y": [lo, hi]} optional}. Shows the body.

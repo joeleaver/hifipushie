@@ -6,12 +6,15 @@ imported by the tools, and inside Blender as a sibling module). All optional, al
   "ears": [[x, y, z], ...]      the LEFT ear, root to tip: LeftEar1.. under Head, mirrored to the right.
   "lids": {"axis": [x, y, z], "upper": {"shut": deg, "wide": deg}, "lower": {...}, "c": [x, y, z], "R": radius}
                                 the LEFT eye's, mirrored: LeftEyeLid (upper), LeftEyeLidLow (lower) under Head. Either lid may
-                                be left out. axis: the hinge, across the eye (default: straight across, [1, 0, 0]; an eye
-                                that faces outward has a turned one). shut / wide: degrees from rest to shut and to wide open.
+                                be left out. axis: the hinge, across the eye (default: the eye's own, else straight across,
+                                [1, 0, 0]; an eye that faces outward has a turned one, one set aslant a leaning one). shut / wide: degrees from rest to shut and to wide open.
                                 c, R: only for an eyeball retopo_primitives does not know.
 A LID TURNS ABOUT THE EYEBALL'S CENTRE: anywhere else it sinks into the ball or lifts off it on the way down, so a `c` off
 the known ball's centre is refused. The bone's own x axis is the hinge, and a positive turn about it SHUTS the lid, upper
 or lower, left or right.
+THE HINGE IS ONE LINE FOR ALL (`hinged`). An eye set aslant says it where the eyeball is made, retopo_primitives eyes=[{c, R, "axis"}],
+because the cage's lids and the press come before the joints and are shaped by it: Cage.lid, over_ball, the bones and the closed-lid
+check all read it there. An eye that says none has a level one. Joints that lean more than AGREE from what the cage had are refused.
 
 What follows them: a piece of its own rides its bone whole (retopo_primitives "bone": "LeftEyeLid"); body skin follows the
 cage's groups `lid`, `lid_low`, `ear`, `tail` ({vertex: share}, both sides in one group). Bone heat is
@@ -26,6 +29,7 @@ import numpy as np
 SIDES = (("Left", 1), ("Right", -1))
 LIDS = {"upper": ("EyeLid", "lid"), "lower": ("EyeLidLow", "lid_low")}
 SHUT, WIDE = 45.0, 15.0
+AGREE = 5.0                         # degrees between two hinges that are still one: a lid pressed for a hinge that far off sinks 0.6 % of R deeper
 OFF = 0.02                          # how far (x R) a lid's hinge may lie off the ball's centre
 
 
@@ -44,12 +48,56 @@ def _hinge(axis):
     level direction out of the eye"""
     a = np.asarray(axis, float)
     if a.shape != (3,) or np.linalg.norm(a) < 1e-9 or abs(a[2]) > 0.7 * np.linalg.norm(a):
-        raise ValueError(f'joints "lids": axis {axis} is not a hinge across an eye: give the line from corner to corner, roughly '
+        raise ValueError(f'axis {axis} is not a hinge across an eye: give the line from corner to corner, roughly '
                          "level ([1, 0, 0] for an eye that faces straight ahead)")
     a = a / np.linalg.norm(a); out = np.cross(a, [0, 0, 1.0])
     if out @ [1, -1, 0] < 0:                    # the left eye looks ahead (-y), to the left (+x), or between
         a, out = -a, -out
     return a, out / np.linalg.norm(out)
+
+
+def _apart(a, b) -> float:
+    """degrees between two hinges, as lines"""
+    return math.degrees(math.acos(min(1.0, abs(float(np.dot(a, b))))))
+
+
+def hinged(eyes) -> list:
+    """the eyes ([{c, R}], some with "axis": the line from corner to corner of THAT eye, either way along it), each axis a unit vector
+    signed as the bones' x is: a positive turn about it shuts an upper lid. The eye across the midline from one that says its axis has
+    the mirrored one; two that both say one and are no mirror images are refused (the bones are mirrored). An eye without stays without"""
+    line = np.array([1, 1, 1.0]), np.array([-1, 1, 1.0]); right = [int(e["c"][0] < 0) for e in eyes]      # a line mirrors as a point does, a turn the other way
+    left = [None if e.get("axis") is None else _hinge(np.asarray(e["axis"], float) * line[r])[0] for e, r in zip(eyes, right)]; out = []
+    for i, e in enumerate(eyes):
+        own = left[i]
+        for j, f in enumerate(eyes):
+            if left[j] is not None and right[i] != right[j] and np.linalg.norm(np.multiply(f["c"], line[1]) - e["c"]) < e["R"]:
+                if own is not None and _apart(own, left[j]) > AGREE:
+                    raise ValueError(f"the eyes at {np.round(e['c'], 3).tolist()} and {np.round(f['c'], 3).tolist()}: their axes {e['axis']} and {f['axis']} are no mirror "
+                                     "images of each other, and the lids' bones are: give the left eye's alone")
+                own = left[j] if own is None else own
+        out.append(e if own is None else {**e, "axis": (own * [1, -1, -1] if right[i] else own).tolist()})
+    return out
+
+
+def above(axis) -> np.ndarray:
+    """the way up that is square to a hinge: where an upper lid comes from. Straight up for a level one, or none"""
+    if axis is None:
+        return np.array([0, 0, 1.0])
+    h = np.asarray(axis, float); u = np.array([0, 0, 1.0]) - h[2] * h; return u / np.linalg.norm(u)
+
+
+def _agreed(spec, ball, side):
+    """the left lid's hinge the joints ask for, or else the eye's own; refused where the cage's lids were shaped for another"""
+    own = None if ball is None or ball.get("axis") is None else np.asarray(ball["axis"]) * ([1, 1, 1] if side == "Left" else [1, -1, -1])
+    if spec.get("axis") is None:
+        return _hinge((1, 0, 0) if own is None else own)
+    a, out = _hinge(spec["axis"]); off = 0 if ball is None else math.degrees(math.asin(min(1, abs(a[2])))) if own is None else _apart(a, own)
+    if off > AGREE:
+        had = "a level one: retopo_primitives was given no axis for the eyes" if own is None else f"the eye's own, {own.round(3).tolist()} in retopo_primitives"
+        raise ValueError(f'joints "lids": axis {spec["axis"]} leans {off:.0f} degrees from the hinge the cage and the press shaped the lids for ({had}). Turned about another, '
+                         "they sink into the ball and leave the eye's corners. Say it once, there: retopo_primitives eyes=[{c, R, \"axis\": [x, y, z]}, ...] with the other "
+                         'arguments as before, then retopo_cage, retopo_press and the bake again, and leave "axis" out here; or, if the eye\'s own is right, just leave it out')
+    return a, out
 
 
 def _lids(spec, eyes) -> tuple[list, dict]:
@@ -61,7 +109,7 @@ def _lids(spec, eyes) -> tuple[list, dict]:
             v = spec[k] or {}; t = {"shut": float(v.get("shut", SHUT)), "wide": float(v.get("wide", WIDE))}; turn[k] = t
             if set(v) - {"shut", "wide"} or not 0 < t["shut"] <= 180 or not 0 <= t["wide"] <= 90:
                 raise ValueError(f'joints "lids" {k}: {{"shut": 0-180, "wide": 0-90}}, both degrees from the rest pose, both positive')
-    axis, out = _hinge(spec.get("axis", (1, 0, 0))); bones, balls = [], {}
+    bones, balls, eyes = [], {}, hinged(eyes)
     for side, sg in SIDES:
         flip = np.array([sg, 1, 1]); mine = [e for e in eyes if e["c"][0] * sg > 0]
         want = None if spec.get("c") is None else np.asarray(spec["c"], float) * flip
@@ -75,7 +123,7 @@ def _lids(spec, eyes) -> tuple[list, dict]:
             raise ValueError(f'joints "lids": no {side.lower()} eyeball is known: give retopo_primitives eyes=[{{c, R}}], or "c" and "R" here')
         else:
             c, R = want, float(spec["R"])
-        x, look = axis * [1, sg, sg], out * flip                     # a turn mirrors as a turn does
+        axis, out = _agreed(spec, ball, side); x, look = axis * [1, sg, sg], out * flip                     # a turn mirrors as a turn does
         balls[side] = {"c": c.tolist(), "R": R, "look": look.tolist(), "axis": x.tolist()}
         bones += [{"bone": side + LIDS[k][0], "parent": "Head", "head": c.tolist(), "tail": (c + look * R * 1.1).tolist(),
                    "x": (x if k == "upper" else -x).tolist()} for k in LIDS if k in turn]
@@ -159,7 +207,8 @@ CORNER = (0.45, 0.65)                # a lid's corners: from here to there along
 
 
 def over_ball(P, N, share, balls, beside=None, up=1, clear=CLEAR, turn=SHUT) -> np.ndarray:
-    """P with the lids' skin kept clear of the eyeball (balls: [{c, R}], each point's nearest), moved only along the ball's own
+    """P with the lids' skin kept clear of the eyeball (balls: [{c, R}], each point's nearest; "axis" where the
+    eye is set aslant: `hinged`), moved only along the ball's own
     radius. Subdividing draws a coarse half shell inside the ball it was drawn round, pinned or not, and the ball then shows
     through the lid at every turn.
       the outer face and the edge: `clear` x R outside, at least.
@@ -173,18 +222,21 @@ def over_ball(P, N, share, balls, beside=None, up=1, clear=CLEAR, turn=SHUT) -> 
     if not len(balls):
         return P.copy()
     C_, R_ = np.array([b["c"] for b in balls], float), np.array([b["R"] for b in balls], float)
-    k = (np.linalg.norm(P[:, None] - C_, axis=2) / R_).argmin(1); d = P - C_[k]; r = np.linalg.norm(d, axis=1); u = d / np.maximum(r, 1e-9)[:, None]
+    balls = hinged(balls); k = (np.linalg.norm(P[:, None] - C_, axis=2) / R_).argmin(1); d = P - C_[k]; r = np.linalg.norm(d, axis=1); u = d / np.maximum(r, 1e-9)[:, None]
     r = r / R_[k]; face = (N * u).sum(1); whole = ramp(share, 0.9, 1.0); part = (share > 0.01) if beside is None else (share > 0.01) | np.asarray(beside, bool)
     drawn = np.abs(1 - share + share * np.exp(1j * math.radians(turn)))
     out = whole * ramp(face, -0.1, 0.3) * (r > 0.8) * np.maximum(1 + clear - r, 0)
     tuck = whole * ramp(-face, 0.1, 0.5) * (r < 1 + clear) * np.minimum(1 - clear - r, 0)
-    end = np.zeros(len(P))
-    for b in np.unique(k):                                  # the hinge: level, and square to the way the lid lies from the ball's centre
+    end, rise = np.zeros(len(P)), u[:, 2].copy()              # how far along the hinge, and how far up square to it
+    for b in np.unique(k):
+        h = balls[b].get("axis")
+        if h is not None:
+            end[k == b] = np.abs(u[k == b] @ h); rise[k == b] = u[k == b] @ above(h); continue
         lid = (k == b) & (share > 0.9) & (r > 0.8) & (r < 1.3) & (np.abs(face) > 0.3)
-        if lid.any():
+        if lid.any():                                       # the eye says none: level, and square to the way the lid lies from the ball's centre
             m = u[lid].mean(0); h = np.array([-m[1], m[0], 0.0]); h /= max(np.linalg.norm(h), 1e-9); end[k == b] = np.abs(u[k == b] @ h)
     to = (1 + clear * (1 - ramp(end, *CORNER))) / np.sqrt(end ** 2 + (1 - end ** 2) * drawn ** 2)          # only what lies square to the hinge is drawn in
-    over = part * (1 - whole) * ramp(u[:, 2] * up, 0.3, 0.5) * ramp(r, 0.7, 0.85) * np.maximum(to - r, 0)
+    over = part * (1 - whole) * ramp(rise * up, 0.3, 0.5) * ramp(r, 0.7, 0.85) * np.maximum(to - r, 0)
     return P + u * ((out + tuck + over) * R_[k])[:, None]
 
 

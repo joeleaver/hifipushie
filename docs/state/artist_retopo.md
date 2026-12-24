@@ -48,6 +48,7 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Mabel's redrawn eyes (/mnt/data/hifipushie/racer-mabeleyes, eyes.jpg): the brow IS the lid (`c.eye(brow=)`, no shell), accepted 12-23. Left: half shut, white
   climbs at the outer corner; wide, a notch at the lid's outer end; low detail: that notch at rest, facets on the nose side, a dark step at the corner when shut.
 - Mabel: creases under the jaw when the head turns. An eye's support lies nearer than `out` on a flat face; moving it moves every character's.
-- `over_ball` takes a level lid hinge, `joints.lids.axis` may tilt; no fast test that the rig calls `own_lip`; a mouth sculpted with its lips
+- Eyes set aslant: one hinge, said in retopo_primitives `eyes=[{c, R, axis}]` (artretopo_extra.hinged), proved on made-up balls only (tests/test_artretopo_slant.py);
+  a brow that slants with no axis said is taken for a level eye, and nothing asks. No fast test that the rig calls `own_lip`; a mouth sculpted with its lips
   6 mm apart gets no dark inside and says nothing; nothing warns of a cage edge far longer than its neighbours (the skin along it sags).
 NEXT: `retopo_primitives` names the pieces it drops, and a report says which sculpt features neither the cage nor the normal map carries.

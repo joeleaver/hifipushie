@@ -136,7 +136,7 @@ def retopo_fit_cylinder(name: str, axis: str, at: list[float], pick: list[float]
 def retopo_primitives(name: str, eyes: list[dict] | None = None, items: list[dict] | None = None,
                       cut: list[dict] | None = None, margin: float = 0.006, parts: list[dict] | None = None):
     """Rebuild eyeballs and held accessories as primitives and cut them out of the fused mesh (-> high_body.ply, the biggest part
-    kept; props.json). eyes [{c, R}]; items [{name, type: cylinder|sphere, axis, c, R, length, bone: Head|Jaw}]; cut:
+    kept; props.json). eyes [{c, R}] (+ axis: corner to corner, an eye set aslant); items [{name, type: cylinder|sphere, axis, c, R, length, bone: Head|Jaw}]; cut:
     your own cut shapes (default: each one grown by margin); parts [{name, cut: [shapes], bone, extrusion, reach,
     near}]: soft pieces kept as their own (a comb, a wattle). Details: guide(topic="retopo_primitives")."""
     from . import artretopo_run as R, artretopo_study as St
