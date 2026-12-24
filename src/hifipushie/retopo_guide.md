@@ -333,7 +333,9 @@ smears when the head turns.
     A shell drawn without `c.lid` is told from the brow's skin by the brow lying over it: cage the brow too, and finely, or its colour is
     the sculpt's there (a brow that has lid shares itself isn't pressed: in 20 mm faces it lies too far off to tell, in 10 mm ones not). Better `c.lid`.
 - A brow that goes round the ball itself (its face 1.1 to 1.25 R from the centre) can BE the lid: `c.eye(..., brow=...)` with no `lid`, and shares in
-  `c.groups["lid"]` for the rim, pocket and skin. No second shell, so no ring shows, and it opens wide too. The share of an edge point: the degrees (round the lids' hinge) from it down
+  `c.groups["lid"]` for the rim, pocket and skin. No second shell, so no ring shows, and it opens wide too. Its line has to reach as far as the eye's own
+  edge at both corners, or the lid climbs there half shut and leaves a notch when wide: `c.eye` notes an end that stops short, and the place to trace it on to. No
+  further than that: past the eye's edge the skin beside it folds. The share of an edge point: the degrees (round the lids' hinge) from it down
   to the eye's lower edge below it, over the most any point has (that is `shut`); it fades over 65 degrees up the forehead and 15 mm past the corners, and below
   a corner by how far there is left to go. Shares that small at the corners leave the edge sagging when half shut, and slivers of ball at the corners
   when shut: give the ends most of the middle's share, they go down in front of the cheek. Nothing pinned there but the rim: the brow's skin keeps the

@@ -59,6 +59,7 @@ class Cage:
         self.drawn = set()                   # the vertices of the lids `lid` was given: the press never takes them for the sculpt's skin
         self.eyes = []                       # retopo_primitives' eyeballs [{c, R, axis}]: `lid` reads the hinge of an eye set aslant
         self.levels = 1                      # the `levels` retopo_press will be called with: `land` allows for it, and the note on long edges
+        self.openings = []                   # (centre, edge) of each eye `eye` drew: how far a lid over it has to reach
         self.pressed = True                  # False: a lid that is its own piece, which retopo_press leaves as drawn
 
     # ---- vertices

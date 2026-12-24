@@ -7,11 +7,15 @@ with room for a lid between brow and ball. Outside in:
   hole (yours, any count) -> loops `hold` from the support (half way where the hole is near) -> support (on the skin) -> rim -> pocket -> the lid's outer ring, or closed inside the ball.
 The support lies `out` aside of the RIM, which has already run on into the ball, so it is nearer than that to the line the eye shows: about half
 of `out` on a flat face. Only where the skin comes steeply forward beside the eye (a muzzle) is it `out` from the line itself, up along that skin.
+Where the brow IS the lid (no `lid`), its line has to reach as far along the hinge as the eye's own edge: `brow_note` says which end does not.
 Rim and support are pinned and landed: they come out where they are drawn."""
 from __future__ import annotations
 
 import numpy as np
 
+from .artretopo_extra import above, hinged
+
+SHORT = 0.06                # of R: a brow that is the lid and ends this much short of the eye's edge climbs at that corner half shut, and leaves a notch wide
 SINK = 0.001                # how far inside the ball the rim lies: nearly on it, so that the rim itself holds the edge the eye shows. Deeper, that edge
 #                             lies on the free skin before the rim, 2-3 mm off and in waves. No ring shows: the pocket goes on in the skin's own slope
 NEAR = 0.4                  # of R: where the hole's vertices lie this close to the edge, the rim has one straight across from each
@@ -76,11 +80,40 @@ def rim_points(edge, H, n, keep=(), near=0.0) -> np.ndarray:
     return np.array([fine[int(round(a[0] + g * j / s)) % m] for a, g, s in zip(at, gap, share) for j in range(s)])
 
 
+def hinge_of(edge, c, axis=None):
+    """(the hinge, the way out of the eye, up), square to each other: `axis`, the eye's own, or else level across the opening `edge`"""
+    up = above(axis); m = np.mean(np.asarray(edge, float) - c, axis=0); h = _unit(np.cross(up, m) if axis is None else np.asarray(axis, float))
+    f = np.cross(h, up); return h, f if f @ m > 0 else -f, up
+
+
+def ends_short(line, edge, c, axis=None) -> list:
+    """for both ends of a line across the eye: (which: "toward the nose" | "outward", metres it stops short of the opening's edge along the hinge (less than 0:
+    past it), the place level with that end round the hinge and as far out, where the edge ends)"""
+    h = hinge_of(edge, c, axis)[0]; line = np.asarray(line, float); x = (np.asarray(edge, float) - c) @ h; out = []
+    for k in (0, -1):
+        w = line[k] - c; s = np.sign((line[k] - line[-1 - k]) @ h) or 1.0; to = (s * x).max(); a = w - (w @ h) * h; r = np.linalg.norm(w)
+        out.append(("outward" if s * h[0] * c[0] > 0 else "toward the nose", float(to - s * (w @ h)), c + s * to * h + np.sqrt(max(r * r - to * to, 0)) * _unit(a)))
+    return out
+
+
+def _level(cage, p, w, h):
+    """the skin at p's own place along the hinge and level round it (w: from the ball's centre to p). The nearest skin would lie on past the eye's edge"""
+    a = _unit(w - (w @ h) * h); r = w @ a; t = np.asarray(cage.body.m.rays(p - r * a, a), float); t = t[t > 0]
+    return p + (t[np.argmin(abs(t - r))] - r) * a if len(t) else np.asarray(cage.closest(p), float)
+
+
+def brow_note(cage, brow, edge, c, R) -> list:
+    axis = next((e["axis"] for e in hinged(cage.eyes) if e.get("axis") is not None and np.linalg.norm(c - e["c"]) < 0.1 * R), None); h = hinge_of(edge, c, axis)[0]
+    return [f"eye at {c.round(3).tolist()}: the brow's line ends {1e3 * s:.0f} mm short of the eye's own edge along the hinge, at its end {side} ({brow[k].round(3).tolist()}). A brow "
+            f"that is the lid then climbs at that corner half shut, and leaves a notch when wide. If the brow goes on there, trace it on to about {_level(cage, p, p - c, h).round(3).tolist()}, level "
+            "with the eye's edge, and no further: past it the skin beside the eye folds" for k, (side, s, p) in zip((0, -1), ends_short(brow, edge, c, axis)) if s > SHORT * R]
+
+
 def build(cage, hole, centre, R, brow=None, n=12, out=0.008, gap=0.002, lid=None, hold=(0.02,)) -> dict:
     from .artretopo_trace import meets, splice
-    c = np.asarray(centre, float); edge = meets(cage.body, c, R, gap); ends = ()
+    c = np.asarray(centre, float); edge = meets(cage.body, c, R, gap); ends = (); cage.openings.append((c, edge))
     if brow is not None:
-        brow = np.asarray(brow, float); edge = splice(edge, brow); ends = brow[[0, -1]]
+        brow = np.asarray(brow, float); cage.notes += brow_note(cage, brow, edge, c, R) if lid is None else []; edge = splice(edge, brow); ends = brow[[0, -1]]
     P = rim_points(edge, np.array([cage.V[i] for i in hole]), n, ends, NEAR * R); axis = _unit(P.mean(0) - c)
     hood = np.zeros(n, bool) if brow is None else np.array([np.linalg.norm(brow - p, axis=1).min() < 0.003 for p in P])
     way = _outward(P, axis); slope = -way; old = P.copy()
