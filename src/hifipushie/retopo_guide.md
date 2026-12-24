@@ -635,11 +635,16 @@ parts=[{name, cut: [shapes], bone}], body=None)`: writes props.json, high_body.p
 names each with a cut to paste that takes the whole piece and nothing else; settle every one (a part, a primitive, or left out knowingly). cut shapes: {type: sphere, c, R} or
 {type: cylinder, axis, c, R, span: [lo, hi] along the axis, bounds: {"y": [lo, hi]} optional}: every triangle whose middle is inside; or
 {type: shell, at: [x, y, z]}: the whole loose piece with the skin at that point, every triangle of it and none of the body (refused when that
-skin is the body's, or when `at` is further than 1% of the sculpt's size from any). A part without a name, or whose cut keeps nothing, is refused;
+skin is the body's, or when `at` is further than 1% of the sculpt's size from any). A part without a name (or with one over 40 bytes), or whose cut keeps nothing, is refused;
 a refused call changes nothing. Shows the body.
-The body is the one connected piece of the sculpt, as it came, with most surface: the text says which, and your cuts never change it. NOT OBVIOUS:
-a dropped piece has half the surface of the kept one or more (a wide floor, a cloak): if that one is the character, `body=[x, y, z]`, a
-point on it. NOT a scrap: your cuts went right through the body and as much is lost as is kept: shrink them.
+Which piece is the body: the connected piece of the sculpt, as it came, that has both most surface and most triangles; the text says which, with its size.
+- "which piece is the body?" (nothing was changed; retopo_start says NOT SETTLED): the two measures name different pieces, a character on a floor of a few big
+  triangles, or beside a small prop meshed very finely. Both are named with size, place, triangles, surface and a point. Look (`retopo_look` mesh=high), then
+  make the same call with `body=` the character's point, and give it in every later call too. Asked of "the pieces your cuts split the body into": the same, or shrink the cuts.
+- `body=[x, y, z]`, a point on the body's skin, goes over both measures, always, and is kept in props.json. Of a body your cuts split, it keeps the piece the point is on.
+- Both measures can name the wrong piece (a floor or backdrop as finely meshed as the character, a cloak round it), and then nobody asks: read the first
+  DROPPED line and look at the picture. NOT OBVIOUS: a dropped piece has half the kept one's surface or triangles, or stands taller: if that one is the character, `body=` the point given.
+- NOT a scrap: your cuts went right through the body and much is lost with the smaller side: shrink them, or `body=` that side. "Next to nothing of the body is left": the cuts took it all but a crumb.
 
 ### `retopo_cage`
 `retopo_cage(name, code, part=None)`: code is Python run with: `c` (the Cage), `s` (the body sculpt), `full` (the whole sculpt), `low` (the pressed body, if any),

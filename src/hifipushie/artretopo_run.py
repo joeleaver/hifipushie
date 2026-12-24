@@ -93,14 +93,19 @@ def _in_bounds(P, sh) -> np.ndarray:
     return m
 
 
-def cut_mask(body: Body, shapes) -> np.ndarray:
+def cut_mask(body: Body, shapes, recorded=False) -> np.ndarray:
     """which triangles of the sculpt (body.m) the cut shapes take: a sphere or a cylinder those whose middle is in it (_shape_mask);
     {type: shell, at: [x, y, z]} the whole loose piece (connected shell) with the skin at that point, every triangle of it (in its
-    "bounds", if any) and none of the body's: the body itself can't be named so (artretopo_body)"""
+    "bounds", if any) and none of the body's: the body itself can't be named so (artretopo_body). recorded:
+    the shapes of a props.json, taken as they stand: what a call may name was settled then, and which piece is the body is not asked again"""
+    shell = (lambda at, what: body.shell_at(at, what, far=True)) if recorded else body.loose
     mid = body.m.tri.mean(1); out = np.zeros(len(mid), bool)
     for sh in shapes:
-        out |= ((body.shells == body.loose(sh.get("at"), f"cut shape {sh}")) & _in_bounds(mid, sh)) if sh.get("type") == "shell" else _shape_mask(mid, sh)
+        out |= ((body.shells == shell(sh.get("at"), f"cut shape {sh}")) & _in_bounds(mid, sh)) if sh.get("type") == "shell" else _shape_mask(mid, sh)
     return out
+
+
+PART = 40       # bytes of a part's name: Blender keeps 63 of "part_<name>_low" and what it adds
 
 
 def _check_parts(parts):
@@ -109,6 +114,8 @@ def _check_parts(parts):
     for k, (pt, n) in enumerate(zip(parts, names)):
         if not isinstance(n, str) or not n.strip() or set(n) & set("/\\:"):
             raise ValueError(f"parts[{k}] needs a name (its file is part_<name>.ply; no / \\ or :), not {n!r}: {json.dumps(pt)}")
+        if len(n.encode()) > PART:
+            raise ValueError(f"parts[{k}]: its name has {len(n.encode())} bytes, at most {PART} (files and Blender's objects are called after it): {n[:PART]!r}...")
         if n in names[:k]:
             raise ValueError(f"two parts are called {n!r}: each has a file of its own, part_<name>.ply")
         if not pt.get("cut"):
@@ -122,7 +129,7 @@ def props(name: str, eyes=None, items=None, cut=None, margin: float = 0.006, par
     (bone "Head" or "Jaw": a prop held in the teeth rides the jaw); cut: extra cut shapes (default: every eye and item
     grown by margin); parts: [{name, cut: [shapes], bone}] soft parts of the sculpt kept as pieces of their own
     (part_<name>.ply: a comb, a wattle; skin within 2.5 cm of one keeps its bake, its holes filled smoothly); one whose cut keeps nothing is refused. body: [x, y, z],
-    a point on the body, when the piece with most surface is not it (artretopo_body). Writes props.json and high_body.ply (what the cuts
+    a point on the body, asked for when the piece with most surface is not the one with most triangles, and right whenever it is given (artretopo_body). Writes props.json and high_body.ply (what the cuts
     leave of the body); `dropped` names every other piece (artretopo_leftout.pieces). A refused call changes nothing."""
     d = work(name); parts = parts or []; _check_parts(parts)
     eyes = hinged(eyes or []); items = items or []

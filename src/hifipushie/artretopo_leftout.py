@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .artretopo_body import DOUBT, Body, surface
+from .artretopo_body import DOUBT, Body, middle, surface
 from .artretopo_mesh import Mesh, read_ply
 
 # "Size" is the longest side of the sculpt's box: the height of a figure, the length of a crocodile.
@@ -94,32 +94,48 @@ def _told(a, lo, hi, eyes) -> dict:
 
 # ---- loose pieces
 def pieces(body: Body, left=None, eyes=()) -> dict:
-    """{pieces: [...], crumbs: how many too small to see, body: how it was chosen, named: by the artist}: every piece but the body, of the sculpt or
-    of what cuts left of it (left: Body.kept's answer). share: its surface, of the kept piece's. A piece that was the body's in the sculpt is
-    a scrap of the cut; any other gets `shells`, a point naming its shell for a cut {type: shell, at} (a pair: the left one's and the right one's)"""
+    """{pieces: [...], crumbs: how many too small to see, crumb: the one of them with most triangles, body: how it was chosen, question: Body.question,
+    named: by the artist}: every piece but the body, of the sculpt or of what cuts left of it (left: Body.kept's answer); where there is a question,
+    but the one with most surface. share: its surface, share_triangles: its triangles, of the kept piece's; taller: than that; may_be: the body, by these. A piece that was the body's in the sculpt is
+    a scrap of the cut; any other gets `shells`, a point naming its shell for a cut {type: shell, at} (a pair: the left one's and the right one's);
+    keep: a point on a scrap, for body="""
+    question = "" if left else body.question; body = body if left else body.presumed()
     m, lab, big, whole = left or (body.m, body.shells, body.shell, body.shells)
-    lo, hi = m.bounds(); H = (hi - lo).max(); order = np.argsort(lab, kind="stable"); T = m.tri; found = []; crumbs = 0; area = surface(m, lab)
+    lo, hi = m.bounds(); H = (hi - lo).max(); order = np.argsort(lab, kind="stable"); T = m.tri; found = []; crumbs = 0; crumb = None; area = surface(m, lab)
+    count = np.bincount(lab); tall = np.ptp(T[lab == big][..., 2])
     ids, at = np.unique(lab[order], return_index=True)
     for k, f in zip(ids, np.split(order, at[1:])):
         if k == big:
             continue
         P = T[f].reshape(-1, 3); box = np.array([P.min(0), P.max(0)])
-        if np.linalg.norm(box[1] - box[0]) < SEEN * H:
-            crumbs += 1; continue
-        cut = whole[f[0]] == body.shell
-        found.append({"centre": box.mean(0), "box": box, "triangles": len(f), "share": round(float(area[k] / area[big]), 3), "came": "cut off the body by your cut shapes" if cut
-                      else "a separate shell in the sculpt", "shells": [] if cut else [body.point(int(whole[f[0]]))]})
+        cut = whole[f[0]] == body.shell; fine = float(len(f) / count[big])
+        if np.linalg.norm(box[1] - box[0]) < SEEN * H and fine < DOUBT:
+            crumbs += 1
+            if crumb is None or len(f) > crumb["triangles"]:
+                crumb = {"triangles": len(f), "mm": float(f"{1000 * np.linalg.norm(box[1] - box[0]):.2g}"), "at": middle(T[f])}
+            continue
+        found.append({"centre": box.mean(0), "box": box, "triangles": len(f), "share": round(float(area[k] / area[big]), 3), "share_triangles": round(fine, 3),
+                      "taller": bool(box[1][2] - box[0][2] > 1.001 * tall), "came": "cut off the body by your cut shapes" if cut
+                      else "a separate shell in the sculpt", "shells": [] if cut else [body.point(int(whole[f[0]]))], **({"keep": middle(T[f])} if cut else {})})
     found.sort(key=lambda a: -np.linalg.norm(np.ptp(a["box"], axis=0)))
-    return {"pieces": [_told(a, lo, hi, eyes) for a in _pairs(found, H)], "crumbs": crumbs, "body": body.why(), "named": body.at is not None}
+    told = [_told(a, lo, hi, eyes) for a in _pairs(found, H)]
+    for p in told:
+        p["may_be"] = max(p["share"], p["share_triangles"]) >= DOUBT or p["taller"]
+    return {"pieces": sorted(told, key=lambda p: not p["may_be"]), "crumbs": crumbs, "crumb": crumb, "body": body.why(), "question": question, "named": body.at is not None}
 
 
 def _doubt(r, p) -> str:
-    """what to say of a piece as big as the body; empty when the choice is plain, or the artist's own"""
-    if p["share"] < DOUBT or (p["shells"] and r["named"]):
+    """what to say of a piece that may be the body; empty when the choice is plain, or the artist's own, or asked for already"""
+    if not p["may_be"] or (p["shells"] and (r["named"] or r["question"])):
         return ""
-    much = f"it has {100 * p['share']:.0f}% of the surface of the piece kept as the body"
-    return (f"NOT OBVIOUS which is the body: {much}. If this one is: body={p['shells'][0]}" if p["shells"] else
-            f"NOT a scrap: {much}. Your cuts split the body: shrink them, or this side of it is lost")
+    much = " and ".join([f"has {100 * p[k]:.0f}% of the {w}" for k, w in (("share", "surface"), ("share_triangles", "triangles")) if p[k] >= DOUBT]
+                        + ["stands taller"] * p["taller"]) + (" than" if p["taller"] else " of") + " the piece kept as the body"
+    return (f"NOT OBVIOUS which is the body: this one {much}. If this one is: body={p['shells'][0]}" if p["shells"] else
+            f"NOT a scrap: this one {much}. Your cuts split the body: shrink them, or this side of it is lost. If this side is the character: body={p['keep']}")
+
+
+def _crumbs(r) -> str:
+    c = r["crumb"]; return f"{r['crumbs']} crumbs too small to see (most triangles in one: {c['triangles']}, {c['mm']:g} mm across, at {c['at']})"
 
 
 def _line(p) -> str:
@@ -135,8 +151,8 @@ def pieces_text(r: dict) -> str:
     if len(r["pieces"]) > LINES:
         L.append(f"{len(r['pieces']) - LINES} smaller ones")
     if r["crumbs"]:
-        L.append(f"{r['crumbs']} crumbs too small to see")
-    return f"{r['body']}. Besides it: {'; '.join(L)}"
+        L.append(_crumbs(r))
+    return (f"NOT SETTLED {r['question']}. Besides the one with most surface" if r["question"] else f"{r['body']}. Besides it") + f": {'; '.join(L)}"
 
 
 def dropped_text(r: dict) -> str:
@@ -145,8 +161,9 @@ def dropped_text(r: dict) -> str:
         return ("DROPPED pieces could not be listed (" + "; ".join(r["failed"]) + "): only the body is kept; "
                 "look at high beside body for a horn or a tooth that is gone\n")
     if not r["pieces"]:
-        return f"dropped: {r['crumbs']} crumbs too small to see, nothing else\n" if r["crumbs"] else ""
-    L = [f"DROPPED from the sculpt (only the body is kept; these will be in NOTHING you build unless you act). {r['body']}:"]
+        return f"dropped: {_crumbs(r)}, nothing else. {r['body']}\n" if r["crumbs"] else ""
+    L = [f"DROPPED from the sculpt (only the body is kept; these will be in NOTHING you build unless you act). {r['body']}; "
+         "if that is not the character (a floor, a backdrop, a cloak), body= a point on the piece that is:"]
     told = []
     for p in r["pieces"][:LINES]:
         L.append(f"- {_line(p)}; {p['came']}")
@@ -165,7 +182,7 @@ def dropped_text(r: dict) -> str:
         L.append(f"- and {len(rest)} smaller ones" + (f"; each shell of them by a point on it, for the same cut: {', '.join(map(str, at[:KEPT]))}" if at else "")
                  + (f" and {len(at) - KEPT} more" if len(at) > KEPT else "") + ("; scraps of the cut among them" if any(not p["shells"] for p in rest) else ""))
     if r["crumbs"]:
-        L.append(f"- and {r['crumbs']} crumbs too small to see")
+        L.append(f"- and {_crumbs(r)}")
     return "\n".join(L + ["Or rebuild one as a primitive (items), or leave it out knowingly and say so in your decisions."]) + "\n"
 
 
@@ -373,7 +390,7 @@ def left_out(d: Path, parts=(), extrusion=0.012, reach=0.03) -> dict:
                 failed.append(f"part {c['name']}: its pressed mesh can't be read ({type(e).__name__}: {e}); press it again")
         from .artretopo_run import cut_mask
         gone = ~np.isin(_key(full.V), np.concatenate([_key(k.V) for k in kept]))[full.F].any(1)     # neither kept nor in a cut: dropped
-        gone &= ~cut_mask(Body(full, P.get("body")), P.get("cut", []))
+        gone &= ~cut_mask(Body(full), P.get("cut", []), recorded=True)
         if gone.any() and not unread:
             sources.append(full.submesh(gone))
     return {"places": missing(full, sources, built, eyes, hole), "uncaged": uncaged, "failed": failed,

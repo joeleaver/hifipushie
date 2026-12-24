@@ -5,28 +5,23 @@ untouched) and limb loops. Codified from the oxidegen spike artifacts/budget3d_s
 Scraps); its lessons are in retopo_guide.md (the playbook) and the tools. Ledger C514 (provisional until blind runs).
 
 ## Where things are
-- Code: artretopo_*.py (each docstring is the spec; numpy / scipy /
-  PIL; no trimesh / shapely / cv2), blender_artretopo_*.py,
-  tools_retopo.py (18 tools: start, look, slices, measure, check, fit, fit_cylinder, primitives, cage, press, bake,
-  fill, assemble, compare, armature, rom, lod, report), tests/test_artretopo.py.
+- Code: artretopo_*.py (each docstring is the spec; numpy / scipy / PIL; no trimesh / shapely / cv2), blender_artretopo_*.py, tools_retopo.py (18 tools: start, look,
+  slices, measure, check, fit, fit_cylinder, primitives, cage, press, bake, fill, assemble, compare, armature, rom, lod, report), tests/test_artretopo*.py.
 - **Before landing a change to this code** (`artretopo_*`, `blender_artretopo_*`, `tools_retopo.py`): besides `bin/suite`, run its slow tests,
   which the suite's fast tier skips, on the same head: `/mnt/data/hifipushie/bin/capped uv run pytest -q -m slow tests/test_artretopo*.py`.
 - Folded in from Hettie (oxidegen, 11-17): its rules are in the guide. Weights module: blender_artretopo_weights.py.
-- Playbook: guide(topic="retopo") = src/hifipushie/retopo_guide.md; worked cages: examples/retopo/{mabel,scraps}_cage.py
-  (guide topics retopo_mabel / retopo_scraps). Blind kit: docs/blind/artist_retopo.md.
+- Playbook: guide(topic="retopo") = src/hifipushie/retopo_guide.md; worked cages: examples/retopo/{mabel,scraps}_cage.py (topics retopo_mabel / retopo_scraps). Blind kit: docs/blind/artist_retopo.md.
 - Regression: /mnt/data/hifipushie/artretopo/regression/ (run.py, scraps_props.json, mabel/, scraps/).
 
 ## Prod input (oxidegen mesh_ply, v186): read this before a blind run
 mesh_ply is turned by the concept camera's yaw, so a 3/4 concept leaves the character ~33 deg off: NOT mirror-
-symmetric about x = 0 (mirror error 0.11-0.15). retopo_start now finds the mirror plane and turns it back (Mabel
-+33.25, Scraps -32.75, The Major +33.75 deg; error -> 0.005-0.01; Mabel then matches the spike's frame within ~1 cm).
+symmetric about x = 0 (mirror error 0.11-0.15). retopo_start now finds the mirror plane and turns it back (Mabel +33.25, Scraps -32.75, The Major +33.75 deg; error -> 0.005-0.01).
 Facing is checked by eye (mirror symmetry can't tell face from back; the nearest turn is taken). Feet on z = 0.
 
 ## Open (ranked)
 1. The racers' build goes on one at a time (braynard-racing's own notes say which).
 2. Mabel knee_up 133 / crouch 182 squashed (stubby-leg knee crease); huge-head arms_up stretch.
-3. Spring bones for hanging parts (Hettie's wattle) next; a wing's loop layout and parts' cages untried blind; karts:
-   not this path (oxidegen kart-retopo).
+3. Spring bones for hanging parts (Hettie's wattle) next; a wing's loop layout and parts' cages untried blind; karts: not this path (oxidegen kart-retopo).
 4. No CLAUDE.md thread line: it is at 8189 of 8192 bytes (test_codified); the coordinator adds one if it trims.
 
 ## How it works now (12-21 .. 12-23; proofs under /mnt/data/hifipushie/racer-*)
@@ -41,10 +36,10 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Narrow clefts (12-24): `c.slot(line)` (artretopo_slot). Mabel's hoof and hand clefts on a copy, before | after: /mnt/data/hifipushie/racer-ears/slot; her finished cage is as it was.
 - Colour the sculpt never shows (artretopo_tint): a lid with under 10 % showing at rest takes the brow just above the brow's edge, in the same place
   along the hinge, else what shows of it; the low detail's drawn lids are copied from the full mesh; an eye's drawn rim and closed lips take the sculpt's colour beside them; the mouth is dark from 5 mm behind the lips on.
-- Left out (artretopo_leftout; 10 s at 1M triangles): retopo_start and retopo_primitives name the sculpt's loose shells; the press and the report name
-  what neither the mesh nor its bake carries: out of the bake's rays, or a wall steeper than 60 deg and 0.5 % of the height that the skin lacks.
-  A loose piece is cut by name, {type: shell, at: a point on it}: the printed cut keeps all of it. The warning never stops a step (NOT FULLY CHECKED).
-  Which piece is the body: artretopo_body, once, on the sculpt as it came: most surface, or `body=` a point on it. Not yet its: artretopo_arm `_loose` (vertices).
+- Left out (artretopo_leftout; 10 s at 1M triangles): start and primitives name the sculpt's loose shells, press and report what neither the mesh nor its bake carries (out of the
+  bake's rays, or a wall over 60 deg and 0.5 % of the height). A loose piece is cut by name, {type: shell, at: a point on it}. A warning never stops a step (NOT FULLY CHECKED).
+- Which piece is the body (artretopo_body; 12-24, Joe's decision): the one with most surface AND most triangles; where they differ retopo_primitives stops, names both and asks for `body=`,
+  which always wins. Both can agree on the wrong one (a floor meshed as finely as the character): said, not asked. Repose has no such choice (artretopo_arm).
 
 ## Open
 - LEFT OUT finds on the shipped racers: Mabel's horns (dropped), her hooves' clefts (12 mm) and hands' clefts (17 mm); Marmalade's ear hollows' outer
