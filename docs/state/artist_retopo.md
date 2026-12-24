@@ -45,7 +45,9 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Marmalade's redrawn face, posed (/mnt/data/hifipushie/racer-facepose, poses_*.jpg): mouth dark, lids in the brow's colours, full-detail lid shut over the ball.
   Low detail: lids whole at half and shut, no back faces (a lid's weights go by the cage's groups: blender_artretopo_lodweights, lod1_groups.json).
 - Marmalade: the eyeball beside the half-shut lid, 16 mm2 through the shut one; the cream patch on the dark lid; the lip pocket from the side, 49 mm2.
-- Mabel: eyes still the old cage (ragged at low detail, gaps when shut), arc lines above the lids, creases under the jaw when the head turns.
+- Mabel's redrawn eyes (/mnt/data/hifipushie/racer-mabeleyes, eyes.jpg): the brow IS the lid (`c.eye(brow=)`, no shell), accepted 12-23. Left: half shut, white
+  climbs at the outer corner; wide, a notch at the lid's outer end; low detail: that notch at rest, facets on the nose side, a dark step at the corner when shut.
+- Mabel: creases under the jaw when the head turns. An eye's support lies nearer than `out` on a flat face; moving it moves every character's.
 - `over_ball` takes a level lid hinge, `joints.lids.axis` may tilt; no fast test that the rig calls `own_lip`; a mouth sculpted with its lips
   6 mm apart gets no dark inside and says nothing; nothing warns of a cage edge far longer than its neighbours (the skin along it sags).
-NEXT: Mabel's eyes redrawn with `c.eye` and `c.lid`, before the workflow is used on a new racer.
+NEXT: `retopo_primitives` names the pieces it drops, and a report says which sculpt features neither the cage nor the normal map carries.
