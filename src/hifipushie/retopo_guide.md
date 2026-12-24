@@ -625,6 +625,7 @@ kept) and part_<name>.ply per part. cut shapes: {type: sphere, c, R} or
 - `c.levels = 1`: the `levels` you will press with; `c.land` allows for it
 - `c.seam(loop, closed=True)`, `c.groups[name] = {vertex: weight} | {vertices}` (jaw, mouth_inside, freeze, head_only; tail, ear, lid, lid_low); `c.loops`, `c.join` and `c.lid` turn a set into
   {vertex: weight} when a new vertex takes only a share of it: add to it by `c.groups[name] = {**dict.fromkeys(old, 1.0), v: 1.0}`, not `.add`
+  A group may have any name of your own but a few the tools, Blender or a mesh file use ("press", "m", "x", ...): the cage is refused and says which.
 Refused (nothing saved past the code) when edges are open, non-manifold, or a face isn't 4 distinct vertices. Notes
 (not refusals): inconsistent winding (the press fixes it), quads folded across a diagonal (look at them).
 

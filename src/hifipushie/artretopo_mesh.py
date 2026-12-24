@@ -33,7 +33,7 @@ def read_ply(path) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
         end += 1
         if data[end - 1:end] == b"\n":
             break
-    head = data[:end].decode("ascii", "replace").split("\n")
+    head = data[:end].decode("utf-8", "replace").split("\n")
     fmt = next(l.split()[1] for l in head if l.startswith("format"))
     elems, cur = [], None
     for l in head:
@@ -43,7 +43,7 @@ def read_ply(path) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
         if w[0] == "element":
             cur = {"name": w[1], "n": int(w[2]), "props": []}; elems.append(cur)
         elif w[0] == "property" and cur is not None:
-            cur["props"].append(("list", w[2], w[3], w[4]) if w[1] == "list" else (w[1], w[2]))
+            cur["props"].append(("list", w[2], w[3], w[4]) if w[1] == "list" else (w[1], l.rstrip("\r").split(" ", 2)[2]))          # a name may have spaces
     V = C = None; faces = []
     if fmt == "ascii":
         toks = data[end:].split(); k = 0

@@ -34,6 +34,7 @@ import numpy as np
 
 from . import artretopo_land as land_
 from . import artretopo_loops as loops_
+from . import artretopo_names as names_
 from . import artretopo_trace as trace_
 from .artretopo_lines import steps
 from .artretopo_sculpt import Sculpt
@@ -435,6 +436,7 @@ class Cage:
         path = str(path)
         used = sorted({i for q in self.F for i in q}); remap = {o: n for n, o in enumerate(used)}; lines = self._lines(remap)
         V = np.array([self.V[i] for i in used]); F = [[remap[i] for i in q] for q in self.F]
+        names_.check(self.groups)
         want = {remap[i]: p for i, p in self.landing.items() if i in remap}
         if want and all(len(set(q)) == 4 for q in F):
             V, self.landed = land_.settle(V, F, {remap[i] for i in self.pinned if i in remap}, want, self.body.m if self.body else None, self.levels)
