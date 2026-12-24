@@ -151,12 +151,23 @@ def test_an_axis_that_is_none_is_refused_in_words_as_it_was_given(axis):
 
 def test_no_lid_stays_level_unsaid_beside_a_slanted_one():
     off = _eyes(30); off[1]["c"][2] -= 2 * R                                          # an eye much lower than the other's mirror image
-    with pytest.raises(ValueError, match="says no axis"):
-        X.hinged(off)
-    off[1]["axis"] = [1, 0, 0]; assert np.allclose(X.hinged(off)[1]["axis"], [1, 0, 0])
-    with pytest.raises(ValueError, match="no right eyeball is known"):
+    for refused in (lambda: X.eyes_told(off), lambda: _lids(off)):
+        with pytest.raises(ValueError, match="right eye at .* says no axis"):
+            refused()
+    off[1]["axis"] = [1, 0, 0]; assert np.allclose(X.eyes_told(off)[1]["axis"], [1, 0, 0]) and _lids(off)
+    with pytest.raises(ValueError, match="right eye is not known"):
         _lids(_eyes(30)[:1], c=C.tolist(), R=R)
-    assert _lids(_eyes(0, False)[:1], c=C.tolist(), R=R)
+    for d in (0, None):                                                               # the one eye known is level, said or not: so is the other
+        assert _lids(_eyes(0, d is not None)[:1], c=C.tolist(), R=R)
+    assert X.eyes_told(_eyes(30)[:1])
+
+
+def test_a_ball_without_a_lid_is_nobodys_eye():
+    """a third ball (a bead, a nose) needs no axis, wherever it lies and whichever eye says one; and what was accepted once is accepted again"""
+    for x in (0.0, 0.3, -0.3):
+        for eyes in (_eyes(30), [_eyes(0, False)[0], {**_eyes(30)[1], "axis": (_axis(30) * MIRROR).tolist()}]):
+            told = X.eyes_told(eyes + [{"c": [x, 0, 0.2], "R": 0.03}]); assert X.eyes_told(told) == told == X.hinged(told) and "axis" not in told[2]
+            got = _lids(told)["lids"]["eyes"]; assert np.allclose(got["Right"]["axis"], _axis(30) * [1, -1, -1])
 
 
 def test_the_tools_hand_the_axis_on(tmp_path):
