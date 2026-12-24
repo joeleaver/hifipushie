@@ -44,9 +44,10 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Faint ridges on the back beside a moved shoulder; lumps on a raised tail's root.
 - Marmalade's redrawn face, posed (/mnt/data/hifipushie/racer-facepose, poses_*.jpg): mouth dark, lids in the brow's colours, full-detail lid shut over the ball.
   Low detail: lids whole at half and shut, no back faces (a lid's weights go by the cage's groups: blender_artretopo_lodweights, lod1_groups.json).
-- Marmalade: the eyeball beside the half-shut lid, 16 mm2 through the shut one; the cream patch on the dark lid; the lip pocket from the side, 49 mm2.
+- Marmalade: the lip pocket from the side, 49 mm2. Her finished cage has no `c.lid(cover=True)`: with it and shut 47 (/mnt/data/hifipushie/racer-lids2/fix, compare.jpg)
+  the ball beside the lid half shut goes from 97..126 mm2 to 0, through the shut one 10 to 0, both detail levels; at rest and wide as before.
 - Mabel's redrawn eyes (/mnt/data/hifipushie/racer-mabeleyes, eyes.jpg): the brow IS the lid (`c.eye(brow=)`, no shell), accepted 12-23. Left: half shut, white
-  climbs at the outer corner; wide, a notch at the lid's outer end; low detail: that notch at rest, facets on the nose side, a dark step at the corner when shut.
+  climbs at the outer corner; wide, a notch at the lid's outer end (her brow's line stops 6 mm short of the eye's edge, and `c.eye` now says so; traced on, both go: a numpy trial); low detail: that notch at rest, facets on the nose side, a dark step at the corner when shut.
 - Mabel: creases under the jaw when the head turns. An eye's support lies nearer than `out` on a flat face; moving it moves every character's.
 - Eyes set aslant: one hinge, said in retopo_primitives `eyes=[{c, R, axis}]` (artretopo_extra.hinged), proved on made-up balls only (tests/test_artretopo_slant.py);
   a brow that slants with no axis said is taken for a level eye, and nothing asks.

@@ -14,17 +14,23 @@ Where the cage goes on past a row's ends inside the ball (a lid drawn as closed 
 anywhere else it draws the lid's corners down over the eye.
 Up, shut and round the ball are all told square to the lid's hinge: the eye's own `axis` (`cage.eyes`, from retopo_primitives) where it is
 set aslant, else a level one.
+`cover`: the line ends where the brow does, which may be short of the eye's own corners, and past it a sliver of ball shows with the lid half shut. The line
+then runs on past both ends, level with them round the hinge, until it is PAST beyond the edge of the opening `Cage.eye` drew there. Without it, a lid
+that ends more than SHORT short of that edge is told of.
 What moves with the lid by more than half is noted in `cage.drawn`: a drawn lid however near the brow it lies, never the sculpt's skin."""
 from __future__ import annotations
 
 import numpy as np
 
 from .artretopo_extra import above, hinged
+from .artretopo_eye import ends_short, hinge_of
 
 LINING = 0.96               # of R: how far out the lining's first row lies
 UNDER = 0.85                # of R: how deep what goes on past the lid's ends lies beneath them
 
 ROOT = 0.05                 # of the lid's radius: skin this far out over a lid's root, and the root is inside the head
+PAST = 0.08                 # of R: how far beyond the opening's edge, along the hinge, a lid that covers it ends
+SHORT = 0.02                # of R: a lid ending this much short of that edge shows a sliver of ball half shut
 STEP = 25.0                 # degrees round the ball from one row of the shell to the next, at most
 
 
@@ -127,13 +133,41 @@ def rows(F, V, part, shut) -> tuple:
     return edge, *sides
 
 
-def put(cage, line, centre, R, group="lid", off=0.04, lift=0.002, hold=0.012, facing=(0, -1, 0)) -> list:
+def _opening(cage, c, R):
+    """the edge of the eye `Cage.eye` drew round this ball, or None"""
+    return next((edge for at, edge in cage.openings if np.linalg.norm(at - c) < 0.1 * R), None)
+
+
+def run_on(line, edge, c, R, r, d, axis=None) -> np.ndarray:
+    """the line with both ends run on round the ball r, each level with its end about the hinge, to PAST beyond the opening's edge"""
+    h, f, up = hinge_of(edge, c, axis); x = (edge - c) @ h; out = [line]
+    for k in (0, -1):
+        w = line[k] - c; w = w - (w @ d) * d; n = np.linalg.norm(w); w = w + np.sqrt(max(r * r - n * n, 0)) * d; a = np.arctan2(w @ up, w @ f)      # as `put` lays it on the ball
+        s = np.sign((line[k] - line[-1 - k]) @ h); x0, x1 = s * (w @ h), min((s * x).max() + PAST * R, 0.95 * r)
+        X = np.arange(x0, x1, 0.02 * R)[1:].tolist() + [x1] if x1 > x0 else []
+        more = [c + q for q in (s * t * h + np.sqrt(r * r - t * t) * (np.cos(a) * f + np.sin(a) * up) for t in X) if q @ d > 0.1 * r]      # past the outline it would come back
+        if more:
+            out = [np.array(more[::-1])] + out if k == 0 else out + [np.array(more)]
+    return np.vstack(out)
+
+
+def put(cage, line, centre, R, group="lid", off=0.04, lift=0.002, hold=0.012, facing=(0, -1, 0), cover=False) -> list:
     if group not in ("lid", "lid_low") or not cage.groups.get(group):
         raise ValueError(f"lid: group {group!r}: 'lid' (an upper lid) or 'lid_low', with the lid's vertices in it")
     if off <= 0 or hold <= 0:
         raise ValueError(f"lid: off {off} (of R, outside the ball), hold {hold} (metres): both more than 0")
     c, d, line = np.asarray(centre, float), np.asarray(facing, float), np.asarray(line, float); d = d / np.linalg.norm(d); r = (1 + off) * R
     own = min((e for e in hinged(cage.eyes) if np.linalg.norm(c - e["c"]) < R), key=lambda e: np.linalg.norm(c - e["c"]), default={})
+    edge = _opening(cage, c, R)
+    if cover:
+        if edge is None:
+            raise ValueError("lid: cover=True runs the lid on past the corners of the eye that c.eye drew round this ball, and there is none: call c.eye first, with the same centre")
+        line = run_on(line, edge, c, R, r, d, own.get("axis"))
+    elif edge is not None:
+        far = [f"{1e3 * s:.0f} mm at the end {side}" for side, s, _ in ends_short(line, edge, c, own.get("axis")) if s > SHORT * R]
+        if far:
+            cage.notes.append(f"lid at {c.round(3).tolist()}: it ends short of the eye's own edge, along the hinge: {', '.join(far)}. Half shut, a sliver of ball shows past it: "
+                              "c.lid(..., cover=True) runs it on beneath the skin beyond both corners; then look at it at rest, half shut and shut")
     up = above(own.get("axis")) * (1.0 if group == "lid" else -1.0); at = lambda i: np.asarray(cage.V[i], float) - c
     part = min(_sheets(cage.groups[group], cage.F), key=lambda s: np.linalg.norm(np.mean([at(i) for i in s], axis=0)))
     edge, a, b = rows(cage.F, cage.V, part, lambda i: np.arctan2(at(i) @ up, at(i) @ d)); far = lambda s: np.mean([np.linalg.norm(at(i)) for i in s])

@@ -391,7 +391,8 @@ class Cage:
         return build(self, hole, centre, R, brow, n, out, gap, lid, hold)
 
     def lid(self, line, centre, R, group="lid", **kw):
-        """put a drawn lid's edge on a line across the eye (a brow's edge), just outside the ball; returns the edge's vertices along the line"""
+        """put a drawn lid's edge on a line across the eye (a brow's edge), just outside the ball (cover=True: on past the eye's corners); returns the edge's
+        vertices along the line"""
         from .artretopo_lid import put
         return put(self, trace_.points(line, "lid"), centre, R, group, **kw)
 

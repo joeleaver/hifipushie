@@ -184,6 +184,26 @@ def test_a_lids_new_rows_are_the_lids_whatever_kind_its_group_is(kind):
     assert isinstance(tail, dict) and all(0 < tail.get(i, 0) < 1 for i in set(near) & added & set(c.groups["lid"])) and all(tail[i] == 1 for i in root)
 
 
+@pytest.mark.parametrize("up, way", ((1, 1), (1, -1), (-1, 1)))
+def test_a_lid_runs_on_over_the_whole_opening(up, way):
+    """the brow's line ends 20 mm from the middle, the eye's opening 40: with `cover` the lid ends beyond that, level with the line, and stays on its ball"""
+    a = np.linspace(0, 2 * np.pi, 73)[:-1]; opening = EYE + np.stack([0.04 * np.cos(a), np.full(72, -0.03), 0.04 * np.sin(a)], 1); name = "lid" if up > 0 else "lid_low"
+    line = EYE + np.stack([np.linspace(-0.02, 0.02, 30)[::way], np.full(30, -0.07), np.full(30, up * 0.01)], 1); got = {}
+    for cover in (False, True):
+        c = Cage(Sculpt(_ball(R, EYE))); _lid(c, up); c.openings.append((EYE, opening))
+        got[cover] = np.array([c.V[i] for i in c.lid(line, EYE, R, name, lift=0, cover=cover)]) - EYE; told = [n for n in c.notes if "short of the eye's own edge" in n]
+        assert len(told) == (not cover) and all("20 mm at the end outward" in n and "20 mm at the end toward the nose" in n and "cover=True" in n for n in told), told
+    E = got[True]; level = np.degrees(np.arctan2(E[:, 2], -E[:, 1])); assert abs(np.abs(got[False][[0, -1], 0]) - 0.02).max() < 1e-6
+    assert (np.abs(E[[0, -1], 0]) > 0.0435).all() and (np.sign(E[[0, -1], 0]) == [-way, way]).all() and np.allclose(np.linalg.norm(E, axis=1), 1.04 * R, atol=2e-4) and (E[:, 1] < 0).all()
+    assert abs(level[[0, -1]] - up * np.degrees(np.arctan2(0.01, np.sqrt((1.04 * R) ** 2 - 0.02 ** 2 - 0.01 ** 2)))).max() < 0.5, level
+
+
+def test_a_lid_covers_no_eye_that_was_not_drawn():
+    c = Cage(Sculpt(_ball(R, EYE))); _lid(c); c.openings.append((EYE + [0.1, 0, 0], np.zeros((3, 3))))
+    with pytest.raises(ValueError, match="call c.eye first"):
+        c.lid(np.array([[0.03, -0.2, 0.03], [0.09, -0.2, 0.03]]), EYE, R, cover=True)
+
+
 def test_a_lid_without_a_lining_is_refused():
     c = Cage(Sculpt(_ball(R, EYE))); edge = _lid(c); c.groups["lid"] = {i: 1.0 for i in c.groups["lid"] if i <= max(edge)}
     with pytest.raises(ValueError, match="lining"):

@@ -327,6 +327,8 @@ smears when the head turns.
   - It adds rows behind the front one until the shell goes round the ball in steps of 25 degrees or less: a shell that spans more cuts through
     the ball, and the ball shows through the lid as it shuts.
   - Once per eye, `line` and `centre` mirrored for the right one. `facing`: the way the eye looks, (0, -1, 0).
+  - `cover=True` runs the lid on beneath the skin past both corners of the eye `c.eye` drew there: a brow's line often ends short of them, and half shut a sliver of
+    ball shows beside the lid. The cage notes a lid that needs it.
   - `off=.04`: how far outside the ball (x R). `lift=.002`: how far past the line, so it hides under the brow (a dark slit there: more).
     `hold=.012`: how far above the edge the next shell row lies; at .016 the lid showed through the brow.
   - Its colour: what shows of the lid at rest; of a lid hidden under a brow, the brow's skin just above its edge, at both detail levels. Nothing to paint by hand.
@@ -445,7 +447,8 @@ the other's mirror image needs its own (without one its lids hinge level, and no
 `retopo_primitives` given more than one ball on a side (a bead, a highlight; a nose in the middle is on neither): `"c": [x, y, z]` in the lids says which is the
 left eyeball, and `"R"` too where two share a centre; without it the rig refuses. The right eye is the ball across from it, and need be no exact mirror image.
 A straight brow slanting over a level eye is no slanted eye: go by the eye's own corners.
-`shut` / `wide` are degrees from rest. In the game a POSITIVE turn about the bone's own x shuts any lid, upper or lower,
+`shut` / `wide` are degrees from rest, 45 and 15 if left out. Where the lid check still shows ball under the shut lid's edge, a `shut` of a degree or two more
+closes it (47 on a big ball). In the game a POSITIVE turn about the bone's own x shuts any lid, upper or lower,
 left or right. Give the whole lid share 1: skin shared with the head is drawn into the ball as it turns, so let the
 hand-over lie off the ball. Its colour is the sculpt's nearest skin; the ball behind it keeps the sculpt's own eyeball colour (else
 the nearest on the ball), so opening wide shows eye, not skin: look at both. A lid that is its own piece: `retopo_primitives(parts=[{"name": "lid_L", "cut": [...], "bone": "LeftEyeLid"}])`,
