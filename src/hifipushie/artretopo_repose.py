@@ -86,7 +86,7 @@ def turned(m: Mesh, hands: dict, cut, pivot, radius: float, theta: float, reach:
 
 def _severed(V, F, keep, who, crumb, reach) -> np.ndarray:
     """the faces of `keep` that hung together with more in the sculpt and now hang on nothing: a crumb of the skin rebuilt
-    anyway goes with it, anything bigger is refused (cut loose it would float, and the next step keeps the biggest part)"""
+    anyway goes with it, anything bigger is refused (cut loose it would float, and retopo_primitives keeps only the body)"""
     n = len(V); _, was = connected_components(arm.graph(arm.edges(F), n), directed=False)
     _, now = connected_components(arm.graph(arm.edges(keep), n), directed=False)
     lab = now[keep[:, 0]]; size = np.bincount(lab, minlength=n); lose = np.zeros(n, bool)

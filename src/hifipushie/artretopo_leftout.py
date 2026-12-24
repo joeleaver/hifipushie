@@ -1,8 +1,8 @@
 """Artist retopo: what of the sculpt is not in the build, said while the artist can still act. Warnings, never refusals.
 
-`pieces(m, face_labels, body)`: the sculpt's loose shells other than the body (horns, teeth, buttons: a fused sculpt keeps
-them as shells of their own), as data: {where, centre, box, size_mm, triangles, pair, came, shells: a point on it, for the cut that takes exactly it}; crumbs are only counted.
-retopo_start says which there are, retopo_primitives which of them it dropped (`dropped_text`).
+`pieces(body)`: the sculpt's loose shells other than the body (artretopo_body says which that is; horns, teeth, buttons: a fused sculpt keeps
+them as shells of their own), as data: {where, centre, box, size_mm, triangles, share, pair, came, shells: a point on it, for the cut that takes exactly it}; crumbs are only counted.
+retopo_start says which there are, retopo_primitives which of them it dropped (`dropped_text`), both when one may be the body itself (share).
 
 `left_out(d, extrusion, reach)`: after the press, and in the report with what the bake really used: the places of the
 sculpt that neither the mesh nor its normal map carries. A point of the sculpt is left out when it can be seen and either
@@ -25,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .artretopo_body import DOUBT, Body, surface
 from .artretopo_mesh import Mesh, read_ply
 
 # "Size" is the longest side of the sculpt's box: the height of a figure, the length of a crocodile.
@@ -78,7 +79,7 @@ def _pairs(things, H) -> list:
                 if "mm" in left:
                     a["mm"] = max(left["mm"], right["mm"])
                 if "shells" in left:
-                    a["shells"] = left["shells"] + right["shells"]
+                    a["shells"] = left["shells"] + right["shells"]; a["share"] = max(left["share"], right["share"])
                 break
         out.append(a)
     return out
@@ -92,36 +93,33 @@ def _told(a, lo, hi, eyes) -> dict:
 
 
 # ---- loose pieces
-def pieces(m: Mesh, lab, body, eyes=(), whole=None) -> dict:
-    """{pieces: [...], crumbs: how many too small to see}: every shell of m (lab: its label per triangle) but `body`.
-    whole: per triangle, the label it had before anything was cut: a piece that was then the body's is a scrap of the cut; any other
-    gets `shells`, a point naming it for a cut shape {type: shell, at} (a pair: the left one's and the right one's)"""
-    lo, hi = m.bounds(); H = (hi - lo).max(); order = np.argsort(lab, kind="stable"); T = m.tri; found = []; crumbs = 0
-    was = None if whole is None else np.bincount(whole[lab == body]).argmax(); skin, named = None, {}
+def pieces(body: Body, left=None, eyes=()) -> dict:
+    """{pieces: [...], crumbs: how many too small to see, body: how it was chosen, named: by the artist}: every piece but the body, of the sculpt or
+    of what cuts left of it (left: Body.kept's answer). share: its surface, of the kept piece's. A piece that was the body's in the sculpt is
+    a scrap of the cut; any other gets `shells`, a point naming its shell for a cut {type: shell, at} (a pair: the left one's and the right one's)"""
+    m, lab, big, whole = left or (body.m, body.shells, body.shell, body.shells)
+    lo, hi = m.bounds(); H = (hi - lo).max(); order = np.argsort(lab, kind="stable"); T = m.tri; found = []; crumbs = 0; area = surface(m, lab)
     ids, at = np.unique(lab[order], return_index=True)
     for k, f in zip(ids, np.split(order, at[1:])):
-        if k == body:
+        if k == big:
             continue
         P = T[f].reshape(-1, 3); box = np.array([P.min(0), P.max(0)])
         if np.linalg.norm(box[1] - box[0]) < SEEN * H:
             crumbs += 1; continue
-        a = {"centre": box.mean(0), "box": box, "triangles": len(f), "came": "a separate shell in the sculpt"}; found.append(a)
-        if whole is not None and whole[f[0]] == was:
-            a["came"] = "cut off the body by your cut shapes"
-        elif whole is not None:
-            if whole[f[0]] not in named:                      # what is left of a shell your cut went through may be several pieces
-                if skin is None:
-                    from scipy.spatial import cKDTree
-                    skin = cKDTree(m.V[np.unique(m.F[lab == body])])
-                P = P[:: 1 + len(P) // 2000]; named[whole[f[0]]] = _exact(P[skin.query(P)[0].argmax()])     # its point furthest from the body
-            a["shells"] = [named[whole[f[0]]]]
+        cut = whole[f[0]] == body.shell
+        found.append({"centre": box.mean(0), "box": box, "triangles": len(f), "share": round(float(area[k] / area[big]), 3), "came": "cut off the body by your cut shapes" if cut
+                      else "a separate shell in the sculpt", "shells": [] if cut else [body.point(int(whole[f[0]]))]})
     found.sort(key=lambda a: -np.linalg.norm(np.ptp(a["box"], axis=0)))
-    return {"pieces": [_told(a, lo, hi, eyes) for a in _pairs(found, H)], "crumbs": crumbs}
+    return {"pieces": [_told(a, lo, hi, eyes) for a in _pairs(found, H)], "crumbs": crumbs, "body": body.why(), "named": body.at is not None}
 
 
-def _exact(p) -> list:
-    """a vertex in the fewest digits that still name it alone (a PLY holds seven to nine)"""
-    return [float(str(np.float32(x))) if float(np.float32(x)) == x else float(x) for x in p]
+def _doubt(r, p) -> str:
+    """what to say of a piece as big as the body; empty when the choice is plain, or the artist's own"""
+    if p["share"] < DOUBT or (p["shells"] and r["named"]):
+        return ""
+    much = f"it has {100 * p['share']:.0f}% of the surface of the piece kept as the body"
+    return (f"NOT OBVIOUS which is the body: {much}. If this one is: body={p['shells'][0]}" if p["shells"] else
+            f"NOT a scrap: {much}. Your cuts split the body: shrink them, or this side of it is lost")
 
 
 def _line(p) -> str:
@@ -132,35 +130,40 @@ def _line(p) -> str:
 def pieces_text(r: dict) -> str:
     """for the input check: what else than the body there is"""
     if r.get("failed"):
-        return f"they could not be listed ({'; '.join(r['failed'])})"
-    L = [_line(p) for p in r["pieces"][:LINES]]
+        return f"what there is besides the body could not be listed ({'; '.join(r['failed'])})"
+    L = [_line(p) + (f" ({_doubt(r, p)}, in retopo_primitives)" if _doubt(r, p) else "") for p in r["pieces"][:LINES]]
     if len(r["pieces"]) > LINES:
         L.append(f"{len(r['pieces']) - LINES} smaller ones")
     if r["crumbs"]:
         L.append(f"{r['crumbs']} crumbs too small to see")
-    return "; ".join(L)
+    return f"{r['body']}. Besides it: {'; '.join(L)}"
 
 
 def dropped_text(r: dict) -> str:
     """for retopo_primitives: what is no longer in the body, and what to do about it; empty when nothing was dropped"""
     if r.get("failed"):
-        return ("DROPPED pieces could not be listed (" + "; ".join(r["failed"]) + "): only the biggest connected piece is the body; "
+        return ("DROPPED pieces could not be listed (" + "; ".join(r["failed"]) + "): only the body is kept; "
                 "look at high beside body for a horn or a tooth that is gone\n")
     if not r["pieces"]:
         return f"dropped: {r['crumbs']} crumbs too small to see, nothing else\n" if r["crumbs"] else ""
-    L = ["DROPPED from the sculpt (only the biggest connected piece is the body; these will be in NOTHING you build unless you act):"]
+    L = [f"DROPPED from the sculpt (only the body is kept; these will be in NOTHING you build unless you act). {r['body']}:"]
     told = []
     for p in r["pieces"][:LINES]:
         L.append(f"- {_line(p)}; {p['came']}")
-        if p["came"].startswith("cut"):
-            L.append("  a scrap: grow the cut over it, or shrink the cut if it is skin you want")
+        if _doubt(r, p):
+            L.append("  " + _doubt(r, p))
+        if not p["shells"]:
+            if not _doubt(r, p):
+                L.append("  a scrap: grow the cut over it, or shrink the cut if it is skin you want")
             continue
         if all(q in told for q in p["shells"]):
             L.append("  more of a shell named above: its cut takes this too"); continue
         told += p["shells"]; cuts = [{"type": "shell", "at": q} for q in p["shells"]]
         L.append(f"  keep it: parts=[{{\"name\": ..., \"bone\": \"Head\", \"cut\": {json.dumps(cuts)}}}] (then its own cage; all of the piece, nothing of the body)")
-    if len(r["pieces"]) > LINES:
-        L.append(f"- and {len(r['pieces']) - LINES} smaller ones: settle these and call again, it names the next")
+    rest = r["pieces"][LINES:]; at = [q for q in map(list, dict.fromkeys(tuple(q) for p in rest for q in p["shells"])) if q not in told]
+    if rest:
+        L.append(f"- and {len(rest)} smaller ones" + (f"; each shell of them by a point on it, for the same cut: {', '.join(map(str, at[:KEPT]))}" if at else "")
+                 + (f" and {len(at) - KEPT} more" if len(at) > KEPT else "") + ("; scraps of the cut among them" if any(not p["shells"] for p in rest) else ""))
     if r["crumbs"]:
         L.append(f"- and {r['crumbs']} crumbs too small to see")
     return "\n".join(L + ["Or rebuild one as a primitive (items), or leave it out knowingly and say so in your decisions."]) + "\n"
@@ -370,7 +373,7 @@ def left_out(d: Path, parts=(), extrusion=0.012, reach=0.03) -> dict:
                 failed.append(f"part {c['name']}: its pressed mesh can't be read ({type(e).__name__}: {e}); press it again")
         from .artretopo_run import cut_mask
         gone = ~np.isin(_key(full.V), np.concatenate([_key(k.V) for k in kept]))[full.F].any(1)     # neither kept nor in a cut: dropped
-        gone &= ~cut_mask(full, P.get("cut", []))
+        gone &= ~cut_mask(Body(full, P.get("body")), P.get("cut", []))
         if gone.any() and not unread:
             sources.append(full.submesh(gone))
     return {"places": missing(full, sources, built, eyes, hole), "uncaged": uncaged, "failed": failed,
@@ -381,8 +384,8 @@ def _key(V):
     return np.ascontiguousarray(np.asarray(V, "<f4") + 0.0).view("V12").ravel()
 
 
-def left_out_text(r: dict, assumed: bool = False) -> str:
-    """empty when the build carries the sculpt. assumed: the bake did not say how far it reached, so the measure is the default's"""
+def left_out_text(r: dict, assumed: bool = False, file: str = "press.json") -> str:
+    """empty when the build carries the sculpt. file: where the press kept the places. assumed: the bake did not say how far it reached, so the measure is the default's"""
     L = [f"LEFT OUT NOT FULLY CHECKED: {f}" for f in r.get("failed", [])]
     if L:
         L.append("Compare high with low by eye (retopo_look) for what the mesh lacks there.")
@@ -399,7 +402,7 @@ def left_out_text(r: dict, assumed: bool = False) -> str:
                                                      else f"its walls, {p['mm']} mm, are not in the mesh: the map only shades them"))
         rest = len(r["places"]) + r.get("more", 0) - LINES
         if rest > 0:
-            L.append(f"- and {rest} smaller ones (press.json, `left_out`, has the biggest {KEPT} of all)")
+            L.append(f"- and {rest} smaller ones ({file}, `left_out`, has the biggest {KEPT} of all)")
     if r.get("uncaged"):
         L.append(f"cut out as parts, no cage pressed yet, so in nothing built so far: {', '.join(r['uncaged'])}")
     return "\n".join(L) + ("\n" if L else "")

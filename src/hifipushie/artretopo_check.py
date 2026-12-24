@@ -15,29 +15,29 @@ from collections import Counter
 
 import numpy as np
 
+from .artretopo_body import Body
+from .artretopo_leftout import or_words, pieces, pieces_text
 from .artretopo_mesh import Mesh
 
 
 def check_input(m: Mesh) -> dict:
     lo, hi = m.bounds(); size = hi - lo
-    lab = m.components(); parts = Counter(lab.tolist())
+    body = Body(m); parts = len(np.unique(body.shells))
     from scipy.spatial import cKDTree
     kd = cKDTree(m.V); mir = m.V * np.array([-1, 1, 1])
     d, _ = kd.query(mir[:: max(1, len(mir) // 20000)])
     out = {"vertices": len(m.V), "triangles": len(m.F), "bounds_min": lo.round(4).tolist(), "bounds_max": hi.round(4).tolist(),
            "height": round(float(size[2]), 4), "width_x": round(float(size[0]), 4), "depth_y": round(float(size[1]), 4),
-           "signed_volume": round(m.signed_volume(), 6), "open_edges": m.edges_open(), "parts": len(parts),
+           "signed_volume": round(m.signed_volume(), 6), "open_edges": m.edges_open(), "parts": parts,
            "mirror_error_p95": round(float(np.percentile(d, 95)), 4), "centre_x": round(float((lo[0] + hi[0]) / 2), 4)}
     faults = []
     if out["signed_volume"] <= 0:
         faults.append("the faces wind INWARD (negative signed volume): flip them before anything else")
     if out["open_edges"]:
         faults.append(f"{out['open_edges']} open edges: the sculpt isn't watertight (slices give open chains, dropped)")
-    if len(parts) > 1:
-        from .artretopo_leftout import or_words, pieces, pieces_text
-        faults.append(f"{len(parts)} separate parts (the biggest has {max(parts.values())} triangles). Besides it: "
-                      f"{pieces_text(or_words(pieces, m, lab, max(parts, key=parts.get)))}. Slices pick regions by a point, so loose bits do them no harm, but "
-                      "retopo_primitives keeps only the biggest: settle for each whether it is an eye, a prop, a part of its own, or left out")
+    if parts > 1:
+        faults.append(f"{parts} separate parts. {pieces_text(or_words(pieces, body))}. Slices pick regions by a point, so loose bits do them no harm, but "
+                      "retopo_primitives keeps only the body: settle for each whether it is an eye, a prop, a part of its own, or left out")
     if out["mirror_error_p95"] > 0.02 * size[2]:
         faults.append(f"not mirror-symmetric about x = 0 (95% of mirrored vertices within {out['mirror_error_p95']}): "
                       "check the frame (z up, facing -y, centred on x = 0)")

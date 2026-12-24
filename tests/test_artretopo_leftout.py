@@ -64,7 +64,7 @@ def test_dropped_horns_are_named_and_crumbs_counted(horned):
     assert horn["came"].startswith("a separate shell") and "left and right" in text and "7 crumbs" in text and len(text.splitlines()) == 5
     assert [f for f in began["faults"] if "a pair" in f and "7 crumbs" in f]                                 # and said at the start
     cut = json.loads(text.split('"cut": ')[1].split("}] (then")[0]); part = {"name": "horns", "cut": cut, "bone": "Head"}         # its own advice, taken
-    assert R.props(name, eyes=[EYE], parts=[part])["dropped"] == {"pieces": [], "crumbs": 7}
+    assert R.props(name, eyes=[EYE], parts=[part])["dropped"]["pieces"] == []
     assert len(Mesh.load(work(name) / "part_horns.ply").F) >= 2 * len(_dot(HORN, 0.03).F)
 
 
@@ -78,8 +78,8 @@ def test_a_pair_is_told_by_its_left_one():
 def test_a_scrap_of_the_cut_is_not_called_a_shell(tmp_path, head):
     write_ply(tmp_path / "s.ply", head.V, head.F); name = str(tmp_path / "ch"); R.start(name, str(tmp_path / "s.ply"), align=False)
     ring = [{"type": "cylinder", "axis": "y", "c": [0, -0.2, 0.8], "R": 0.15, "span": [-0.18, -0.15]}]
-    scrap, = R.props(name, cut=ring)["dropped"]["pieces"]; assert "cut off the body" in scrap["came"]
-    assert "grow the cut" in LO.dropped_text({"pieces": [scrap], "crumbs": 0})
+    got = R.props(name, cut=ring)["dropped"]; scrap, = got["pieces"]; assert "cut off the body" in scrap["came"]
+    assert "grow the cut" in LO.dropped_text(got)
 
 
 def _cuts(text) -> list:

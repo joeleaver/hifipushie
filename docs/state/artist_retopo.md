@@ -38,10 +38,10 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Lines: `c.trace`, `c.eye`, `c.lips`, `c.loops`, `c.lid` draw a face; `c.follow` reports how far a loop strays from its line.
 - Colour the sculpt never shows (artretopo_tint): a lid with under 10 % showing at rest takes the brow above it, else what shows of it (today's
   Marmalade and Mabel: no vertex changed); an eye's drawn rim takes the sculpt's colour beside it; the mouth is dark from 5 mm behind the lips on.
-
 - Left out (artretopo_leftout; 10 s at 1M triangles): retopo_start and retopo_primitives name the sculpt's loose shells; the press and the report name
   what neither the mesh nor its bake carries: out of the bake's rays, or a wall steeper than 60 deg and 0.5 % of the height that the skin lacks.
   A loose piece is cut by name, {type: shell, at: a point on it}: the printed cut keeps all of it. The warning never stops a step (NOT FULLY CHECKED).
+  Which piece is the body: artretopo_body, once, on the sculpt as it came: most surface, or `body=` a point on it. Not yet its: artretopo_arm `_loose` (vertices).
 
 ## Open
 - LEFT OUT finds on the shipped racers: Mabel's horns (dropped), her hooves' clefts (12 mm) and hands' clefts (17 mm); Marmalade's ear hollows' outer
