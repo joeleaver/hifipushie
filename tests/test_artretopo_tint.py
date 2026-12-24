@@ -2,6 +2,7 @@
 import json
 
 import numpy as np
+import pytest
 
 from hifipushie import artretopo_tint as tint
 from hifipushie.artretopo_cage import Cage
@@ -25,6 +26,26 @@ def test_a_lid_under_a_brow_takes_the_brow_above_it():
     above = np.array([NONE if z == 0 else (DARK if x < 0.045 else ORANGE) for x, _, z in P])
     got = tint.lid(P, np.ones(60, bool), own, above)
     assert np.allclose(got, [DARK if x < 0.045 else ORANGE for x, _, z in P])
+
+
+RED, WHITE = (0.4, 0.02, 0.02), (0.9, 0.9, 0.9)
+
+
+@pytest.mark.parametrize("low", (False, True))
+@pytest.mark.parametrize("axis", (None, (0.9, -0.436, 0.0), (0.94, 0.0, 0.342)), ids=["level", "outward", "aslant"])
+def test_a_hidden_lid_takes_the_colour_at_the_brows_edge(axis, low):
+    """a brow from 20 degrees round the hinge on, red as far as 35 and white from there, with a nick of 2 degrees in the red: every point of the lid under it is red"""
+    frame = h, f, up = tint.across([0.3, -1, 0], axis); s = -1 if low else 1; at = lambda x, a: x * h + np.cos(np.radians(a)) * f + s * np.sin(np.radians(a)) * up
+
+    def over(w):
+        a = s * np.degrees(np.arctan2(w @ up, w @ f)); return None if a < 20 or 31.5 < a < 33.5 else RED if a < 35 else WHITE
+    for x in (-0.6, 0.0, 0.6):
+        assert [tint.under_edge(at(x, a), frame, over, s * 23, low) for a in (23, 34, 60, 110)] == [RED] * 4
+        assert tint.under_edge(at(x, 5), frame, over, s * 23, low) is None                                  # bare: nothing over it
+    chin = lambda w: None if s * tint.turned(w, frame) < -40 else WHITE
+    assert tint.under_edge(at(0, 60), frame, chin, s * 23, low) is None                                  # beside the eye: the skin's next edge is no brow's
+    assert tint.under_edge(at(0, 60), frame, lambda w: WHITE, s * 23, low) is None                              # skin all round: no edge
+    assert tint.under_edge(at(0, 60), frame, lambda w: over(w) and (np.nan,) * 3, s * 23, low) is None          # the other half of the face
 
 
 def test_a_lid_that_shows_goes_on_with_what_shows_of_it():

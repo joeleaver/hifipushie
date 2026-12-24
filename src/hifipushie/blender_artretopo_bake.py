@@ -201,7 +201,8 @@ for v in low.data.vertices:
             near.add(v.index)
 nv = len(low.data.vertices)
 # a lid is drawn: its colour is lid_colour's, not what a ray through it finds. Not where a brow is the lid: that is the sculpt's skin (the press says which)
-LID = EYES.lid_colour(low, high, [w * (i in inv) for i, w in enumerate(np.sum([G[g] for g in ("lid", "lid_low") if g in G] or [np.zeros(nv)], axis=0))], P["eyes"])
+LID = EYES.lid_colour(low, high, [w * (i in inv) for i, w in enumerate(np.sum([G[g] for g in ("lid", "lid_low") if g in G] or [np.zeros(nv)], axis=0))], P["eyes"],
+                      {i for i, w in enumerate(G.get("lid_low", ())) if w > 0.5})
 RIM = EYES.rim_colour(low, high, (near & inv) - set(LID), P["eyes"], NEAR)
 near -= inv
 out["invented_verts"] = len(inv); out["beside_verts"] = len(near)
@@ -296,7 +297,7 @@ if os.path.exists(f"{D}/lod1.ply"):          # LOD1: its own UVs on the same sea
         p.use_smooth = True
     C.unwrap(LOD, json.load(open(f"{D}/lod1_seams.json")))
     bake_onto(LOD, high, "lod1", J.get("lod_res", RES // 2), EXTR, REACH)
-    np.save(f"{D}/lod1_at.npy", LODS.low_under(LOD, low, high, J.get("lod_res", RES // 2), EXTR, REACH))
+    np.save(f"{D}/lod1_at.npy", LODS.low_under(LOD, low, high, J.get("lod_res", RES // 2), EXTR, REACH, set(LID)))
 C.select_only(low, *ACC, *([LOD] if LOD else []), active=low)
 bpy.ops.export_scene.gltf(filepath=f"{D}/low_uv.glb", use_selection=True, export_format="GLB")
 out["props"] = [o.name for o in ACC]; out["lod1"] = bool(LOD)

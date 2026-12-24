@@ -78,16 +78,47 @@ def test_a_lid_under_a_brow_is_drawn_though_the_brow_is_near(tmp_path, said):
     assert said or got["drawn"][min(face) - 12] == got["line"][min(face) - 12] == 1             # a cage's own groups, not the press's of the same name
 
 
-def _uv(d):
-    """the skin's points, their places on the texture and its triangles, from low_uv.glb"""
+def _uv(d, mesh="low"):
+    """the points of the skin (or of its low detail), their places on the texture and its triangles, from low_uv.glb"""
     b = (d / "low_uv.glb").read_bytes(); k = int.from_bytes(b[12:16], "little"); g = json.loads(b[20:20 + k]); raw = b[28 + k:]
 
     def acc(i):
         a = g["accessors"][i]; v = g["bufferViews"][a["bufferView"]]; w = {"SCALAR": 3, "VEC2": 2, "VEC3": 3}[a["type"]]          # the indices by threes
         n = a["count"] * (1 if a["type"] == "SCALAR" else w); t = {5123: np.uint16, 5125: np.uint32, 5126: np.float32}[a["componentType"]]
         return np.frombuffer(raw, t, n, v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, w)
-    p = next(m for m in g["meshes"] if m["name"] == "low")["primitives"][0]; P = acc(p["attributes"]["POSITION"])
+    p = next(m for m in g["meshes"] if m["name"] == mesh)["primitives"][0]; P = acc(p["attributes"]["POSITION"])
     return np.c_[P[:, 0], -P[:, 2], P[:, 1]], acc(p["attributes"]["TEXCOORD_0"]), acc(p["indices"])
+
+
+def _middles(d, px, mesh="low"):
+    """(its place on the ball R = 1, its colour) of each quad's middle, twice: half way along its triangles' longest side"""
+    P, U, T = _uv(d, mesh)
+    for t in T:
+        a, b = max(((t[i], t[i - 1]) for i in range(3)), key=lambda e: np.linalg.norm(P[e[0]] - P[e[1]])); u, v = (U[a] + U[b]) / 2 * len(px)
+        yield (P[a] + P[b]) / 2 / R, px[int(v), int(u)]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("up", (1, -1), ids=["upper", "lower"])
+def test_the_bake_gives_a_hidden_lid_the_brows_colour_at_its_edge(tmp_path, up):
+    """a brow from 20 degrees up the ball on, red as far as 35 and white from there: the lid under it, whose skin lies under the white, is red, at low detail too"""
+    d = tmp_path; turn = np.array([1, 1, up]); wind = lambda F: [q[::up] for q in F]
+    S, G = _sheet(1.15 * R, np.linspace(20, 130, 111), np.linspace(-60, 60, 61)); white = np.degrees(np.arctan2(S[:, 2], -S[:, 1])) > 35
+
+    def skin(n, m):
+        """a lid of n x m vertices and the brow over it"""
+        V, F = _sheet(1.05 * R, np.linspace(25, 115, n), np.linspace(-40, 40, m)); B, Q = _sheet(1.15 * R, np.linspace(20, 130, 12), np.linspace(-60, 60, 13))
+        return len(V), np.vstack([V, B]) * turn, wind(F + [[i + len(V) for i in q] for q in Q])
+    n, V, F = skin(10, 9); _, *low = skin(6, 5); write_ply(d / "low.ply", V, F); write_ply(d / "lod1.ply", *low)
+    write_ply(d / "high.ply", S * turn, wind(G), np.where(white[:, None], (230, 230, 230, 255), (200, 20, 20, 255)))
+    for f, x in {"low_seams": [], "lod1_seams": [], "low_groups": {"lid" if up > 0 else "lid_low": [1.0] * n + [0.0] * (len(V) - n)}, "low_invented": list(range(n)),
+                 "props": {"eyes": [{"c": EYE.tolist(), "R": R}], "props": []}}.items():
+        (d / f"{f}.json").write_text(json.dumps(x))
+    blender("bake", {"dir": str(d), "high": "high.ply", "res": 256, "extrusion": 0.01, "reach": 0.012}, 3)
+    (d / "out").mkdir()
+    for mesh, f, n in (("low", "color", 100), ("lod1", "lod1_color", 30)):
+        repair(str(d), mesh, str(d / "out")); px = np.asarray(Image.open(d / "out" / f"{f}.png"))[..., :3].astype(int)
+        got = np.array([q for m, q in _middles(d, px, mesh) if np.linalg.norm(m) < 1.08]); assert len(got) >= n and (got[:, 0] > 2 * got[:, 1]).all(), (mesh, got[got[:, 0] <= 2 * got[:, 1]][:6])
 
 
 @pytest.mark.slow
@@ -102,10 +133,9 @@ def test_the_bake_reads_a_brow_that_is_the_lid_off_the_sculpt(tmp_path):
         (d / f"{name}.json").write_text(json.dumps(x))
     blender("bake", {"dir": str(d), "high": "high.ply", "res": 256, "extrusion": 0.006, "reach": 0.012}, 3)
     (d / "out").mkdir(); repair(str(d), "low", str(d / "out")); px = np.asarray(Image.open(d / "out" / "color.png"))[..., :3].astype(int)
-    P, U, T = _uv(d); got = {}
-    for t in T:                                         # a quad's middle: half way along its triangles' longest side
-        a, b = max(((t[i], t[i - 1]) for i in range(3)), key=lambda e: np.linalg.norm(P[e[0]] - P[e[1]])); u, v = (U[a] + U[b]) / 2 * 256
-        x = np.degrees(np.arcsin((P[a] + P[b])[0] / np.linalg.norm(P[a] + P[b]))); got.setdefault("skin" if x < -10 else "lid" if x > 10 else "between", []).append(px[int(v), int(u)])
+    got = {}
+    for m, q in _middles(d, px):
+        x = np.degrees(np.arcsin(m[0] / np.linalg.norm(m))); got.setdefault("skin" if x < -10 else "lid" if x > 10 else "between", []).append(q)
     skin, lid = np.array(got["skin"]), np.array(got["lid"]); assert len(skin) >= 40 and len(lid) >= 40
     assert (skin[:, 2] > 2 * skin[:, 0]).all(), skin[:6]
     assert (lid[:, 0] > 2 * lid[:, 2]).all(), lid[:6]
