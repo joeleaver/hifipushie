@@ -27,7 +27,7 @@ from . import artretopo_lines as lines_
 from . import artretopo_made as made
 from . import artretopo_mouth as mouth_
 from .artretopo_cage import X, Y, Z, Cage, az
-from .artretopo_extra import eyes_told
+from .artretopo_extra import hinged
 from .artretopo_mesh import Mesh, write_ply
 from .artretopo_sculpt import Sculpt, fit_sphere
 from .artretopo_state import Run, folder, sha, work
@@ -94,7 +94,7 @@ def props(name: str, eyes=None, items=None, cut=None, margin: float = 0.006, par
     (part_<name>.ply: a comb, a wattle; skin within 2.5 cm of one keeps its bake, its holes filled smoothly). Writes props.json and
     high_body.ply (the biggest part left after the cut)."""
     d = work(name)
-    eyes = eyes_told(eyes or []); items = items or []
+    eyes = hinged(eyes or []); items = items or []
     shapes = list(cut) if cut else (
         [{"type": "sphere", "c": e["c"], "R": e["R"] + margin} for e in eyes]
         + [{"type": "cylinder", "axis": it["axis"], "c": it["c"], "R": it["R"] + margin,

@@ -50,7 +50,7 @@ def _hinge(axis, across=(1, 1, 1)):
         a = np.asarray(axis, float)
     except (TypeError, ValueError):
         a = np.zeros(0)
-    if a.shape != (3,) or not np.isfinite(a).all() or np.linalg.norm(a) < 1e-9 or abs(a[2]) > 0.7 * np.linalg.norm(a):
+    if a.shape != (3,) or not np.isfinite(a).all() or np.linalg.norm(a) < 1e-9 or abs(a[2]) > (0.7 + 1e-9) * np.linalg.norm(a):
         raise ValueError(f'axis {axis} is not a hinge across an eye: give the line from corner to corner, [x, y, z], leaning 44 degrees '
                          "at most ([1, 0, 0] for a level eye that faces straight ahead)")
     a = a * across
@@ -83,30 +83,6 @@ def hinged(eyes) -> list:
     return out
 
 
-def _lidded(eyes, want=None) -> dict:
-    """{side: the ball its lids turn on, or None}: the first on that side, or the one nearest `want` (told for the left)"""
-    near = lambda sg: (lambda e: 0 if want is None else np.linalg.norm(np.multiply(want, [sg, 1, 1]) - e["c"]))
-    return {side: min((e for e in eyes if e["c"][0] * sg > 0), key=near(sg), default=None) for side, sg in SIDES}
-
-
-def _both_told(pair):
-    """refuse lids where one eye's hinge leans and nobody said the other's (`hinged` found it no mirror image): it would hinge level, unsaid"""
-    lean = {s: e for s, e in pair.items() if e and e.get("axis") is not None and math.degrees(math.asin(min(1, abs(e["axis"][2])))) > AGREE}
-    for side, e in pair.items():
-        if lean and (e is None or e.get("axis") is None):
-            other, = lean.values(); at = "is not known" if e is None else f"at {np.round(e['c'], 3).tolist()} says no axis and is not the other's mirror image"
-            raise ValueError(f"the {side.lower()} eye {at}, and the eye at {np.round(other['c'], 3).tolist()} is set aslant: its lids would hinge level beside slanted "
-                             'ones. Give retopo_primitives both eyes, this one with its own "axis" ([1, 0, 0] if it is level)')
-
-
-def eyes_told(eyes) -> list:
-    """`hinged` for the eyes as they are first given: also refuses the slanted eye whose fellow's hinge nobody said"""
-    eyes = hinged(eyes); pair = _lidded(eyes)
-    if all(pair.values()):
-        _both_told(pair)
-    return eyes
-
-
 def above(axis) -> np.ndarray:
     """the way up that is square to a hinge: where an upper lid comes from. Straight up for a level one, or none"""
     if axis is None:
@@ -137,9 +113,11 @@ def _lids(spec, eyes) -> tuple[list, dict]:
             v = spec[k] or {}; t = {"shut": float(v.get("shut", SHUT)), "wide": float(v.get("wide", WIDE))}; turn[k] = t
             if set(v) - {"shut", "wide"} or not 0 < t["shut"] <= 180 or not 0 <= t["wide"] <= 90:
                 raise ValueError(f'joints "lids" {k}: {{"shut": 0-180, "wide": 0-90}}, both degrees from the rest pose, both positive')
-    bones, balls, pair = [], {}, _lidded(hinged(eyes), spec.get("c"))
+    bones, balls, eyes = [], {}, hinged(eyes)
     for side, sg in SIDES:
-        flip = np.array([sg, 1, 1]); ball = pair[side]; want = None if spec.get("c") is None else np.asarray(spec["c"], float) * flip
+        flip = np.array([sg, 1, 1]); mine = [e for e in eyes if e["c"][0] * sg > 0]
+        want = None if spec.get("c") is None else np.asarray(spec["c"], float) * flip
+        ball = min(mine, key=lambda e: 0 if want is None else np.linalg.norm(want - e["c"]), default=None)
         if ball is not None:
             c, R = np.asarray(ball["c"], float), float(ball["R"]); off = 0 if want is None else np.linalg.norm(want - c)
             if off > OFF * R:
@@ -153,8 +131,6 @@ def _lids(spec, eyes) -> tuple[list, dict]:
         balls[side] = {"c": c.tolist(), "R": R, "look": look.tolist(), "axis": x.tolist()}
         bones += [{"bone": side + LIDS[k][0], "parent": "Head", "head": c.tolist(), "tail": (c + look * R * 1.1).tolist(),
                    "x": (x if k == "upper" else -x).tolist()} for k in LIDS if k in turn]
-    if spec.get("axis") is None:
-        _both_told(pair)
     return bones, {"turn": turn, "eyes": balls}
 
 
