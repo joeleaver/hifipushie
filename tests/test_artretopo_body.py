@@ -317,7 +317,9 @@ def test_a_spot_is_found_however_the_others_lie():
     assert B.distance(at, side.tri).min() < 1e-6 and min(B.distance(at, c).min() for c in caps) > 1e-3
     puck = _fine(_box([0, 0, 0], [0.4, 0.4, 0.1]), 2); plates = [Mesh(_sheet(2, z, 1).V, _sheet(2, z, 1).F).tri for z in (-0.05, 0.05)]           # big triangles: their corners are far from where they touch
     assert abs(B.spot(puck.tri, np.concatenate(plates), 4.0)[2]) < 0.049
-    assert B.spot(_fine(_dot([0, 0, 0.1], 0.1), 2).tri, _sheet(1, 0, 50).tri, 2.0)[2] > 0.19                                              # the furthest: the top of a ball on a floor
+    ball = _fine(_dot([0, 0, 0.1], 0.1), 2).tri
+    for T_ in (ball, ball[::-1]):
+        assert B.spot(T_, _sheet(1, 0, 50).tri, 2.0)[2] > 0.19                                              # the furthest: the top of a ball on a floor
 
 
 def test_a_loose_horn_and_one_cut_off_are_no_pair():
@@ -347,6 +349,13 @@ def test_both_sides_of_a_split_body_that_mirror_each_other_have_their_point(tmp_
 def test_the_taller_of_a_pair_counts(tmp_path):
     post = lambda s, h: _box([s * 0.5, 0, h / 2], [0.05, 0.05, h]); name, _ = _begun(tmp_path, _box([0, 0, 0.5], [0.3, 0.3, 1]), post(1, 1), post(-1, 1.01))
     p, = R.props(name)["dropped"]["pieces"]; assert p["pair"] and p["taller"] and p["may_be"]
+
+
+def test_a_pair_has_the_larger_surface_of_its_two():
+    side = lambda x, share: {"centre": np.array([x, 0, 0.5]), "box": np.array([[x - 0.1, 0, 0.4], [x + 0.1, 0.1, 0.6]]),
+            "share": share, "share_triangles": 0.1, "taller": False, "shells": [], "keep": []}
+    for l, r in ((0.2, 0.6), (0.6, 0.2)):
+        one, = LO._pairs([side(0.5, l), side(-0.5, r)], 1.0); assert one["pair"] and one["share"] == 0.6
 
 
 def test_of_a_pair_the_one_that_has_a_point_keeps_its_cut(tmp_path, head):
