@@ -36,6 +36,7 @@ from . import artretopo_land as land_
 from . import artretopo_loops as loops_
 from . import artretopo_names as names_
 from . import artretopo_trace as trace_
+from . import artretopo_sag as sag_
 from .artretopo_lines import steps
 from .artretopo_sculpt import Sculpt
 
@@ -56,7 +57,8 @@ class Cage:
         self.landing, self.landed, self.notes = {}, {}, []
         self.drawn = set()                   # the vertices of the lids `lid` was given: the press never takes them for the sculpt's skin
         self.eyes = []                       # retopo_primitives' eyeballs [{c, R, axis}]: `lid` reads the hinge of an eye set aslant
-        self.levels = 1                      # the `levels` retopo_press will be called with: `land` allows for it
+        self.levels = 1                      # the `levels` retopo_press will be called with: `land` allows for it, and the note on long edges
+        self.pressed = True                  # False: a lid that is its own piece, which retopo_press leaves as drawn
 
     # ---- vertices
     def add(self, p):
@@ -441,6 +443,10 @@ class Cage:
         if want and all(len(set(q)) == 4 for q in F):
             V, self.landed = land_.settle(V, F, {remap[i] for i in self.pinned if i in remap}, want, self.body.m if self.body else None, self.levels)
             self.notes += land_.notes(V, self.landed)
+        if self.body and self.pressed and F and all(len(set(q)) == 4 for q in F):
+            fixed = {remap[i] for i in self.pinned if i in remap}
+            groups = {k: {remap[i]: g[i] if isinstance(g, dict) else 1.0 for i in g if i in remap} for k, g in self.groups.items()}
+            self.notes += sag_.notes(V, F, fixed, groups, self.body.m, self.levels)
         with open(path, "w") as f:
             f.write(f"ply\nformat ascii 1.0\nelement vertex {len(V)}\nproperty float x\nproperty float y\nproperty float z\n"
                     f"element face {len(F)}\nproperty list uchar int vertex_indices\nend_header\n")

@@ -159,6 +159,7 @@ def cage(name: str, code: str, part: str | None = None) -> dict:
         body = Sculpt(d / "high_body.ply") if P0 else full
     c = Cage(full, body)
     P = P0 or {"eyes": [], "props": []}; c.eyes = P["eyes"]
+    c.pressed = not any(q["name"] == part and "EyeLid" in q["bone"] for q in P.get("cut_parts", []))
     n = 1 + max([int(p.stem[len(stem) + 2:]) for p in d.glob(f"{stem}_v*.py") if p.stem[len(stem) + 2:].isdigit()] or [0])
     passed = [] if part else made.gate_shut(d, UNTESTED_CAGES)
     if passed:

@@ -215,6 +215,7 @@ Draw a face from its lines outward, not ring by ring from the front. In this ord
    three times as many. `hold=(0.006,)` is the supporting ring that keeps the rim sharp. `c.join(a, b)` is the same with no rings between.
    Look for one edge far longer than those beside it, down the middle between two holes above all: the press puts its ends on the sculpt and
    the skin between sags and swells (a 119 mm edge down a nose: a 2 mm ridge). Put points in it, in both holes' loops.
+   The cage's note "long edges" names those along which the skin will leave the sculpt by more than 0.5 % of its height; smaller ones only you see.
 
 A brow's edge, 7 cm wide at z = 0.60, as the top of a loop of 16 (numbers made up):
 ```python
@@ -239,6 +240,8 @@ What the notes mean:
   is fine; elsewhere add a supporting ring or points. `strays_mm` of `follow` is the measure that counts.
 - "pressed with levels=0, but the cage's landed vertices allow for levels=1": a cage as fine as LOD1 is pressed with `levels=0`. Say
   `c.levels = 0` in its code: `c.land` then allows for one smoothing, not two.
+- "long edges: 4 edges far longer than those round them": reckoned before the press, for `c.levels`: the ends lie on the sculpt, the skin between
+  them does not. Another loop across them there, or slide the loops at their ends closer together. Pressing with another `levels`? Say `c.levels` first.
 What goes wrong without a note: `c.land` keeps the place a vertex has when you call it, so `c.put` first, `c.land` after (again
 after every move). A traced line can take a stronger edge next to yours: look at its points before drawing on it.
 Redrawing part of a cage that is there: add its vertices and quads, pins, groups and seams first, then `c.cut_out` the part (its bag too) and drop
