@@ -75,6 +75,7 @@ def steps(monkeypatch):
             w("rom.json", json.dumps({"poses": {p: {"folds": 0, "squashed": 0, "stretched": 0, "min_ratio": 1, "max_ratio": 1}
                                                 for p in job["poses"]}}))
     monkeypatch.setattr(S, "blender", run)
+    monkeypatch.setattr(S.leftout, "left_out", lambda d, parts=(), **k: {"places": [], "uncaged": [], "reach_mm": [12, 18]})      # test_artretopo_leftout's; seconds each
     for f in ("grid", "rom_sheet", "close_sheet", "final_cmp"):
         monkeypatch.setattr(S.sheets, f, lambda *a, **k: None)
 

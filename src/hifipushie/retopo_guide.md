@@ -391,6 +391,10 @@ are the clumps the form doesn't follow (fine); a cluster on a limb or face is a 
 hole with twisted order). Look: `retopo_look(mesh="low", style="wire", centre=..., scale=...)`.
 A cage whose every vertex is pinned (a designed part) is not relaxed: its outline is kept exactly, and press.json
 says `relax_skipped`; give such a part `after=0` too.
+`LEFT OUT` (first in the press's text, and again in the report): what the sculpt shows and your mesh does not: a horn that was
+dropped, a pit or a cleft nobody drew. "The map can't reach it": no bake ray ends there (further than extrusion outside the skin or
+reach - extrusion inside). "The map only shades them": walls steeper than 60 deg, 0.5% of the sculpt's longest side or more, on a skin without them.
+Look at each (`retopo_look` centre=, clay, high beside low), then draw it or leave it and say so in your decisions. It doesn't look inside the mouth.
 `unreached` (and `unreached_at`): pressed vertices with no sculpt within 3 cm along their normal. They stay where the cage put them and
 the bake finds nothing there: move the cage nearer. `levels=0` presses a cage that is already as fine as LOD1 should be.
 
@@ -574,7 +578,8 @@ it is a ball).
 ### `retopo_primitives`
 `retopo_primitives(name, eyes=[{c, R}], items=[{name, type, axis, c, R, length, bone}], cut=None, margin=0.006,
 parts=[{name, cut: [shapes], bone}])`: writes props.json, high_body.ply (the sculpt minus the cut shapes, biggest part
-kept) and part_<name>.ply per part. cut shapes: {type: sphere, c, R} or
+kept) and part_<name>.ply per part. Shells of their own in the sculpt (horns, teeth) are dropped unless you act: DROPPED, first in the text,
+names each with a cut that takes it; settle every one (a part, a primitive, or left out knowingly). cut shapes: {type: sphere, c, R} or
 {type: cylinder, axis, c, R, span: [lo, hi] along the axis, bounds: {"y": [lo, hi]} optional}. Shows the body.
 
 ### `retopo_cage`
@@ -623,7 +628,7 @@ Refused (nothing saved past the code) when edges are open, non-manifold, or a fa
 
 ### `retopo_press`
 `retopo_press(name, levels=1, relax=6, after=1, part=None)`: see Press (part: a separate part's cage, no LOD1). Returns cage volume, LOD1 quads, low quads, folds (and
-where), `unreached` (vertices with no sculpt within the press's reach, and `unreached_at`: 0, or bring the cage closer there), invented vertices, `lines` (each `c.follow` loop on the pressed mesh: how far off its line, where); a sheet of the cage over the sculpt and the low mesh, 4 views.
+where), `left_out` (what the build does not carry), `unreached` (vertices with no sculpt within the press's reach, and `unreached_at`: 0, or bring the cage closer there), invented vertices, `lines` (each `c.follow` loop on the pressed mesh: how far off its line, where); a sheet of the cage over the sculpt and the low mesh, 4 views.
 
 ### `retopo_measure`
 `retopo_measure(name, what, point=None, direction=None, lo=None, hi=None, radius=0.01, mesh="high")`: what "extreme"
@@ -696,4 +701,4 @@ and props -> lod1_rigged.glb; a picture of it.
 `retopo_report(name, decisions, out_dir=None)`: decisions is your log in markdown (what you read off the sculpt, every
 loop decision and its reason, each look and what you changed after it, what is still wrong and why). Copies the
 deliverables (final.glb, rigged.glb, sheets, numbers, every cage version; default `report/` in the current sculpt's
-folder) and writes report.md. Refused unless the final, rig, ROM and LOD all come from the cage there now.
+folder) and writes report.md, which opens with what is LEFT OUT by the reach the bake really had. Refused unless the final, rig, ROM and LOD all come from the cage there now.

@@ -39,8 +39,12 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Colour the sculpt never shows (artretopo_tint): a lid with under 10 % showing at rest takes the brow above it, else what shows of it (today's
   Marmalade and Mabel: no vertex changed); an eye's drawn rim takes the sculpt's colour beside it; the mouth is dark from 5 mm behind the lips on.
 
+- Left out (artretopo_leftout; 10 s at 1M triangles): retopo_start and retopo_primitives name the sculpt's loose shells; the press and the report name
+  what neither the mesh nor its bake carries: out of the bake's rays, or a wall steeper than 60 deg and 0.5 % of the height that the skin lacks.
+
 ## Open
-- retopo_primitives keeps only the biggest piece and drops the rest unnamed (Mabel's horns); nothing says when a cage skips a feature (her nostrils).
+- LEFT OUT finds on the shipped racers: Mabel's horns (dropped), her hooves' clefts (12 mm) and hands' clefts (17 mm); Marmalade's ear hollows' outer
+  walls. All true (looked at: /mnt/data/hifipushie/racer-leftout/claims.jpg), none drawn yet. It does not look inside mouths (teeth fused in).
 - Faint ridges on the back beside a moved shoulder; lumps on a raised tail's root.
 - Marmalade's redrawn face, posed (/mnt/data/hifipushie/racer-facepose, poses_*.jpg): mouth dark, lids in the brow's colours, full-detail lid shut over the ball.
   Low detail: lids whole at half and shut, no back faces (a lid's weights go by the cage's groups: blender_artretopo_lodweights, lod1_groups.json).
@@ -50,4 +54,4 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Mabel: creases under the jaw when the head turns. An eye's support lies nearer than `out` on a flat face; moving it moves every character's.
 - `over_ball` takes a level lid hinge, `joints.lids.axis` may tilt; no fast test that the rig calls `own_lip`; a mouth sculpted with its lips
   6 mm apart gets no dark inside and says nothing; nothing warns of a cage edge far longer than its neighbours (the skin along it sags).
-NEXT: `retopo_primitives` names the pieces it drops, and a report says which sculpt features neither the cage nor the normal map carries.
+NEXT: draw what LEFT OUT names on Mabel (horns as a part, the clefts in hooves and hands), then look whether the wall height (0.5 %) is right by eye.

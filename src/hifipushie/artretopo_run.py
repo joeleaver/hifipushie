@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from . import artretopo_check as check
+from . import artretopo_leftout as leftout
 from . import artretopo_lines as lines_
 from . import artretopo_made as made
 from . import artretopo_mouth as mouth_
@@ -91,7 +92,7 @@ def props(name: str, eyes=None, items=None, cut=None, margin: float = 0.006, par
     (bone "Head" or "Jaw": a prop held in the teeth rides the jaw); cut: extra cut shapes (default: every eye and item
     grown by margin); parts: [{name, cut: [shapes], bone}] soft parts of the sculpt kept as pieces of their own
     (part_<name>.ply: a comb, a wattle; skin within 2.5 cm of one keeps its bake, its holes filled smoothly). Writes props.json and
-    high_body.ply (the biggest part left after the cut)."""
+    high_body.ply (the biggest part left after the cut); `dropped` names every other piece (artretopo_leftout.pieces)."""
     d = work(name)
     eyes = eyes or []; items = items or []
     shapes = list(cut) if cut else (
@@ -116,12 +117,14 @@ def props(name: str, eyes=None, items=None, cut=None, margin: float = 0.006, par
         kill |= pk
     body = m.submesh(~kill)
     lab = body.components(); big = np.bincount(lab).argmax(); parts = len(np.unique(lab))
+    dropped = leftout.pieces(body, lab, big, eyes, m.components()[~kill])
     body = body.submesh(lab == big)
     write_ply(d / "high_body.ply", body.V, body.F, body.C)
     J = {"eyes": eyes, "props": items, "cut": shapes, "cut_parts": cut_parts}
     (d / "props.json").write_text(json.dumps(J, indent=1)); made.done(d, "props", of)
     return {"removed_triangles": int(kill.sum()), "parts_after_cut": parts, "kept_triangles": len(body.F),
-            "eyes": len(eyes), "props": len(items), "cut_parts": [(c_["name"], c_["triangles"]) for c_ in cut_parts]}
+            "eyes": len(eyes), "props": len(items), "cut_parts": [(c_["name"], c_["triangles"]) for c_ in cut_parts],
+            "dropped": dropped}
 
 
 # ---- the cage

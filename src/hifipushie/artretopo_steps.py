@@ -13,6 +13,7 @@ import numpy as np
 
 from . import artretopo_extra as extra
 from . import artretopo_fill as fill_mod
+from . import artretopo_leftout as leftout
 from . import artretopo_lines as lines_
 from . import artretopo_made as made
 from . import artretopo_sheets as sheets
@@ -71,6 +72,13 @@ def _drop_maps(d: Path):
                     (d / f"{k}{e}.png").unlink(missing_ok=True)
 
 
+def left_out(d: Path, part: str | None = None, **reaches) -> dict:
+    """the sculpt's features that the body, with its primitives and the parts pressed from their cages now (part: this one too),
+    does not carry (artretopo_leftout)"""
+    names = [c["name"] for c in (made.props(d) or {}).get("cut_parts", [])]
+    return leftout.left_out(d, [n for n in names if n == part or not made.fault(d, f"low:{n}")], **reaches)
+
+
 # ---- press
 def press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str | None = None) -> dict:
     """the body (part None), or a separate part's own cage (pressed onto the whole sculpt, no LOD1)"""
@@ -99,8 +107,9 @@ def press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str 
                         f"they come out elsewhere. Say c.levels = {levels} in the cage's code and make it again"]
     if followed:
         out["lines"] = followed; out["lines_notes"] = lines_.notes(followed)
-    if followed or "notes" in out:
-        (d / ("press.json" if not part else f"{on}_press.json")).write_text(json.dumps(out, indent=1))
+    if not part or not made.fault(d, "low"):            # what of the sculpt the bake will not find on this mesh either
+        out["left_out"] = left_out(d, part=part)
+    (d / ("press.json" if not part else f"{on}_press.json")).write_text(json.dumps(out, indent=1))
     vs = ("front", "side", "back", "3q"); pre = "wire" if not part else f"wire_{on}"
     sheet = d / ("wire_sheet.jpg" if not part else f"wire_{on}_sheet.jpg")
     sheets.grid(sheet, [d / f"{pre}_{t}_{v}.png" for t in ("cage", "low") for v in vs],
@@ -115,7 +124,8 @@ def bake(name: str, res: int = 2048, extrusion: float = 0.012, reach: float = 0.
     d = work(name); body, props = _cut(d); lows = _part_lows(d); of = made.begin(d, "bake", "low", *props, *lows); _drop_maps(d)
     blender("bake", {"dir": str(d), "high": body, "parts": [s[4:] for s in lows], "res": res, "extrusion": extrusion, "reach": reach,
                      "thin_extrusion": thin_extrusion, "thin_reach": thin_reach}, GB["bake"], timeout=5400)
-    out = json.loads((d / "bake.json").read_text())
+    out = {**json.loads((d / "bake.json").read_text()), "extrusion": extrusion, "reach": reach}
+    (d / "bake.json").write_text(json.dumps(out, indent=1))      # what it reached: retopo_report measures by it
     tags = ["low"] + (["lod1"] if (d / "lod1_color.png").exists() else []) + out.get("props", [])
     sheets.grid(d / "bake_sheet.jpg", [d / ("color.png" if t == "low" else f"{t}_color.png") for t in tags[:2]]
                 + [d / ("normal.png" if t == "low" else f"{t}_normal.png") for t in tags[:2]], cols=2, tile=512,

@@ -87,6 +87,7 @@ def test_the_cage_and_the_press_report_it(tmp_path, monkeypatch):
         for e, t in (("seams", "[]"), ("groups", "{}"), ("invented", "[]")):
             (work(d) / f"low_{e}.json").write_text(t)
     monkeypatch.setattr(S, "blender", fake); monkeypatch.setattr(S.sheets, "grid", lambda *a, **k: None)
+    monkeypatch.setattr(S.leftout, "left_out", lambda *a, **k: {"places": [], "uncaged": [], "reach_mm": [12, 18]})      # test_artretopo_leftout's; seconds each
     out = S.press(d); r = out["lines"]["rim"]
     assert not r["ok"] and 17 < r["strays_mm"] < 24 and out["lines_notes"] and json.loads((work(d) / "press.json").read_text())["lines"]
     assert S.made.fault(work(d), "low") is None and "notes" not in out

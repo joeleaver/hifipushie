@@ -3,13 +3,14 @@
 report/ holds: final.glb, rigged.glb, rom_sheet.jpg, close_rom.jpg (+ close_mouth.jpg), final_cmp.jpg, wire_sheet.jpg,
 rom.json, press.json, bake.json, lod1_rigged.glb, cage_check.json, input_check.json (the sculpt as it came), sculpt.json
 (how the current one was made from it), joints.json, props.json (if any), every cage_v<N>.py, decisions.md (the artist's
-own log) and report.md (numbers + the file list)."""
+own log) and report.md (what of the sculpt was left out, if anything; numbers; the file list)."""
 from __future__ import annotations
 
 import json
 import shutil
 from pathlib import Path
 
+from . import artretopo_leftout as leftout
 from . import artretopo_made as made
 from .artretopo_state import Run
 
@@ -25,7 +26,7 @@ def write(name: str, decisions: str, out_dir: str | None = None) -> str:
     miss = [f for f in NEED if not (d / f).exists()]
     if miss:
         raise ValueError(f"not finished: {miss} missing (press, bake, fill, assemble, rig, rom, lod first)")
-    from .artretopo_steps import shipped_rig
+    from .artretopo_steps import left_out, shipped_rig
     shipped_rig(d); made.require(d, "final", "rom", "lod", strict=True)      # one character: every file of the same cage
     if len(decisions.strip()) < 200:
         raise ValueError("decisions: write the log (what you read off the sculpt, every loop decision and why, what "
@@ -41,7 +42,8 @@ def write(name: str, decisions: str, out_dir: str | None = None) -> str:
     (out / "decisions.md").write_text(decisions.strip() + "\n")
     J = lambda f: json.loads((d / f).read_text()) if (d / f).exists() else {}
     rom, press, bake, cage = J("rom.json"), J("press.json"), J("bake.json"), J("cage_check.json")
-    L = [f"# {r.d.name}: artist retopo report", "",
+    lost = leftout.left_out_text(left_out(d, **{k: bake[k] for k in ("extrusion", "reach") if k in bake}))       # by what the bake really reached
+    L = [f"# {r.d.name}: artist retopo report", "", *([lost] if lost else []),
          f"- cage: {cage.get('quads')} quads, {cage.get('vertices')} verts, version {cage.get('version')} "
          f"({len(list(d.glob('cage_v*.py')))} versions), pinned {cage.get('pinned')}, seam edges {cage.get('seam_edges')}",
          f"- low: {press.get('low_faces')} quads, folds {press.get('folded')}, LOD1 {press.get('lod1_faces')} quads, "

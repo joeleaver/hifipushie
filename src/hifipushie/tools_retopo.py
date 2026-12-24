@@ -136,13 +136,13 @@ def retopo_fit_cylinder(name: str, axis: str, at: list[float], pick: list[float]
 def retopo_primitives(name: str, eyes: list[dict] | None = None, items: list[dict] | None = None,
                       cut: list[dict] | None = None, margin: float = 0.006, parts: list[dict] | None = None):
     """Rebuild eyeballs and held accessories as primitives and cut them out of the fused mesh (-> high_body.ply, the biggest part
-    kept; props.json). eyes [{c, R}]; items [{name, type: cylinder|sphere, axis, c, R, length, bone: Head|Jaw}]; cut:
+    kept, every other piece it drops named: horns, teeth; props.json). eyes [{c, R}]; items [{name, type: cylinder|sphere, axis, c, R, length, bone: Head|Jaw}]; cut:
     your own cut shapes (default: each one grown by margin); parts [{name, cut: [shapes], bone, extrusion, reach,
     near}]: soft pieces kept as their own (a comb, a wattle). Details: guide(topic="retopo_primitives")."""
-    from . import artretopo_run as R, artretopo_study as St
-    rep = R.props(name, eyes, items, cut, margin, parts)
+    from . import artretopo_leftout as Lo, artretopo_run as R, artretopo_study as St
+    rep = R.props(name, eyes, items, cut, margin, parts); dropped = Lo.dropped_text(rep.pop("dropped"))
     p, txt = St.views(name, "body", ("front", "side"), style="clay")
-    return [_img(p), _txt(rep) + "\n" + txt]
+    return [_img(p), dropped + _txt(rep) + "\n" + txt]
 
 
 @mcp.tool(structured_output=False)
@@ -197,11 +197,12 @@ def retopo_cage(name: str, code: str, part: str | None = None):
 @mcp.tool(structured_output=False)
 def retopo_press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str | None = None):
     """Subdivide the cage `levels` times, press it onto the fused mesh along normals (pinned vertices stay invented), relax
-    `relax` rounds, keep that as LOD1, subdivide `after` more levels unpressed (the form); count folds and `unreached` vertices. part: a
+    `relax` rounds, keep that as LOD1, subdivide `after` more levels unpressed (the form); count folds and `unreached` vertices;
+    name what the sculpt shows and neither this mesh nor its bake will (LEFT OUT). part: a
     separate part's cage (no LOD1). Details: guide(topic="retopo_press")."""
-    from . import artretopo_steps as S
-    rep = S.press(name, levels, relax, after, part)
-    return [_img(rep["sheet"]), _txt(rep) + "\nnext: retopo_look mesh=low style=wire folds=true where "
+    from . import artretopo_leftout as Lo, artretopo_steps as S
+    rep = S.press(name, levels, relax, after, part); lost = Lo.left_out_text(rep.pop("left_out")) if "left_out" in rep else ""
+    return [_img(rep["sheet"]), lost + _txt(rep) + "\nnext: retopo_look mesh=low style=wire folds=true where "
             "the folds are; then retopo_bake"]
 
 
