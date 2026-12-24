@@ -324,12 +324,13 @@ smears when the head turns.
   - `off=.04`: how far outside the ball (x R). `lift=.002`: how far past the line, so it hides under the brow (a dark slit there: more).
     `hold=.012`: how far above the edge the next shell row lies; at .016 the lid showed through the brow.
   - Its colour: what shows of the lid at rest; of a lid hidden under a brow, the brow's skin right above it. Nothing to paint by hand.
+    A shell drawn without `c.lid` is told from the brow's skin by the brow lying over it: cage the brow too, or its colour is the sculpt's there.
 - A brow that goes round the ball itself (its face 1.1 to 1.25 R from the centre) can BE the lid: `c.eye(..., brow=...)` with no `lid`, and shares in
   `c.groups["lid"]` for the rim, pocket and skin. No second shell, so no ring shows, and it opens wide too. The share of an edge point: the degrees from it down
   to the eye's lower edge below it, over the most any point has (that is `shut`); it fades over 65 degrees up the forehead and 15 mm past the corners, and below
   a corner by how far there is left to go. Shares that small at the corners leave the edge sagging when half shut, and slivers of ball at the corners
   when shut: give the ends most of the middle's share, they go down in front of the cheek. Nothing pinned there but the rim: the brow's skin keeps the
-  sculpt's own colour. Give the shares out last, after every move: from places the vertices had before, skin turns inside out at the corner.
+  sculpt's own colour (no `c.lid` on it: that makes it a drawn lid). Give the shares out last, after every move: from places the vertices had before, skin turns inside out at the corner.
 - Trace BOTH halves of a mouth: a sculpt's painted mouth line is rarely mirrored, and lips drawn 5 mm off it leave its colour smeared on a lip.
 - Painted / flat eyes: an eye hole of 4 cells, two concentric insets (0.62, 0.3), one quad. The eye loops sit on the
   muzzle's top edge and under the brow.

@@ -3,7 +3,7 @@
 job: dir, cage / out (default cage / low; a separate part: part_<name>_cage / part_<name>_low, no LOD1), high (the sculpt to press onto: high_body.ply when props were cut), levels (Catmull-Clark levels before
 pressing), relax (smooth-and-press rounds), after (extra subdivision levels AFTER pressing, unpressed: the form;
 then the pressed mesh is also LOD1), centre, scale (render framing).
-Reads cage.ply + cage_{pinned,seams,groups}.json; writes low.ply, low_seams.json, low_groups.json, low_invented.json,
+Reads cage.ply + cage_{pinned,seams,groups}.json (and cage_lines.json, cage_drawn.json); writes low.ply, low_seams.json, low_groups.json, low_invented.json,
 lod1.ply + lod1_{seams,groups}.json (when after > 0), press.json (numbers), wire_{cage,low}_{front,side,back,3q}.png.
 
 Pressing is ALONG each vertex's normal, both ways (shrinkwrap PROJECT, limit 3 cm), so thin and touching parts keep
@@ -11,7 +11,8 @@ their own side; a vertex nearest to the back of a thin wall (the socket's, a few
 press.json's through_a_wall: how many at the first press); nearest-point folds thin cupped ears and touching armpits. (mode "nearest" presses
 to the nearest point instead: only for a test.) Pinned cage vertices (cage_pinned.json: invented
 surfaces) and the lids (groups lid, lid_low) carry press weight 0 (subdivision interpolates them); a lid's vertices the cage didn't pin that lie on
-the sculpt's skin (a brow that is the lid) aren't written as invented: press.json's lid_on_skin; the `freeze` group (the designed mouth) isn't relaxed.
+the sculpt's skin (a brow that is the lid) aren't written as invented: press.json's lid_on_skin. Not those of a lid `Cage.lid` was given
+(cage_drawn.json), nor where other skin of the cage lies on the sculpt there: a shell under its brow (artretopo_onto.on_skin); the `freeze` group (the designed mouth) isn't relaxed.
 eyes ([{c, R}]) and lid (this part is a lid: none of it is pressed): the lids' outer face (groups lid, lid_low) is held outside the eyeball after every
 subdivision, which draws it inside. press.json's lids_held_off_ball: how many vertices moved for it.
 Before the last subdivision (after), which is not pressed, the pressed points move out by what it will take, so the FORM lies on the sculpt
@@ -34,6 +35,7 @@ import artretopo_onto as ONTO  # noqa: E402
 import artretopo_round as ROUND  # noqa: E402
 import blender_artretopo_common as C  # noqa: E402
 
+DRAWN_G, LINE_G = "press: drawn", "press: line"      # this script's own vertex groups: a cage's may be called anything a person would write
 REACH = 0.03                    # how far along its normal a vertex looks for the sculpt (metres)
 J = C.job(); D = J["dir"]; LEVELS = J.get("levels", 1); RELAX = J.get("relax", 6); AFTER = J.get("after", 1)
 CN, ON = J.get("cage", "cage"), J.get("out", "low")      # a separate part: part_<name>_cage -> part_<name>_low
@@ -54,7 +56,8 @@ GROUPS = json.load(open(f"{D}/{CN}_groups.json")) if os.path.exists(f"{D}/{CN}_g
 LID = {int(i) for _, g in EXTRA.LIDS.values() for i in GROUPS.get(g, []) if not isinstance(GROUPS[g], dict) or GROUPS[g][i] > 0}
 if J.get("lid"):                # a lid that is its own piece: all of it
     LID = set(range(len(cage.data.vertices)))
-DRAWN = set(pin) | (LID if J.get("lid") else set())                  # what the cage itself pinned
+PINNED = set(pin)                                                     # what the cage itself pinned
+DRAWN = PINNED | (LID if J.get("lid") else set(json.load(open(f"{D}/{CN}_drawn.json"))) if os.path.exists(f"{D}/{CN}_drawn.json") else set())
 pin |= LID
 if LID:
     fz = GROUPS.get("freeze", {}); GROUPS["freeze"] = {**(fz if isinstance(fz, dict) else {i: 1.0 for i in fz}), **{i: 1.0 for i in LID}}
@@ -62,11 +65,11 @@ g = cage.vertex_groups.new(name="press")
 g.add([v.index for v in cage.data.vertices if v.index not in pin], 1.0, "REPLACE")
 if pin:
     g.add(sorted(pin), 0.0, "REPLACE")
-g = cage.vertex_groups.new(name="drawn"); g.add([v.index for v in cage.data.vertices], 0.0, "REPLACE")
+g = cage.vertex_groups.new(name=DRAWN_G); g.add([v.index for v in cage.data.vertices], 0.0, "REPLACE")
 if DRAWN:
     g.add(sorted(DRAWN), 1.0, "REPLACE")
 LINES = json.load(open(f"{D}/{CN}_lines.json")) if os.path.exists(f"{D}/{CN}_lines.json") else {}
-ONLINE = sorted({i for it in LINES.values() for i in it["loop"]} & DRAWN); g = cage.vertex_groups.new(name="line"); g.add([v.index for v in cage.data.vertices], 0.0, "REPLACE")
+ONLINE = sorted({i for it in LINES.values() for i in it["loop"]} & PINNED); g = cage.vertex_groups.new(name=LINE_G); g.add([v.index for v in cage.data.vertices], 0.0, "REPLACE")
 if ONLINE:                      # subdivided, the points between two of a line's are on it too
     g.add(ONLINE, 1.0, "REPLACE")
 SEAMS = json.load(open(f"{D}/{CN}_seams.json")) if os.path.exists(f"{D}/{CN}_seams.json") else []
@@ -183,8 +186,22 @@ def rounded_onto(o):
     return round(1e3 * float(np.linalg.norm(X - P, axis=1).max()), 1)
 
 
+def lid_skin(o, ids):
+    """those of ids (the lids and what is pinned) that are the sculpt's own skin, a brow that is the lid itself: the bake reads their colour there"""
+    gd = o.vertex_groups[DRAWN_G].index; vs = o.data.vertices; faces = [tuple(p.vertices) for p in o.data.polygons]; mine = {i: set() for i in ids}
+    for k, f in enumerate(faces):
+        for i in mine.keys() & f:
+            mine[i].add(k)
+    cage_skin = BVHTree.FromPolygons([v.co[:] for v in vs], faces)
+
+    def taken(i, t):                # other skin of the cage lies on the sculpt there
+        _, _, k, gap = cage_skin.find_nearest(vs[i].co + t * vs[i].normal); return k not in mine[i] and ONTO.other_nearer(t, gap)
+    free = [i for i in ids if next((x.weight for x in vs[i].groups if x.group == gd), 0.0) < 0.5]
+    return {i for i in free if ONTO.on_skin(along(vs[i].co, vs[i].normal), lambda t: taken(i, t))}
+
+
 def export_ply(o, path):
-    for k in ("drawn", "line"):                                 # this script's own
+    for k in (DRAWN_G, LINE_G):
         if k in o.vertex_groups:
             o.vertex_groups.remove(o.vertex_groups[k])
     C.select_only(o)
@@ -207,7 +224,7 @@ if AFTER:
     sub2 = low.modifiers.new("sub2", "SUBSURF"); sub2.levels = sub2.render_levels = AFTER
     C.apply_mod(low, sub2); held = max(held, lids_over_ball(low))
     if ON == "low":             # a line's pinned points were moved out for this last subdivision (Cage.land): low detail has none, and takes them where they came out
-        gl = coarse.vertex_groups["line"].index
+        gl = coarse.vertex_groups[LINE_G].index
         for v in coarse.data.vertices:
             if any(x.group == gl and x.weight > 0.99 for x in v.groups):
                 v.co = low.data.vertices[v.index].co
@@ -221,8 +238,7 @@ pw = {v.index: next((x.weight for x in v.groups if x.group == gp), 1.0) for v in
 json.dump([list(e.vertices) for e in low.data.edges if e.use_seam], open(f"{D}/{ON}_seams.json", "w"))
 json.dump({name: [next((x.weight for x in v.groups if x.group == low.vertex_groups[name].index), 0.0) for v in low.data.vertices]
            for name in GROUPS}, open(f"{D}/{ON}_groups.json", "w"))
-gd = low.vertex_groups["drawn"].index; skin = {v.index for v in low.data.vertices if LID and pw[v.index] < 0.5 and next((x.weight for x in v.groups if x.group == gd), 0.0) < 0.5
-                                               and ONTO.on_skin(along(v.co, v.normal))}      # a lid that is the brow itself: the bake reads its colour there
+skin = lid_skin(low, [i for i, w in pw.items() if LID and w < 0.5])
 json.dump([i for i, w in pw.items() if w < 0.5 and i not in skin], open(f"{D}/{ON}_invented.json", "w"))
 bad = []
 for f in low.data.polygons:

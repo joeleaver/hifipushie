@@ -21,7 +21,7 @@ What an artist does with RetopoFlow / Quad Draw, as functions on `Cage` (guide(t
   follow(name, loop, line)           the line a rim or loop is meant to lie on: the report says how far it strays
 Coordinates: z up, faces -y, left = +x, mirror plane x = 0. Ring directions: az(deg), 0 = front, 90 = +x.
 
-The cage is saved as cage.ply + cage_{pinned,seams,groups}.json (and cage_lines.json); then press (Blender:
+The cage is saved as cage.ply + cage_{pinned,seams,groups}.json (and cage_lines.json, cage_drawn.json); then press (Blender:
 subdivide, press onto the sculpt along normals, relax) and bake. `c.s` is the sculpt the rings are sliced from (the
 whole, closed sculpt); `c.body` the one rays and snaps land on (the body with the rebuilt eyes / props cut out)."""
 from __future__ import annotations
@@ -53,6 +53,7 @@ class Cage:
         self.V, self.F, self.names, self.pinned = [], [], {}, set()
         self.seams, self.groups, self.lines = set(), {}, {}
         self.landing, self.landed, self.notes = {}, {}, []
+        self.drawn = set()                   # the vertices of the lids `lid` was given: the press never takes them for the sculpt's skin
         self.levels = 1                      # the `levels` retopo_press will be called with: `land` allows for it
 
     # ---- vertices
@@ -429,7 +430,7 @@ class Cage:
         return {name: {**it, "loop": [remap[i] for i in it["loop"]]} for name, it in self.lines.items()}
 
     def save(self, path):
-        """cage.ply + _pinned / _seams / _groups json, _lines json when `follow` was used (unused vertices dropped, indices remapped)"""
+        """cage.ply + _pinned / _seams / _groups json, _lines json when `follow` was used, _drawn json when `lid` was (unused vertices dropped, indices remapped)"""
         path = str(path)
         used = sorted({i for q in self.F for i in q}); remap = {o: n for n, o in enumerate(used)}; lines = self._lines(remap)
         V = np.array([self.V[i] for i in used]); F = [[remap[i] for i in q] for q in self.F]
@@ -453,4 +454,7 @@ class Cage:
         kept = Path(path.replace(".ply", "_lines.json")); kept.unlink(missing_ok=True)      # not the last cage's
         if lines:
             kept.write_text(json.dumps(lines))
+        kept = Path(path.replace(".ply", "_drawn.json")); kept.unlink(missing_ok=True); drawn = sorted(remap[i] for i in self.drawn if i in remap)
+        if drawn:
+            kept.write_text(json.dumps(drawn))
         return V, F

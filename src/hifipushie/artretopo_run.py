@@ -6,7 +6,7 @@ ever overwritten, is artretopo_state's docstring. Everything below lies in the C
   props.json          eyes and props rebuilt as primitives + the cut shapes                       (props)
   high_body.ply       the sculpt with the props cut out (rays, press and bake land on it)        (props)
   cage_v<N>.py, cage.py   the artist's cage code: every version tried, and the one cage.ply is from (cage)
-  cage.ply + cage_{pinned,seams,groups}.json, cage_lines.json (what each loop is to follow)      (cage)
+  cage.ply + cage_{pinned,seams,groups}.json, cage_lines.json (what each loop is to follow), cage_drawn.json (the lids c.lid drew)      (cage)
   low.ply, lod1.ply, low_*.json, wire_*.png                                                      (press)
   color.png, normal.png, *_cover / island / invented / thin masks, low_uv.glb (bake)
   filled/             the repaired maps, under the same names                                     (fill)

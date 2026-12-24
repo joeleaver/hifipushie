@@ -11,7 +11,8 @@ through the vertex that stands furthest shut, the one that lies furthest shut as
 Between that row and the shell's root, rows are added, STEP or less apart round the ball: a lid that spans more in one face cuts straight
 through the ball, and that part comes into view when the lid shuts, however well it hides at rest.
 Where the cage goes on past a row's ends inside the ball (a lid drawn as closed rings), it goes in straight beneath them: from
-anywhere else it draws the lid's corners down over the eye."""
+anywhere else it draws the lid's corners down over the eye.
+What moves with the lid by more than half is noted in `cage.drawn`: a drawn lid however near the brow it lies, never the sculpt's skin."""
 from __future__ import annotations
 
 import numpy as np
@@ -144,5 +145,6 @@ def put(cage, line, centre, R, group="lid", off=0.04, lift=0.002, hold=0.012, fa
             for k in {k for q in cage.F if i in q for k in (q[q.index(i) - 1], q[(q.index(i) + 1) % 4])} - part:
                 if np.linalg.norm(at(k)) < R:
                     cage.V[k] = c + UNDER * R * unit(at(i)); cage.pin(k)
+    share = cage.groups[group]; cage.drawn |= {i for i in part if not isinstance(share, dict) or share[i] > 0.5}      # less: the brow it hands over to
     cage.pin(edge, shell, lining); cage.land(edge); fill(cage, shell, edge, part, c, r)
     return edge

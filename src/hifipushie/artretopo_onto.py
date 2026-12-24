@@ -8,7 +8,9 @@ one. Squarely: skin met at a slant says nothing about sides, and lies far off al
 vertex's way threw vertices of an eye's open edge up to 28 mm sideways).
 
 `on_skin`: whether a vertex that isn't pressed is the sculpt's skin all the same. A lid's vertices keep their place, but where a brow is the
-lid they lie on the skin, forehead and all: called invented, their colour came from the few vertices there and not from the sculpt."""
+lid they lie on the skin, forehead and all: called invented, their colour came from the few vertices there and not from the sculpt.
+Lying near it doesn't say so: a lid's own shell, 2 or 3 mm under the brow, does too. But there the brow is in the cage as well, and lies on
+that skin: the skin is `taken`, and the shell is a drawn lid. (Which vertices `Cage.lid` drew the cage says itself: cage_drawn.json.)"""
 THIN = 0.015                # the other skin lies at most this far from the vertex, and from the nearest skin (metres)
 SKIN = 0.004                # a lid's vertex no further than this from skin that faces its way is that skin (metres)
 SQUARE = 0.7                # cosine between the vertex's normal and the skin's: 45 degrees or less
@@ -28,6 +30,12 @@ def choose(hits):
     return t0
 
 
-def on_skin(hits):
-    """hits as in `choose`: whether the skin is right there, facing the vertex's way"""
-    return any(f > SQUARE and abs(t) <= SKIN for t, f in hits)
+def on_skin(hits, taken=lambda t: False):
+    """hits as in `choose`: whether the skin is right there, facing the vertex's way, and none that lies there or over the vertex (as
+    far as THIN) is another part of the cage's. taken(t): whether the skin met at t is"""
+    return any(f > SQUARE and abs(t) <= SKIN for t, f in hits) and not any(f > 0 and -SKIN <= t <= THIN and taken(t) for t, f in hits)
+
+
+def other_nearer(t, gap):
+    """whether skin met at distance t from a vertex is another part's: that part lies `gap` from it, the vertex more than twice as far"""
+    return gap < abs(t) / 2
