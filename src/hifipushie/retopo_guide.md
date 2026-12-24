@@ -213,6 +213,8 @@ Draw a face from its lines outward, not ring by ring from the front. In this ord
 4. The rim: add the points, `c.pin`, `c.land`, `c.follow`. A pinned vertex isn't pressed; a landed one comes out where it is drawn.
 5. The skin between: `c.loops(hole, rim, at, hold)`. The hole is the coarser loop, or equal; the rim has 0, 2, 4 ... more, at most
    three times as many. `hold=(0.006,)` is the supporting ring that keeps the rim sharp. `c.join(a, b)` is the same with no rings between.
+   Look for one edge far longer than those beside it, down the middle between two holes above all: the press puts its ends on the sculpt and
+   the skin between sags and swells (a 119 mm edge down a nose: a 2 mm ridge). Put points in it, in both holes' loops.
 
 A brow's edge, 7 cm wide at z = 0.60, as the top of a loop of 16 (numbers made up):
 ```python

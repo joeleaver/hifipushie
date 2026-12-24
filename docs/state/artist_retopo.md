@@ -42,6 +42,8 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Faint ridges on the back beside a moved shoulder; lumps on a raised tail's root.
 - Marmalade's redrawn face, posed (/mnt/data/hifipushie/racer-facepose, poses_*.jpg): mouth dark, lids in the brow's colours, full-detail lid shut over the ball.
   Low detail: lids whole at half and shut, no back faces (a lid's weights go by the cage's groups: blender_artretopo_lodweights, lod1_groups.json).
-  Full detail, shut: 40 mm2 of back faces between the eyes, and the lid's inner corner pokes out as a thin flap; 37 faces in sight turn over.
-- At rest her lips stay a little open at the corners: from the side 57 mm2 of the lip pocket shows as a dark wedge.
-NEXT: the lid's inner corner (flap, 40 mm2 of back faces) and the lip corners at rest; then a blind look at the posed face.
+- Marmalade: the eyeball beside the half-shut lid, 16 mm2 through the shut one; the cream patch on the dark lid; the lip pocket from the side, 49 mm2.
+- Mabel: eyes still the old cage (ragged at low detail, gaps when shut), arc lines above the lids, creases under the jaw when the head turns.
+- `over_ball` takes a level lid hinge, `joints.lids.axis` may tilt; no fast test that the rig calls `own_lip`; a mouth sculpted with its lips
+  6 mm apart gets no dark inside and says nothing; nothing warns of a cage edge far longer than its neighbours (the skin along it sags).
+NEXT: Mabel's eyes redrawn with `c.eye` and `c.lid`, before the workflow is used on a new racer.
