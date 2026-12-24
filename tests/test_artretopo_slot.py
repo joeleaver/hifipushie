@@ -1,0 +1,170 @@
+"""Artist retopo: a cleft narrower than a quad opened to three columns (`c.slot`), on made-up blocks: a slit that closes at both ends, and one that
+runs out between two fingers."""
+import copy
+
+import numpy as np
+import pytest
+from test_artretopo_face import block, solid
+
+from hifipushie import artretopo_check as check
+from hifipushie import artretopo_land as land
+from hifipushie import artretopo_lines as lines
+from hifipushie.artretopo_cage import Cage
+
+DEEP, HALF = 0.015, 0.0015                       # how far in the slit's floor lies, half its width
+XS, YS = (-0.05, -0.02, 0, 0.02, 0.05), (0, 0.025, 0.05)
+SHUT, FORK = (-0.05, -0.03, -0.015, 0, 0.015, 0.03, 0.05), (-0.05, -0.025, 0, 0.012, 0.024, 0.036, 0.05)
+OFF = 0.07                                       # the block stands off the mirror plane
+
+
+def _sculpt(fork=False, sd=1):
+    """a block with a slit down its front from z = -0.025 to 0.025, or (fork) from 0.03 down and, under z = 0, right through"""
+    def f(x, y, z):
+        x = sd * x - OFF; b = block(x, y, z, (0, 0.025, 0), (0.05, 0.025, 0.05), 0.008)
+        cut = np.maximum(np.abs(x) - HALF, np.maximum(y - DEEP, z - 0.03)) if fork else np.maximum(np.abs(x) - HALF, np.maximum(y - DEEP, np.abs(z) - 0.025))
+        cut = np.minimum(cut, np.maximum(np.abs(x) - HALF, z)) if fork else cut; k = 0.006
+        return np.maximum(b, -cut) + np.maximum(k - np.abs(b + cut), 0) ** 2 / (4 * k)
+    lo, hi = sorted((sd * (OFF - 0.056), sd * (OFF + 0.056))); return solid(f, (lo, -0.006, -0.056), (hi, 0.056, 0.056), 0.001)
+
+
+def _cage(s, fork=False, sd=1):
+    """(the block in quads, one column down the slit's floor; its vertices by grid place). fork: under z = 0 the middle column is two, one a finger"""
+    c = Cage(s); c.levels = 0; ZS = FORK if fork else SHUT; n = [len(a) - 1 for a in (XS, YS, ZS)]; ids = {}; low = 2 if fork else 0
+
+    def v(k, side):
+        k = (*k, side if k[0] == 2 and k[2] < low else 0)
+        if k not in ids:
+            x, y, z = XS[k[0]] + 0.009 * k[3], YS[k[1]], ZS[k[2]]; x = sd * (x + OFF)
+            ids[k] = c.add(c.front(x, z) if k[1] == 0 and 0 < k[2] < n[2] and 0 < k[0] < 4 else c.closest([x, y, z]))
+        return ids[k]
+    for cell in np.ndindex(*n):
+        for ax in range(3):
+            for end in (0, 1):
+                to = cell[ax] + 2 * end - 1; side = 1 if cell[0] >= 2 else -1
+                if 0 <= to < n[ax] and not (ax == 0 and cell[2] < low and {cell[0], to} == {1, 2}):
+                    continue
+                q = [v(tuple(int(t) + cell[i] for i, t in enumerate(np.insert([a, b], ax, end))), side) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+                c.quad(*(q if ((end > 0) != (ax == 1)) != (sd < 0) else q[::-1]))
+    return c, ids
+
+
+@pytest.fixture(scope="module")
+def shut():
+    return _sculpt()
+
+
+@pytest.fixture(scope="module")
+def fork():
+    return _sculpt(True)
+
+
+def _line(ids, fork=False):
+    return [ids[2, 0, k, 0] for k in ((5, 4, 3, 2) if fork else (5, 4, 3, 2, 1))]
+
+
+def _whole(c):
+    r = check.check_cage(np.array(c.V), c.F); return r["faults"] == [] and r["euler"] == 2 and not any("wound" in n for n in r["notes"])
+
+
+def _off(c, z0, z1):
+    """how far the pressed skin lies from the sculpt round the slit, the mean over the middles of its faces, once smoothed, from z0 to z1"""
+    F = land._wound(c.F); free = np.ones(len(c.V)); free[list(c.pinned)] = 0
+    P, G, _ = land.pressed(np.array(c.V), F, free, c.s.m, 0); P, G = lines.smoothed(P, G, 1)
+    M = P[G].mean(1); M = M[(np.abs(np.abs(M[:, 0]) - OFF) < 0.018) & (M[:, 1] < 0.012) & (M[:, 2] > z0) & (M[:, 2] < z1)]; return np.linalg.norm(M - c.s.closest(M), axis=1).mean()
+
+
+def _state(c):
+    return copy.deepcopy((np.array(c.V).tolist(), c.F, c.pinned, c.seams, c.groups, c.lines, c.drawn, c.slots, c.notes))
+
+
+def test_a_shut_slit_opens_to_three_columns_and_its_skin_lies_on_the_sculpt(shut):
+    c, ids = _cage(shut); line = _line(ids); assert _whole(c); n, before = len(c.F), _off(c, -0.02, 0.02); ends = [c.V[line[k]] for k in (0, -1)]
+    left, right = c.slot(line); assert _whole(c) and len(c.F) == n + 6 and len(left) == len(right) == 3 and c.notes == []
+    assert before > 0.004 and _off(c, -0.02, 0.02) < before / 2
+    L, R, floor = (np.array([c.V[i] for i in q]) - [OFF, 0, 0] for q in (left, right, line[1:-1]))
+    assert (abs(floor[:, 1] - DEEP) < 0.0015).all() and (abs(floor[:, 0]) < HALF).all() and np.array_equal([c.V[line[0]], c.V[line[-1]]], ends)
+    assert (L[:, 0] > HALF).all() and (R[:, 0] < -HALF).all() and (np.r_[L, R][:, 1] < 0.004).all() and (L[:, 0] - R[:, 0] < 0.0161).all()      # left, seen from outside going down: +x
+    c, _ = _cage(shut); a, b = c.slot(line, width=0.008); assert max(c.V[i][0] - c.V[j][0] for i, j in zip(a, b)) < 0.0085            # nearer, if asked
+
+
+def test_soft_lips_are_found_where_the_wall_has_turned_over(shut):
+    """asked for lips up to 30 mm apart it takes the sculpt's, not the 30"""
+    c, ids = _cage(shut); a, b = c.slot(_line(ids), width=0.03); gap = np.array([c.V[i][0] - c.V[j][0] for i, j in zip(a, b)]); assert (gap > 0.004).all() and (gap < 0.02).all()
+
+
+def test_the_slit_runs_out_between_two_fingers(fork):
+    c, ids = _cage(fork, True); line = _line(ids, True); web = ids[2, 1, 2, 0]; assert _whole(c); n = len(c.F); before = _off(c, 0.004, 0.03)
+    c.seam([ids[2, 2, 2, 0], web, line[-1]], closed=False); left, right = c.slot(line); assert _whole(c) and len(c.F) == n + 6 and len(left) == 3 and c.notes == []
+    f = line[-1]; at = [q for q in c.F if f in q]; assert not any(web in q and f in (q[q.index(web) - 1], q[(q.index(web) + 1) % 4]) for q in at)      # the gap's floor is a face now
+    assert sum(web in q for q in at) == 1 and any({f, left[-1]} <= set(q) and web not in q for q in at)
+    assert c.V[left[-1]][0] - c.V[right[-1]][0] > 2 * HALF and _off(c, 0.004, 0.03) < before
+    assert len(c.seams) == 1                                                                         # the seam ends at the gap's floor
+
+
+def test_the_other_side_comes_out_as_the_mirror_image(shut):
+    got = []
+    for sd in (1, -1):
+        c, ids = _cage(shut if sd > 0 else _sculpt(sd=-1), sd=sd); a, b = c.slot(_line(ids)); assert _whole(c); got.append([c.V[i] * np.array([sd, 1, 1]) for i in (a + b if sd > 0 else b + a)])
+    assert np.abs(np.array(got[0]) - got[1]).max() < 1e-3
+
+
+def test_groups_pins_seams_and_followed_lines_go_with_it(shut):
+    c, ids = _cage(shut); line = _line(ids); beside = [ids[3, 0, k, 0] for k in (4, 3, 2)]; other = [ids[1, 0, k, 0] for k in (4, 3, 2)]
+    c.groups = {"soft": dict.fromkeys(line, 1.0), "half": set(line + beside), "far": {ids[0, 2, 0, 0]}}; c.pin(line, beside); at = [c.V[i] for i in line]
+    c.seam([beside[1], line[2], other[1]], closed=False); c.seam(line, closed=False); c.follow("across", [beside[0], line[1], other[0]], [c.V[i] for i in (beside[0], line[1], other[0])])
+    left, right = c.slot(line); assert all(0.2 < c.groups["soft"][i] < 0.8 for i in left + right) and set(left) <= set(c.groups["half"]) and c.groups["far"] == {ids[0, 2, 0, 0]}
+    assert all(c.groups["half"][i] == 1 for i in left) and all(c.groups["half"][i] < 1 for i in right)
+    assert set(left) <= c.pinned and not set(right) & c.pinned and np.array_equal(at, [c.V[i] for i in line])           # invented only between two that are; a pinned floor stays
+    edges = {frozenset(e) for q in c.F for e in zip(q, q[1:] + q[:1])}; assert {frozenset(e) for e in c.seams} <= edges and len(c.seams) == 4 + 6
+    assert c.lines["across"]["loop"] == [beside[0], left[0], line[1], right[0], other[0]]; c.sound()
+
+
+def test_a_line_that_stops_short_or_leaves_the_cleft_is_told(shut):
+    c, ids = _cage(shut); c.slot(_line(ids)[:-1]); assert len(c.notes) == 1 and "still 1" in c.notes[0] and "carry the line on" in c.notes[0]
+    c, ids = _cage(shut); c.slot([ids[2, 0, 6, 0]] + _line(ids)); assert len(c.notes) == 1 and "no two walls" in c.notes[0]
+
+
+BAD = {"one": (lambda i, l: l[:1], "in order, 4 or more"), "two": (lambda i, l: l[:2], "nothing between"), "three": (lambda i, l: l[:3], "too few"),
+       "not joined": (lambda i, l: [l[0], *l[2:]], "no edge of the cage joins"), "not there": (lambda i, l: l + [9999], "no face of the cage has vertex 9999"),
+       "crosses itself": (lambda i, l: [l[0], l[1], i[1, 0, 4, 0], i[1, 0, 3, 0], l[2], l[1]], "comes back to vertex"),
+       "turns back": (lambda i, l: [l[0], l[1], l[2], i[1, 0, 3, 0], i[1, 0, 4, 0]], "turns back beside itself"),
+       "no cleft": (lambda i, l: [i[1, 0, k, 0] for k in (5, 4, 3, 2, 1)], "no cleft along this line")}
+
+
+@pytest.mark.parametrize("bad", BAD)
+def test_a_line_it_cant_open_is_refused_and_the_cage_left_as_it_was(shut, bad):
+    c, ids = _cage(shut); pick, says = BAD[bad]; was = _state(c)
+    with pytest.raises(ValueError, match=f"slot: .*{says}"):
+        c.slot(pick(ids, _line(ids)))
+    assert _state(c) == was
+
+
+def test_borders_other_faces_widths_and_a_second_call_are_refused(shut):
+    def refused(c, says, *a):
+        was = _state(c)
+        with pytest.raises(ValueError, match=f"slot: .*{says}"):
+            c.slot(*a)
+        assert _state(c) == was
+    c, ids = _cage(shut); line = _line(ids); side = {line[1], line[2], ids[3, 0, 3, 0]}; c.F = [q for q in c.F if not side <= set(q)]; refused(c, "1 face, not two", line)
+    c, _ = _cage(shut); k = next(k for k, q in enumerate(c.F) if side <= set(q)); q = c.F.pop(k); c.F += [q[:3], [q[0], q[2], q[3]]]; refused(c, "no quad", line)
+    c, _ = _cage(shut); [refused(c, "lip to lip at most", line, w) for w in (0, -1, "wide", float("nan"))]; c.slot(line); refused(c, "a slot already", line); refused(c, "a slot already", line[1:4])
+    c, ids = _cage(shut)
+    for k in (4, 3, 2):
+        c.put(ids[3, 0, k, 0], c.V[ids[3, 0, k, 0]] - np.array([0.017, 0, 0]))                       # a column 3 mm from the slit's middle: the lip lies past it
+    refused(c, "would turn over", line)
+
+
+def test_the_cages_border_may_cross_no_vertex_between_the_ends(fork):
+    """through the gap to the other side: a hole beside the line touches it at one corner, along none of its edges"""
+    c, ids = _cage(fork, True); f, line = ids[2, 0, 2, 0], _line(ids, True) + [ids[2, 1, 2, 0], ids[2, 2, 2, 0]]; gone = {f, ids[3, 0, 2, 0], ids[2, 0, 1, 1]}
+    c.F = [q for q in c.F if not gone <= set(q)]; was = _state(c)
+    with pytest.raises(ValueError, match="lies on the cage's border"):
+        c.slot(line)
+    assert _state(c) == was
+
+
+def test_a_line_part_way_down_and_faces_wound_backwards_come_out_the_same(shut):
+    c, ids = _cage(shut); line = _line(ids); left, right = c.slot(line); d, _ = _cage(shut); d.F = [q[::-1] for q in d.F]
+    for i in line[1:-1]:
+        d.put(i, np.array([OFF + 0.0005, 0.007, d.V[i][2]]))
+    assert d.slot(line) == (left, right) and _whole(d) and np.abs(np.array(d.V) - c.V)[:, :2].max() < 0.002

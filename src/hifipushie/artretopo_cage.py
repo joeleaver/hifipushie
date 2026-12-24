@@ -17,6 +17,7 @@ What an artist does with RetopoFlow / Quad Draw, as functions on `Cage` (guide(t
   join(a, b) / loops(a, b, at)       two loops of different counts in quads / concentric rings along the skin between them
   cut_out(pick)                      take faces away; the loops round the holes, in order
   eye(hole, c, R, brow) / lips(line) an eyeball's rim and the pocket behind it / a closed mouth on its line, with its bag
+  slot(line, width)                  a cleft narrower than a quad: the line down its floor opens to three columns, lip | floor | lip
   land(ids)                          pinned vertices that must come out of the subdivision where they are drawn
   follow(name, loop, line)           the line a rim or loop is meant to lie on: the report says how far it strays
 Coordinates: z up, faces -y, left = +x, mirror plane x = 0. Ring directions: az(deg), 0 = front, 90 = +x.
@@ -60,6 +61,7 @@ class Cage:
         self.eyes = []                       # retopo_primitives' eyeballs [{c, R, axis}]: `lid` reads the hinge of an eye set aslant
         self.levels = 1                      # the `levels` retopo_press will be called with: `land` allows for it, and the note on long edges
         self.openings = []                   # (centre, edge) of each eye `eye` drew: how far a lid over it has to reach
+        self.slots = []                      # the edges of each line `slot` has opened: it isn't opened twice
         self.pressed = True                  # False: a lid that is its own piece, which retopo_press leaves as drawn
 
     # ---- vertices
@@ -385,6 +387,12 @@ class Cage:
     def even(self, ids, rounds=5):
         """free vertices each toward the middle of its neighbours, along the skin: evens out slivers beside what was drawn; the rest stays"""
         loops_.even(self, ids, rounds)
+
+    def slot(self, line, width=None):
+        """a cleft narrower than a quad (a cloven hoof's, between two fused fingers): line = the vertices down its floor, in order, from where it closes to where it
+        closes or parts two fingers. It opens to three columns, the lips read off the sculpt, `width` metres apart at most; returns (left lip, right lip)"""
+        from .artretopo_slot import slot
+        return slot(self, line, width)
 
     def eye(self, hole, centre, R, brow=None, n=12, out=0.008, gap=0.002, lid=None, hold=(0.02,)):
         from .artretopo_eye import build

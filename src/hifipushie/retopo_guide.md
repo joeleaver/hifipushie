@@ -242,7 +242,7 @@ What the notes mean:
 - "pressed with levels=0, but the cage's landed vertices allow for levels=1": a cage as fine as LOD1 is pressed with `levels=0`. Say
   `c.levels = 0` in its code: `c.land` then allows for one smoothing, not two.
 - "long edges: 4 edges far longer than those round them": reckoned before the press, for `c.levels`: the ends lie on the sculpt, the skin between
-  them does not. Another loop across them there, or slide the loops at their ends closer together. Pressing with another `levels`? Say `c.levels` first.
+  them does not. Another loop across them there, or slide the loops at their ends closer together; over a narrow cleft, `c.slot`. Pressing with another `levels`? Say `c.levels` first.
 What goes wrong without a note: `c.land` keeps the place a vertex has when you call it, so `c.put` first, `c.land` after (again
 after every move). A traced line can take a stronger edge next to yours: look at its points before drawing on it.
 Redrawing part of a cage that is there: add its vertices and quads, pins, groups and seams first, then `c.cut_out` the part (its bag too) and drop
@@ -352,6 +352,21 @@ smears when the head turns.
   vertex keeping its angle round the eye axis, then `c.closest`), a lid ring ON the eyeball (52 deg), a hidden ring
   inside it (35 deg) and a `cap8`, all pinned. The eyeball is parented rigidly to the Head bone.
 
+### Clefts narrower than a quad
+A cloven hoof's cleft, the slit between two fused fingers: a few mm wide, deep, your columns 20 mm or more apart. One column down its floor makes a
+wide V of it, the skin up to 18 mm under the sculpt beside it, and broken shading. Three columns do it: lip, floor, lip. Draw the one, then open it:
+```python
+line = [r[k] for r in rings]                 # the vertices down the cleft's floor, one a ring, in order: 4 or more
+left, right = c.slot(line)
+```
+- `line` runs from where the cleft closes to where it closes (its end vertices stay one, on the skin there), or to the last vertex before two fingers
+  part, the one both fingers' roots share: the slit then runs out into the gap by itself. Call it after everything round the cleft is drawn, once a cleft, and for each side
+  of the character. An edge from the line to the columns beside it is two edges now: don't bridge along the old ones after.
+- The lips are read off the sculpt, the floor's vertices put on its floor. `width=0.012`: lip to lip at most, in metres (left out: 0.4 of the way across
+  between the columns beside it); less where a lip lands out on the round of the skin.
+- "the cleft is still 9 mm deep at the line's end": add the next vertices to `line`. "the sculpt shows no two walls": the line has left the cleft there.
+- After the press look at the cleft from the front, from the side and at its ends, beside the sculpt, in low detail too. "folded" may name a few faces inside the slit: nobody sees them.
+  Folds on the lips: a smaller `width`.
 ### Ears
 Out of a 2 x 2 hole in the head bands. Rings in planes x = const going outward: `c.ring_even((x * sd, 0, 0), X, Y, Z,
 8, pick, start_dir)` (an ear's section is a crescent). Close to the ear's REAL tip: `c.close_to(ring,
@@ -648,6 +663,9 @@ kept) and part_<name>.ply per part. cut shapes: {type: sphere, c, R} or
 - `c.loops(..., coarse=k)`: the first k rings keep the first loop's count. Use it when that loop lies in a crease (under a chin): the small quads that change the count fold there
 - `c.cut_out(pick)`: pick(p) True for a face's middle, or a set of vertices (every face that touches one); returns the loops round what is
   left open, longest first (at the mesh's own border the loop runs along the border)
+- `c.slot(line, width=None)`: the edges down a narrow cleft's floor open to three columns, lip | floor | lip; `line` its vertices in order, 4 or more; `width` metres, lip to
+  lip at most; returns (left lips, right lips) as one goes along the line on the skin. Groups, pins, seams and followed lines go with it. Refused, the cage as it was: a line
+  that isn't joined, meets itself, turns back or lies on a border, faces that are no quads, no cleft there, a second call
 - `c.land(i | [i...])`: pinned vertices that come out where they are at this call; how far they miss is in the notes when over 1 mm
 - `c.levels = 1`: the `levels` you will press with; `c.land` allows for it
 - `c.seam(loop, closed=True)`, `c.groups[name] = {vertex: weight} | {vertices}` (jaw, mouth_inside, freeze, head_only; tail, ear, lid, lid_low); `c.loops`, `c.join` and `c.lid` turn a set into

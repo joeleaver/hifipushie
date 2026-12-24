@@ -86,4 +86,5 @@ def notes(V, F, pinned, groups, mesh, levels=1) -> list:
     more = f"; and {len(places) - TELL} more places" if len(places) > TELL else ""
     return [f"long edges: {len(bad)} edge{'s' * (len(bad) > 1)} far longer than those round {'them' if len(bad) > 1 else 'it'}, in {len(places)} place{'s' * (len(places) > 1)} "
             f"(mirror images counted once), reckoned for retopo_press(levels={levels}), which is c.levels: "
-            f"{one}{more}. Put another loop across the long edges there, or slide the loops at their ends closer together"]
+            f"{one}{more}. Put another loop across the long edges there, or slide the loops at their ends closer together; where they cross a narrow cleft (a cloven hoof, two fused fingers): "
+            "c.slot down its floor"]
