@@ -432,7 +432,8 @@ reaching far enough back under the brow to cover the eye when it has turned down
 `retopo_primitives` knows, round a line from corner to corner of the eye: straight across; for an eye that faces outward a turned one,
 `"axis": [0.88, 0.47, 0]` in the lids. AN EYE SET ASLANT (one corner higher) has a leaning hinge, and `c.lid`, the press and the rig all shape
 the lid by it, so say it before the cage: `retopo_primitives(eyes=[{c, R, "axis": [0.87, 0, 0.5]}, {c, R}])`, from the inner corner to the outer
-one, z up; the other eye gets the mirrored one. The joints then need no `axis`; one that leans more than 5 degrees from the eye's is refused.
+one, z up; the other eye gets the mirrored one. 44 degrees at most; an eye that isn't
+the other's mirror image needs its own. The joints then need no `axis`; one that leans more than 5 degrees from the eye's is refused.
 A straight brow slanting over a level eye is no slanted eye: go by the eye's own corners.
 `shut` / `wide` are degrees from rest. In the game a POSITIVE turn about the bone's own x shuts any lid, upper or lower,
 left or right. Give the whole lid share 1: skin shared with the head is drawn into the ball as it turns, so let the

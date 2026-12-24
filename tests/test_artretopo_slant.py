@@ -131,6 +131,45 @@ def test_two_hinges_that_disagree_are_refused():
     assert _lids(_eyes(30), axis=tilt(32)) and _lids(_eyes(0, False), axis=[0.88, 0.47, 0]) and _lids([], axis=tilt(20), c=C.tolist(), R=R)      # close enough; turned, not leaning; no eye known
 
 
+def test_the_line_between_one_hinge_and_two():
+    for d in (4.5, -4.5):
+        assert _lids(_eyes(20), axis=_axis(20 + d).tolist()) and _lids(_eyes(0, False), axis=_axis(d).tolist())
+    for d in (5.5, -5.5):
+        for eyes, at in ((_eyes(20), 20), (_eyes(0, False), 0)):
+            with pytest.raises(ValueError, match="leans"):
+                _lids(eyes, axis=_axis(at + d).tolist())
+
+
+@pytest.mark.parametrize("axis", ([1, 0], 1, "x", [float("nan"), 0, 1], [0, 0, 0], [1, 0, 1]))
+def test_an_axis_that_is_none_is_refused_in_words_as_it_was_given(axis):
+    for i in (0, 1):
+        eyes = _eyes(0, False); eyes[i]["axis"] = axis
+        with pytest.raises(ValueError, match="not a hinge across an eye") as e:
+            X.hinged(eyes)
+        assert f"axis {axis} is" in str(e.value)
+
+
+def test_no_lid_stays_level_unsaid_beside_a_slanted_one():
+    off = _eyes(30); off[1]["c"][2] -= 2 * R                                          # an eye much lower than the other's mirror image
+    with pytest.raises(ValueError, match="says no axis"):
+        X.hinged(off)
+    off[1]["axis"] = [1, 0, 0]; assert np.allclose(X.hinged(off)[1]["axis"], [1, 0, 0])
+    with pytest.raises(ValueError, match="no right eyeball is known"):
+        _lids(_eyes(30)[:1], c=C.tolist(), R=R)
+    assert _lids(_eyes(0, False)[:1], c=C.tolist(), R=R)
+
+
+def test_the_tools_hand_the_axis_on(tmp_path):
+    """retopo_primitives writes both eyes' hinges, retopo_cage gives them to `c`"""
+    from hifipushie import artretopo_run as run
+    P, F = _ball(1.0); _ply(tmp_path / "s.ply", P * 0.3 + [0, 0, 0.5], F); d = str(tmp_path / "ch"); run.start(d, str(tmp_path / "s.ply"))
+    run.props(d, eyes=_eyes(30)); had = json.loads((run.work(d) / "props.json").read_text())["eyes"]
+    assert np.allclose(had[0]["axis"], _axis(30)) and np.allclose(had[1]["axis"], _axis(30) * [1, -1, -1])
+    with pytest.raises(Exception, match="HANDED") as e:
+        run.cage(d, "raise ValueError('HANDED ' + repr([e['axis'] for e in c.eyes]))")
+    assert repr([e_["axis"] for e_ in had]) in str(e.value)
+
+
 # ---- Blender
 @pytest.mark.slow
 def test_the_press_holds_a_slanted_brow_clear_of_the_ball(tmp_path):

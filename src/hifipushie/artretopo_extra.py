@@ -43,13 +43,17 @@ def _points(joints, key):
     return P
 
 
-def _hinge(axis):
+def _hinge(axis, across=(1, 1, 1)):
     """the left lid's hinge as a unit vector, signed so that a positive turn brings what looks out of the eye down; and that
-    level direction out of the eye"""
-    a = np.asarray(axis, float)
-    if a.shape != (3,) or np.linalg.norm(a) < 1e-9 or abs(a[2]) > 0.7 * np.linalg.norm(a):
-        raise ValueError(f'axis {axis} is not a hinge across an eye: give the line from corner to corner, roughly '
-                         "level ([1, 0, 0] for an eye that faces straight ahead)")
+    level direction out of the eye. across: what turns the axis as it was given into the left eye's"""
+    try:
+        a = np.asarray(axis, float)
+    except (TypeError, ValueError):
+        a = np.zeros(0)
+    if a.shape != (3,) or not np.isfinite(a).all() or np.linalg.norm(a) < 1e-9 or abs(a[2]) > 0.7 * np.linalg.norm(a):
+        raise ValueError(f'axis {axis} is not a hinge across an eye: give the line from corner to corner, [x, y, z], leaning 44 degrees '
+                         "at most ([1, 0, 0] for a level eye that faces straight ahead)")
+    a = a * across
     a = a / np.linalg.norm(a); out = np.cross(a, [0, 0, 1.0])
     if out @ [1, -1, 0] < 0:                    # the left eye looks ahead (-y), to the left (+x), or between
         a, out = -a, -out
@@ -64,9 +68,10 @@ def _apart(a, b) -> float:
 def hinged(eyes) -> list:
     """the eyes ([{c, R}], some with "axis": the line from corner to corner of THAT eye, either way along it), each axis a unit vector
     signed as the bones' x is: a positive turn about it shuts an upper lid. The eye across the midline from one that says its axis has
-    the mirrored one; two that both say one and are no mirror images are refused (the bones are mirrored). An eye without stays without"""
+    the mirrored one; two that both say one and are no mirror images are refused (the bones are mirrored). Where one says its axis and one
+    across from it has none and lies elsewhere than its mirror image, that is refused too: it would be taken as level. No axes: as they came"""
     line = np.array([1, 1, 1.0]), np.array([-1, 1, 1.0]); right = [int(e["c"][0] < 0) for e in eyes]      # a line mirrors as a point does, a turn the other way
-    left = [None if e.get("axis") is None else _hinge(np.asarray(e["axis"], float) * line[r])[0] for e, r in zip(eyes, right)]; out = []
+    left = [None if e.get("axis") is None else _hinge(e["axis"], line[r])[0] for e, r in zip(eyes, right)]; out = []
     for i, e in enumerate(eyes):
         own = left[i]
         for j, f in enumerate(eyes):
@@ -75,6 +80,9 @@ def hinged(eyes) -> list:
                     raise ValueError(f"the eyes at {np.round(e['c'], 3).tolist()} and {np.round(f['c'], 3).tolist()}: their axes {e['axis']} and {f['axis']} are no mirror "
                                      "images of each other, and the lids' bones are: give the left eye's alone")
                 own = left[j] if own is None else own
+        if own is None and any(left[j] is not None and right[i] != right[j] for j in range(len(eyes))):
+            raise ValueError(f"the eye at {np.round(e['c'], 3).tolist()} says no axis, and is not the mirror image of the one that does: its lid would hinge "
+                             'level beside a slanted one. Give it its own "axis" ([1, 0, 0] if it is level)')
         out.append(e if own is None else {**e, "axis": (own * [1, -1, -1] if right[i] else own).tolist()})
     return out
 
@@ -123,6 +131,9 @@ def _lids(spec, eyes) -> tuple[list, dict]:
             raise ValueError(f'joints "lids": no {side.lower()} eyeball is known: give retopo_primitives eyes=[{{c, R}}], or "c" and "R" here')
         else:
             c, R = want, float(spec["R"])
+            if spec.get("axis") is None and any(e.get("axis") is not None for e in eyes):
+                raise ValueError(f'joints "lids": no {side.lower()} eyeball is known, and the other eye\'s hinge leans by its own axis: this lid would hinge level '
+                                 "beside it. Give retopo_primitives both eyes")
         axis, out = _agreed(spec, ball, side); x, look = axis * [1, sg, sg], out * flip                     # a turn mirrors as a turn does
         balls[side] = {"c": c.tolist(), "R": R, "look": look.tolist(), "axis": x.tolist()}
         bones += [{"bone": side + LIDS[k][0], "parent": "Head", "head": c.tolist(), "tail": (c + look * R * 1.1).tolist(),
