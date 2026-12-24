@@ -148,8 +148,9 @@ def _right(balls, want, left, R):
     apart = np.linalg.norm(c - balls[k]["c"]); astray = apart >= balls[k]["R"]
     if astray or (rest and off[k] > OFF * balls[k]["R"] and 2 * off[k] > min(rest)):
         why = f"the likeliest lies {apart * 1000:.1f} mm from there, its own radius or more" if astray else "two fit about as well"
-        raise ValueError(f'joints "lids": which ball on the right side ({_listed(balls)}) is the eye across from the left one can\'t be told: its centre should be near '
-                         f"{_typed(c)}, the left one's mirror image, and {why}. Say it in retopo_primitives, not here: in eyes=[...] keep the left eyeball and give one right eyeball, "
+        whose, keep = (("c", "give the left eyeball (none is known)") if left is None else ("the left one", "keep the left eyeball"))
+        raise ValueError(f'joints "lids": which ball on the right side ({_listed(balls)}) is the eye across from {whose} can\'t be told: its centre should be near '
+                         f"{_typed(c)}, the mirror image of {whose}, and {why}. Say it in retopo_primitives, not here: in eyes=[...] {keep} and give one right eyeball, "
                          f'fitted to the sculpt\'s right eye, its centre less than its radius from there (the mirror image itself: {{"c": {_typed(c)}'
                          + ("" if r is None else f', "R": {_typed(r)}') + "}), leaving out the balls there that are no eye; the other arguments as before. Then retopo_cage, "
                          "retopo_press and the bake again")

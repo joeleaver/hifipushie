@@ -267,7 +267,11 @@ def test_a_right_ball_that_is_not_the_left_eyes_fellow_gets_no_lids():
         with pytest.raises(ValueError, match=why) as e:
             _lid_centre([eye, *others], c=eye["c"])
         said = str(e.value); assert "retopo_primitives" in said and "eyes=[...]" in said and "retopo_cage" in said
+        assert "keep the left eyeball" in said and "mirror image of the left one" in said
         new = json.loads(said.split("the mirror image itself: ")[1].split(")")[0]); assert _lid_centre([eye, new], c=eye["c"])["Right"]["c"] == [-0.05, -0.1, 0.5]
+    with pytest.raises(ValueError, match=r"mirror image of c, .* give the left eyeball \(none is known\)") as e:                                          # no left eye to keep
+        _lid_centre([{"c": [-0.05, -0.1, 0.5], "R": 0.03}, {"c": [-0.05, -0.1, 0.5], "R": 0.01}], c=eye["c"], R=0.02)
+    assert "keep the left" not in str(e.value) and "the left one" not in str(e.value)
 
 
 @pytest.mark.parametrize("r", (0.03, 0.001))

@@ -15,6 +15,7 @@ import bpy
 import mathutils
 import numpy as np
 from mathutils.bvhtree import BVHTree
+from mathutils.interpolate import poly_3d_calc
 from mathutils.kdtree import KDTree
 
 import artretopo_tint as TINT
@@ -135,15 +136,16 @@ def rim_colour(low, high, drawn, eyes, reach) -> dict:
 
 
 def lip_colour(low, high, drawn, lips, bag, reach) -> dict:
-    """{vertex: linear colour} of the drawn skin of closed lips, no further than `reach` from the sculpt's: the sculpt's own there. A painted
-    lip lies right on their line; spread from the skin round it, it came out in the cheek's colour"""
+    """{vertex: linear colour} of the drawn skin of closed lips, no further than `reach` from the sculpt's skin: the sculpt's own there, between
+    its vertices too (a coarse one's lie further apart than `reach`). A painted lip lies right on their line; spread from the skin round it, it came out in the cheek's colour"""
     layer = high.data.color_attributes; mine = TINT.lips(drawn, [tuple(e.vertices) for e in low.data.edges], lips, bag) if layer else (); got = {}
     if mine:
-        kd = _tree([v.co for v in high.data.vertices])
+        skin = BVHTree.FromObject(high, bpy.context.evaluated_depsgraph_get())
         for i in mine:
-            _, j, d = kd.find(low.data.vertices[i].co)
+            p, _, f, d = skin.find_nearest(low.data.vertices[i].co)
             if d < reach:
-                got[i] = tuple(layer[0].data[j].color[:3])
+                js = high.data.polygons[f].vertices; w = poly_3d_calc([high.data.vertices[j].co for j in js], p)
+                got[i] = tuple(sum(a * layer[0].data[j].color[k] for a, j in zip(w, js)) for k in range(3))
     return got
 
 
