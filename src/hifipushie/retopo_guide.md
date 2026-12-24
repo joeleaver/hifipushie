@@ -211,6 +211,7 @@ Draw a face from its lines outward, not ring by ring from the front. In this ord
 3. The hole. `c.cut_out(pick)` takes the old faces away and gives the hole's loop, in order. Leave 10 mm or more between it and
    the line, and a row of faces between two holes.
 4. The rim: add the points, `c.pin`, `c.land`, `c.follow`. A pinned vertex isn't pressed; a landed one comes out where it is drawn.
+   For a brow, an eye, lips. A pit's or an ear's rim stays free (below): away from eyes and closed lips a pinned vertex loses the sculpt's own paint.
 5. The skin between: `c.loops(hole, rim, at, hold)`. The hole is the coarser loop, or equal; the rim has 0, 2, 4 ... more, at most
    three times as many. `hold=(0.006,)` is the supporting ring that keeps the rim sharp. `c.join(a, b)` is the same with no rings between.
    Look for one edge far longer than those beside it, down the middle between two holes above all: the press puts its ends on the sculpt and
@@ -256,7 +257,7 @@ A nostril, an ear hole, a navel: rings run from the skin over the rim and down t
 hole, = c.cut_out(lambda p: p[1] < -0.05 and abs(p[0] - 0.03) < 0.03 and 0.44 < p[2] < 0.50)      # 10 mm or more outside the rim
 line = c.trace([c.front(x, z) for x, z in ((0.042, 0.47), (0.03, 0.482), (0.018, 0.47), (0.03, 0.458))], "ridge", closed=True)
 mid = line.mean(0); rim = [c.add(p) for p in c.spread(line, 12, closed=True)]
-c.pin(rim); c.land(rim); c.follow("nostril", rim, line, closed=True)
+c.follow("nostril", rim, line, closed=True)                                        # nothing pinned
 c.loops(hole, rim, at=(0.5,), hold=(0.005,))                                       # the skin outside
 floor = [c.add(c.front(*(mid + 0.6 * (c.V[i] - mid))[[0, 2]])) for i in rim]       # the rim at 0.6 of its size, on the floor
 c.loops(rim, floor, at=(0.3, 0.7))                                                 # down the wall
@@ -270,8 +271,9 @@ g = c.cap_grid(floor, 3, 3, lambda i, j, p: c.front(p[0], p[2])); c.fill(g, 3, 3
 - A pit that goes in at a slant: `c.front` meets its wall, not its floor. With d its direction (a unit vector), send the rays down it:
   `q = c.V[i] - mid; q = q - (q @ d) * d; c.hit(mid + 0.6 * q + 0.012 * d, d)` for each floor point, and the same for the grid's inside.
 - Two rings on the wall did for a pit twice as deep as it is wide. A dent a few mm deep needs none of this: the bake draws it.
-- Pin the rim only: the press lays the free wall and floor on the sculpt. Where the sculpt has no usable floor, invent one as deep as
-  the eye sees, and pin it.
+- Pin nothing: the press lays rim, wall and floor on the sculpt. A pinned rim cuts straight across between its points (3 to 5 mm inside an
+  ear's lip), and its colour is spread in from round it: the paint smears over the edge. A free one comes out 1 to 4 mm along the skin from
+  its line. Where the sculpt has no usable floor, invent one as deep as the eye sees, and pin that.
 
 ### Muzzle and mouth
 - A closed mouth on its traced line: trace it from corner to corner (kind "valley"), then `m = c.lips(line, n=16)`. It makes the lips,
@@ -354,6 +356,20 @@ smears when the head turns.
 Out of a 2 x 2 hole in the head bands. Rings in planes x = const going outward: `c.ring_even((x * sd, 0, 0), X, Y, Z,
 8, pick, start_dir)` (an ear's section is a crescent). Close to the ear's REAL tip: `c.close_to(ring,
 c.extreme(box_lo, box_hi, (sd, 0, 0)))`, the whole sculpt's furthest vertex out that way.
+A round tip needs a ring close under it, or it comes out as a low roof; a hollow needs a loop on its lip's crest and one on its floor, or the
+lip is shaved off and the hollow shows from the side. An ear that stands up, on rings of 8 with a vertex in front (numbers made up):
+```python
+tip = c.extreme((0.02, -0.1, 0.9), (0.14, 0.1, 1.2), (0, 0, 1))                     # r: the last ring, still open
+mid = np.mean([c.V[i] for i in r], 0); out = lambda p: (p - mid) / np.linalg.norm(p - mid)
+last = c.bridge_new(r, [c.closest(p + 0.55 * (tip - p) + 0.012 * out(p)) for p in (c.V[i] for i in r)]); c.cap8(last, tip)
+hole, = c.cut_out(lambda p: p[1] < -0.01 and abs(p[0] - 0.08) < 0.04 and 0.98 < p[2] < 1.06)     # the 2 x 2 faces over the hollow: a loop of 8
+rough = [c.front(x, z) for x, z in ((0.108, 1.02), (0.099, 1.052), (0.08, 1.065), (0.061, 1.052), (0.052, 1.02), (0.061, 0.988), (0.08, 0.975), (0.099, 0.988))]
+line = np.array([c.front(*p[[0, 2]]) for p in c.spread(rough, 48, closed=True)])                 # on the lip's crest, round once
+mid = line.mean(0); rim = [c.add(p) for p in c.spread(line, 8, closed=True)]                         # not pinned
+floor = [c.add(c.front(*(mid + 0.6 * (c.V[i] - mid))[[0, 2]])) for i in rim]
+c.join(hole, rim); c.join(rim, floor); c.cap8(floor, c.front(*mid[[0, 2]]))
+```
+Take the lip's points off close-ups from the front: `c.trace(..., "ridge", closed=True)` runs back on itself where the hollow's lower side has no lip.
 
 ### Horns
 Out of two cells of the crown grid. Rings in planes across the horn (z = const for a horn going up, y = const for one

@@ -36,6 +36,8 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 - Tail, ears, eyelids: optional joints + cage groups (artretopo_extra, blender_artretopo_{extra,lids,eyes}); a separate lid piece: made-up shape only.
 - Low detail: what its rays missed or hit too deep comes from the finished full mesh (blender_artretopo_lod). By vertex, or by "invented skin": worse.
 - Lines: `c.trace`, `c.eye`, `c.lips`, `c.loops`, `c.lid` draw a face; `c.follow` reports how far a loop strays from its line.
+- Pits and ear hollows: rim, wall and floor all free, pressed (12-24; pinned, the rim sank up to 5 mm inside an ear's lip and its paint smeared; giving pinned points
+  the sculpt's colour in the bake was tried: the form stays wrong, and an ear's paint comes right only with a 6 mm reach, whose other risks are untested: /mnt/data/hifipushie/racer-ears/pits). Mabel's and Marmalade's finished cages are as they were.
 - Colour the sculpt never shows (artretopo_tint): a lid with under 10 % showing at rest takes the brow just above the brow's edge, in the same place
   along the hinge, else what shows of it; the low detail's drawn lids are copied from the full mesh; an eye's drawn rim and closed lips take the sculpt's colour beside them; the mouth is dark from 5 mm behind the lips on.
 
