@@ -26,6 +26,7 @@ from .artretopo_mesh import Mesh
 DOUBT = 0.5     # of the kept piece's surface or triangles: a dropped piece this big may be the body, or half of it. Horns, eyes, teeth have a fiftieth
 SAME = 1e-6     # two surfaces this near each other (their share) are equal: twins, summed in another order. Of the sculpt's longest side: skins this near touch
 CRUMB = 0.01    # of the body's surface: cuts that leave less than this of it have taken the body, not trimmed it
+BY = 0.05       # of the same: other pieces this near are what a printed point keeps away from
 NEAR = 0.01     # of the sculpt's longest side: how far from the skin a point may lie and still name it (read off a sheet, rounded)
 
 
@@ -67,7 +68,7 @@ class Body:
     """the sculpt m, its shells and the one that is the body. at: the artist's own word, a point on it"""
 
     def __init__(self, m: Mesh, at=None):
-        self.m, self.at, self._points = m, at, {}
+        self.m, self.at, self._points, self._rest = m, at, {}, None
 
     @cached_property
     def shells(self) -> np.ndarray:
@@ -148,12 +149,23 @@ class Body:
     def point(self, k):
         """a point naming the shell k alone, for a cut {type: shell, at} or for body= (spot)"""
         if k not in self._points:
-            self._points[k] = spot(self.m.tri[self.shells == k], [self.m.tri[self.shells != k]], self._size)
+            self._points[k] = self._spot(self.m.tri[self.shells == k], (self._boxed, self.shells != k))
         return self._points[k]
 
     def scrap(self, rest, lab, k):
         """the same for the piece k (by lab) that cuts left of the body, in the mesh `rest`; of the sculpt's other shells, cut away or not, it is clear too"""
-        return spot(rest.tri[lab == k], [rest.tri[lab != k], self.m.tri[self.shells != self.shell]], self._size)
+        if self._rest is None or self._rest.T is not rest.tri:
+            self._rest = Boxed(rest.tri)
+        return self._spot(rest.tri[lab == k], (self._rest, lab != k), (self._boxed, self.shells != self.shell))
+
+    def _spot(self, T, *others):
+        """spot, of `others` (Boxed, which of them) only what is near T"""
+        near = [(b, b.near(T.min((0, 1)), T.max((0, 1)), BY * self._size), which) for b, which in others]
+        return spot(T, np.concatenate([b.T[at[which[at]]] for b, at, which in near]), self._size)
+
+    @cached_property
+    def _boxed(self):
+        return Boxed(self.m.tri)
 
     @cached_property
     def _size(self) -> float:
@@ -199,26 +211,39 @@ def _ask(whose, a, n) -> str:
             "unless you keep it as a part")
 
 
+class Boxed:
+    """triangles, each with its box: which lie near a place, quickly, for a sculpt of a million triangles and many pieces"""
+
+    def __init__(self, T):
+        self.T, self.lo, self.hi = T, np.ascontiguousarray(T.min(1).T), np.ascontiguousarray(T.max(1).T)
+
+    def near(self, lo, hi, pad) -> np.ndarray:
+        """the indices of those whose box comes within pad of the box lo..hi"""
+        at = np.flatnonzero((self.hi[0] >= lo[0] - pad) & (self.lo[0] <= hi[0] + pad))
+        for x in (1, 2):
+            at = at[(self.hi[x][at] >= lo[x] - pad) & (self.lo[x][at] <= hi[x] + pad)]
+        return at
+
+
 def spot(T, others, size):
-    """a point that names the triangles T alone: on one of them, clear of every triangle in `others` (a list of arrays), or a cut or a body= given
+    """a point that names the triangles T alone: on one of them, clear of every triangle of `others`, or a cut or a body= given
     it could take the other piece. The furthest from the others' vertices nearby; with nothing near, the middle of the biggest triangle.
     size: the sculpt's longest side. None when they lie on every spot tried, some 2000 all over T"""
     from scipy.spatial import cKDTree
     touch = SAME * size; lo, hi = T.min((0, 1)), T.max((0, 1))
-    def by(O, a, b, pad):
-        return O[((O.max(1) >= a - pad) & (O.min(1) <= b + pad)).all(1)]
-    O = np.concatenate([by(o, lo, hi, 5 * NEAR * size) for o in others]); big = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
+    O = others[Boxed(others).near(lo, hi, BY * size)]; big = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
     if len(T) > 200:                                              # the middle of each; of a few big ones, more: something may rest on it
         T = T[::1 + len(T) // 2000]; big = big[::1 + len(big) // 2000]; w = np.full((1, 3), 1 / 3)
     else:
         w = np.array([[i, j, 6 - i - j] for i, j in ((2, 2), (1, 1), (1, 4), (4, 1), (1, 2), (2, 1), (1, 3), (3, 1), (2, 3), (3, 2))]) / 6
     P = np.einsum("wk,tkx->twx", w, T).reshape(-1, 3).round(int(np.ceil(1 - np.log10(touch))))
     if len(O):
-        far = cKDTree(O.reshape(-1, 3)[::1 + len(O) // 100000]).query(P)[0]; O = by(O, lo, hi, 2 * touch)
+        far = cKDTree(O.reshape(-1, 3)[::1 + len(O) // 10000]).query(P)[0]
     else:
         far = np.repeat(big, len(w))
+    O = Boxed(O)
     for p in P[np.argsort(-far, kind="stable")]:
-        at = by(O, p, p, 2 * touch)
+        at = O.T[O.near(p, p, 2 * touch)]
         if not len(at) or distance(p, at).min() > 2 * touch:
             return p.tolist()
     return None

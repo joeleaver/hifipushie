@@ -79,7 +79,7 @@ def _pairs(things, H) -> list:
                 if "mm" in left:
                     a["mm"] = max(left["mm"], right["mm"])
                 if "shells" in left:
-                    a["shells"] = left["shells"] + right["shells"]; a.update({k: max(left[k], right[k]) for k in ("share", "share_triangles", "taller")})
+                    a.update({k: left[k] + right[k] for k in ("shells", "keep")}); a.update({k: max(left[k], right[k]) for k in ("share", "share_triangles", "taller")})
                 break
         out.append(a)
     return out
@@ -98,7 +98,7 @@ def pieces(body: Body, left=None, eyes=()) -> dict:
     named: by the artist}: every piece but the body, of the sculpt or of what cuts left of it (left: Body.kept's answer); where there is a question,
     but the one with most surface. share: its surface, share_triangles: its triangles, of the kept piece's; taller: than that; may_be: the body, by these. A piece that was the body's in the sculpt is
     a scrap of the cut; any other gets `shells`, a point naming its shell for a cut {type: shell, at} (a pair: the left one's and the right one's; None: no point does);
-    keep: a point on a scrap, for body="""
+    keep: a point on a scrap, for body= (a pair: likewise two)"""
     question = "" if left else body.question; body = body if left else body.presumed()
     m, lab, big, whole = left or (body.m, body.shells, body.shell, body.shells)
     lo, hi = m.bounds(); H = (hi - lo).max(); order = np.argsort(lab, kind="stable"); T = m.tri; found = []; crumbs = 0; crumb = None; area = surface(m, lab)
@@ -116,7 +116,7 @@ def pieces(body: Body, left=None, eyes=()) -> dict:
             continue
         found.append({"centre": box.mean(0), "box": box, "triangles": len(f), "share": round(float(area[k] / area[big]), 3), "share_triangles": round(fine, 3),
                       "taller": bool(box[1][2] - box[0][2] > 1.001 * tall), "came": "cut off the body by your cut shapes" if cut
-                      else "a separate shell in the sculpt", "shells": [] if cut else [body.point(int(whole[f[0]]))], **({"keep": body.scrap(m, lab, k)} if cut else {})})
+                      else "a separate shell in the sculpt", "shells": [] if cut else [body.point(int(whole[f[0]]))], "keep": [body.scrap(m, lab, k)] if cut else []})
     if crumb:
         k = crumb.pop("k"); crumb["at"] = body.scrap(m, lab, k) if left and whole[lab == k][0] == body.shell else body.point(int(whole[lab == k][0]))
     found.sort(key=lambda a: -np.linalg.norm(np.ptp(a["box"], axis=0)))
@@ -132,8 +132,10 @@ def _doubt(r, p) -> str:
         return ""
     much = " and ".join([f"has {100 * p[k]:.0f}% of the {w}" for k, w in (("share", "surface"), ("share_triangles", "triangles")) if p[k] >= DOUBT]
                         + ["stands taller"] * p["taller"]) + (" than" if p["taller"] else " of") + " the piece kept as the body"
-    return (f"NOT OBVIOUS which is the body: this one {much}. If this one is: {word(p['shells'][0])}" if p["shells"] else
-            f"NOT a scrap: this one {much}. Your cuts split the body: shrink them, or this side of it is lost. If this side is the character: {word(p['keep'])}")
+    this, at = "one of these" if p["pair"] else "this one", p["shells"] or p["keep"]        # of a pair either may be it: a point for each
+    is_ = lambda which: f"{which.format('the left one')}: {word(at[0])}; {which.format('the right one')}: {word(at[1])}" if p["pair"] else f"{which.format('this one')}: {word(at[0])}"
+    return (f"NOT OBVIOUS which is the body: {this} {much}. {is_('If {} is')}" if p["shells"] else
+            f"NOT a scrap: {this} {much}. Your cuts split the body: shrink them, or it is lost. {is_('If {} is the character')}")
 
 
 def _crumbs(r) -> str:
@@ -175,11 +177,15 @@ def dropped_text(r: dict) -> str:
             if not _doubt(r, p):
                 L.append("  a scrap: grow the cut over it, or shrink the cut if it is skin you want")
             continue
-        if None in p["shells"]:
-            L.append("  no point names it alone, for another piece lies on all of its skin: keep it with a sphere or a cylinder as the part's cut"); continue
-        if all(q in told for q in p["shells"]):
+        named = [q for q in p["shells"] if q]
+        if len(named) < len(p["shells"]):
+            L.append(f"  no point names {'it' if not p['pair'] else 'the left one' if p['shells'][1] else 'the right one' if named else 'either'} alone, for another piece lies on all of its "
+                     "skin: keep it with a sphere or a cylinder as the part's cut")
+        if not named:
+            continue
+        if all(q in told for q in named):
             L.append("  more of a shell named above: its cut takes this too"); continue
-        told += p["shells"]; cuts = [{"type": "shell", "at": q} for q in p["shells"]]
+        told += named; cuts = [{"type": "shell", "at": q} for q in named]
         L.append(f"  keep it: parts=[{{\"name\": ..., \"bone\": \"Head\", \"cut\": {json.dumps(cuts)}}}] (then its own cage; all of the piece, nothing of the body)")
     rest = r["pieces"][LINES:]; at = [q for q in map(list, dict.fromkeys(tuple(q) for p in rest for q in p["shells"] if q)) if q not in told]
     if rest:

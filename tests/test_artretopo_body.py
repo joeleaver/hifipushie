@@ -130,7 +130,7 @@ def test_the_named_point_picks_the_piece_the_cuts_leave_too(tmp_path):
     a, t, text = _asked(name, cut=cut); assert "your cuts split the body into" in text
     assert R.props(name, cut=cut, body=t)["kept_triangles"] == _kept(name) and Mesh.load(work(name) / "high_body.ply").V[:, 2].min() > 0
     rep = R.props(name, cut=cut, body=a); assert Mesh.load(work(name) / "high_body.ply").V[:, 2].max() < 0.01; scrap = LO.dropped_text(rep["dropped"])
-    assert "NOT a scrap" in scrap; at = json.loads(scrap.split("is the character: body=")[1].splitlines()[0])
+    assert "NOT a scrap" in scrap; at = json.loads(scrap.split("this one is the character: body=")[1].splitlines()[0])
     R.props(name, cut=cut, body=at); assert Mesh.load(work(name) / "high_body.ply").V[:, 2].min() > 0
     a, t, text = _asked(name, cut=cut, body=[0, -0.05, 0.05]); assert "The point you gave is in what your cuts take" in text
 
@@ -221,7 +221,7 @@ def test_distance_to_a_triangle_by_its_face_edges_and_corners():
 
 @pytest.mark.parametrize("bad, why", [([{"cut": [{"type": "shell", "at": LOOSE}]}], r"parts\[0\] needs a name"), ([{"name": "a/b", "cut": [1]}], "needs a name"),
                                       ([{"name": "horn", "cut": [{"type": "shell", "at": LOOSE}]}] * 2, "two parts are called 'horn'"), ([{"name": "horn"}], "needs its cut"),
-                                      ([{"name": "h" * 300, "cut": [{"type": "shell", "at": LOOSE}]}], "has 300 bytes, at most 40"), ([{"name": "a\0b", "cut": [{"type": "shell", "at": LOOSE}]}], "no control characters")])
+                                      ([{"name": "h" * 300, "cut": [{"type": "shell", "at": LOOSE}]}], "has 300 bytes, at most 40"), ([{"name": "a\0b", "cut": [{"type": "shell", "at": LOOSE}]}], "nothing unprintable")])
 def test_a_part_no_file_can_be_made_for_changes_nothing(lamp, bad, why):
     name = lamp[0]; R.props(name, body=BODY); d = work(name); was = {f.name: f.read_bytes() for f in d.iterdir() if f.is_file()}
     with pytest.raises(ValueError, match=why):
@@ -300,23 +300,24 @@ def test_the_point_of_a_side_the_cuts_leave_is_clear_of_what_touches_it(tmp_path
     """only the top face of the post is left, and half of it lies under a lid that is kept as a part"""
     post = _fine(_box([0, 0, 0.5], [0.1, 0.1, 1.0]), 5); lid = _box([side * 0.1, 0, 1.05], [0.2, 0.3, 0.1]); cut = [{"type": "cylinder", "axis": "z", "c": [0, 0, 0], "R": 1, "span": [0.3, 0.995]}]
     name, _ = _begun(tmp_path, lid, post); k = {"cut": cut, "parts": [{"name": "lid", "cut": [{"type": "shell", "at": [side * 0.1, 0, 1.1]}]}]}
-    top, = R.props(name, body=[0, -0.05, 0.1], **k)["dropped"]["pieces"]; assert top["came"].startswith("cut off") and top["keep"][0] * side < 0
-    R.props(name, body=top["keep"], **k); assert Mesh.load(work(name) / "high_body.ply").V[:, 2].min() == 1
+    top, = R.props(name, body=[0, -0.05, 0.1], **k)["dropped"]["pieces"]; assert top["came"].startswith("cut off") and top["keep"][0][0] * side < 0
+    R.props(name, body=top["keep"][0], **k); assert Mesh.load(work(name) / "high_body.ply").V[:, 2].min() == 1
 
 
 def test_a_piece_another_lies_on_all_over_has_no_point_and_says_so(tmp_path, head):
     """a label laid on a board: every point of it is the board's skin as well"""
     board = _box([0.6, 0, 0.5], [0.02, 0.5, 0.5]); label = Mesh(np.array([[0.61, y, z] for y in (-0.05, 0.05) for z in (0.45, 0.55)]), [[0, 2, 3], [0, 3, 1]]); T_ = label.tri
-    assert B.spot(T_, [board.tri], 1.0) is None and B.spot(T_, [board.tri + [0.001, 0, 0]], 1.0)[0] == 0.61
+    assert B.spot(T_, board.tri, 1.0) is None and B.spot(T_, board.tri + [0.001, 0, 0], 1.0)[0] == 0.61
     name, _ = _begun(tmp_path, head, board, label); text = LO.dropped_text(R.props(name)["dropped"]); assert "no point names it alone" in text and "None" not in text and len(_cuts(text)) == 1
 
 
 def test_a_spot_is_found_however_the_others_lie():
     """on a few big triangles the middle of each may be covered: another point of them is free"""
-    side = _box([0, 0, 0], [1, 1, 1]); caps = [_box(c + 0.05 * n, [0.1, 0.1, 0.1]).tri for c, n in zip(side.tri.mean(1), side.face_normals)]; at = np.array(B.spot(side.tri, caps, 1.0))
+    side = _box([0, 0, 0], [1, 1, 1]); caps = [_box(c + 0.05 * n, [0.1, 0.1, 0.1]).tri for c, n in zip(side.tri.mean(1), side.face_normals)]; at = np.array(B.spot(side.tri, np.concatenate(caps), 1.0))
     assert B.distance(at, side.tri).min() < 1e-6 and min(B.distance(at, c).min() for c in caps) > 1e-3
     puck = _fine(_box([0, 0, 0], [0.4, 0.4, 0.1]), 2); plates = [Mesh(_sheet(2, z, 1).V, _sheet(2, z, 1).F).tri for z in (-0.05, 0.05)]           # big triangles: their corners are far from where they touch
-    assert abs(B.spot(puck.tri, plates, 4.0)[2]) < 0.049
+    assert abs(B.spot(puck.tri, np.concatenate(plates), 4.0)[2]) < 0.049
+    assert B.spot(_fine(_dot([0, 0, 0.1], 0.1), 2).tri, _sheet(1, 0, 50).tri, 2.0)[2] > 0.19                                              # the furthest: the top of a ball on a floor
 
 
 def test_a_loose_horn_and_one_cut_off_are_no_pair():
@@ -325,9 +326,42 @@ def test_a_loose_horn_and_one_cut_off_are_no_pair():
 
 
 def test_a_pair_is_as_doubtful_as_its_likelier_one(tmp_path):
-    ball = lambda s, n: _fine(_dot([s * 0.5, 0, 0.5], 0.1), n); back = _sheet(1.5, 0, 160)
+    ball = lambda s, n: _fine(_dot([s * 0.5, 0, 0.5], 0.1), n); back = _sheet(1.5, 0, 160); size = [len(ball(1, n).F) for n in (1, 4)]
     for n in ((1, 4), (4, 1)):
-        d = tmp_path / str(n[0]); d.mkdir(); name, _ = _begun(d, back, ball(1, n[0]), ball(-1, n[1])); p, = R.props(name)["dropped"]["pieces"]; assert p["pair"] and p["may_be"] and p["share_triangles"] > B.DOUBT
+        d = tmp_path / str(n[0]); d.mkdir(); name, _ = _begun(d, back, ball(1, n[0]), ball(-1, n[1])); got = R.props(name)["dropped"]; p, = got["pieces"]; assert p["pair"] and p["may_be"] and p["share_triangles"] > B.DOUBT
+        l, r = _sides(LO.dropped_text(got)); assert l[0] > 0 > r[0] and [R.props(name, body=q)["kept_triangles"] for q in (l, r)] == [size[k == 4] for k in n]
+
+
+def _sides(text):
+    """the points printed for a pair that may be the body"""
+    assert "one of these" in text; return [json.loads(re.search(rf"If the {s} one is[^:]*: body=(\[[^]]*\])", text)[1]) for s in ("left", "right")]
+
+
+def test_both_sides_of_a_split_body_that_mirror_each_other_have_their_point(tmp_path):
+    bar = _fine(_box([0, 0, 0.5], [1, 0.1, 0.1]), 4); x = bar.tri.mean(1)[:, 0]; fine = _fine(bar.submesh(x < -0.25), 2); m = _all(bar.submesh(x >= -0.25), fine, _box([0, 0, 0], [0.1, 0.1, 0.1]))
+    name, _ = _begun(tmp_path, m); cut = [{"type": "cylinder", "axis": "x", "c": [0, 0, 0.5], "R": 1, "span": list(s)} for s in ((-0.27, -0.2), (0.2, 0.27))]
+    got = R.props(name, cut=cut, body=[0, -0.05, 0.5])["dropped"]; l, r = [q for p in got["pieces"] if p["pair"] and p["came"].startswith("cut") for q in p["keep"]] or (None, None)
+    assert l and l[0] > 0.2 and r[0] < -0.2 and _sides(LO.dropped_text(got)) == [l, r]
+
+
+def test_the_taller_of_a_pair_counts(tmp_path):
+    post = lambda s, h: _box([s * 0.5, 0, h / 2], [0.05, 0.05, h]); name, _ = _begun(tmp_path, _box([0, 0, 0.5], [0.3, 0.3, 1]), post(1, 1), post(-1, 1.01))
+    p, = R.props(name)["dropped"]["pieces"]; assert p["pair"] and p["taller"] and p["may_be"]
+
+
+def test_of_a_pair_the_one_that_has_a_point_keeps_its_cut(tmp_path, head):
+    label = lambda s, x: Mesh(np.array([[s * x, y, z] for y in (-0.05, 0.05) for z in (0.45, 0.55)]), [[0, 2, 3], [0, 3, 1]]); boards = [_box([s * 0.6, 0, 0.5], [0.02, 0.5, 0.5]) for s in (1, -1)]
+    name, _ = _begun(tmp_path, head, *boards, label(1, 0.61), label(-1, 0.612)); text = LO.dropped_text(R.props(name)["dropped"]); assert "no point names the left one alone" in text
+    rep = R.props(name, parts=_cuts(text)); assert 2 in [n for _, n in rep["cut_parts"]] and len(rep["dropped"]["pieces"]) == 1
+
+
+@ORDERS
+def test_the_point_of_a_scrap_is_clear_of_the_side_that_is_kept(tmp_path, order):
+    """a hat fused to the slab under it by one triangle only: the cut frees it, and they still touch"""
+    slab, hat = _box([0.0013, 0.0017, 0.05], [0.4, 0.4, 0.1]), _fine(_box([0, 0, -0.05], [0.6, 0.6, 0.1]), 3); m = _all(*[slab, hat][::order]); near = lambda p: int(np.linalg.norm(m.V - p, axis=1).argmin())
+    m = Mesh(m.V, np.concatenate([m.F, [[near([0.2, 0.2, 0.1]), near([0.3, 0.3, 0]), near([0.3, 0.3, -0.0125])]]]), weld=False); assert len(np.unique(m.components())) == 1
+    write_ply(tmp_path / "s.ply", m.V, m.F); name = str(tmp_path / "ch"); R.start(name, str(tmp_path / "s.ply"), align=False); cut = [{"type": "sphere", "c": (np.array([0.8, 0.8, 0.0875]) / 3).tolist(), "R": 0.005}]
+    p, = R.props(name, cut=cut)["dropped"]["pieces"]; assert p["came"].startswith("cut off") and R.props(name, cut=cut, body=p["keep"][0])["kept_triangles"] == 12
 
 
 def test_the_tool_hands_on_the_artists_word(lamp, monkeypatch):

@@ -113,7 +113,7 @@ def _check_parts(parts):
     names = [pt.get("name") for pt in parts]
     for k, (pt, n) in enumerate(zip(parts, names)):
         if not isinstance(n, str) or not n.strip() or not n.isprintable() or set(n) & set("/\\:"):
-            raise ValueError(f"parts[{k}] needs a name (its file is part_<name>.ply; no / \\ or :, no control characters), not {n!r}: {json.dumps(pt)}")
+            raise ValueError(f"parts[{k}] needs a name (its file is part_<name>.ply; no / \\ or :, nothing unprintable), not {n!r}: {json.dumps(pt)}")
         if len(n.encode()) > PART:
             raise ValueError(f"parts[{k}]: its name has {len(n.encode())} bytes, at most {PART} (files and Blender's objects are called after it): {n[:PART]!r}...")
         if n in names[:k]:
