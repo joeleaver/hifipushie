@@ -312,6 +312,8 @@ smears when the head turns.
 - An eyeball that stands out, its rim, the pocket behind it and the brow over it: `c.eye(hole, centre, R, brow)`.
   - `n`: rim points, an even number more than the hole has. An edge that waves or comes to a point: more (18 to 20 round a big eye). Where the hole
     runs close by (a muzzle's side) the rim keeps one point straight across from each of its vertices; the added ones go elsewhere.
+  - `out`: how far aside of the rim the supporting loop lies. The rim is inside the ball, so from the edge you see it is nearer, about half of
+    `out` on a flat face. Where the skin comes steeply forward beside the eye (a muzzle under it) the loop walks `out` up that skin instead.
 - An eyelid's edge: `c.lid(line, centre, R)` puts a drawn lid's edge on a line across the eye, usually the brow's traced edge; no vertex
   numbers. Draw the lid first, in rows from corner to corner, all in `c.groups["lid"]` (lower lid: "lid_low" and `group="lid_low"`):
   a shell over the ball, the edge, at least one row of lining behind it. It moves the edge and the row on each side, pins them, lands the
@@ -325,7 +327,9 @@ smears when the head turns.
 - A brow that goes round the ball itself (its face 1.1 to 1.25 R from the centre) can BE the lid: `c.eye(..., brow=...)` with no `lid`, and shares in
   `c.groups["lid"]` for the rim, pocket and skin. No second shell, so no ring shows, and it opens wide too. The share of an edge point: the degrees from it down
   to the eye's lower edge below it, over the most any point has (that is `shut`); it fades over 65 degrees up the forehead and 15 mm past the corners, and below
-  a corner by how far there is left to go. Give the shares out last, after every move: from places the vertices had before, skin turns inside out at the corner.
+  a corner by how far there is left to go. Shares that small at the corners leave the edge sagging when half shut, and slivers of ball at the corners
+  when shut: give the ends most of the middle's share, they go down in front of the cheek. Nothing pinned there but the rim: the brow's skin keeps the
+  sculpt's own colour. Give the shares out last, after every move: from places the vertices had before, skin turns inside out at the corner.
 - Trace BOTH halves of a mouth: a sculpt's painted mouth line is rarely mirrored, and lips drawn 5 mm off it leave its colour smeared on a lip.
 - Painted / flat eyes: an eye hole of 4 cells, two concentric insets (0.62, 0.3), one quad. The eye loops sit on the
   muzzle's top edge and under the brow.

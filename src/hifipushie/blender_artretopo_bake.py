@@ -198,9 +198,9 @@ for v in low.data.vertices:
         if abs(p[a] - c[a]) < it["length"] / 2 + 2 * NEAR and r < it["R"] + 1.5 * NEAR:
             near.add(v.index)
 nv = len(low.data.vertices)
-LID = EYES.lid_colour(low, high, np.sum([G[g] for g in ("lid", "lid_low") if g in G] or [np.zeros(nv)], axis=0), P["eyes"])
+# a lid is drawn: its colour is lid_colour's, not what a ray through it finds. Not where a brow is the lid: that is the sculpt's skin (the press says which)
+LID = EYES.lid_colour(low, high, [w * (i in inv) for i, w in enumerate(np.sum([G[g] for g in ("lid", "lid_low") if g in G] or [np.zeros(nv)], axis=0))], P["eyes"])
 RIM = EYES.rim_colour(low, high, (near & inv) - set(LID), P["eyes"], NEAR)
-inv |= near & set(LID)       # a lid is drawn: its colour is lid_colour's, not what a ray through it finds
 near -= inv
 out["invented_verts"] = len(inv); out["beside_verts"] = len(near)
 if inv:

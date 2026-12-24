@@ -10,11 +10,12 @@ Pressing is ALONG each vertex's normal, both ways (shrinkwrap PROJECT, limit 3 c
 their own side; a vertex nearest to the back of a thin wall (the socket's, a few mm behind a brow) goes to the wall's front (artretopo_onto;
 press.json's through_a_wall: how many at the first press); nearest-point folds thin cupped ears and touching armpits. (mode "nearest" presses
 to the nearest point instead: only for a test.) Pinned cage vertices (cage_pinned.json: invented
-surfaces) and the lids (groups lid, lid_low) carry press weight 0 (subdivision interpolates them); the `freeze` group (the designed mouth) isn't relaxed.
+surfaces) and the lids (groups lid, lid_low) carry press weight 0 (subdivision interpolates them); a lid's vertices the cage didn't pin that lie on
+the sculpt's skin (a brow that is the lid) aren't written as invented: press.json's lid_on_skin; the `freeze` group (the designed mouth) isn't relaxed.
 eyes ([{c, R}]) and lid (this part is a lid: none of it is pressed): the lids' outer face (groups lid, lid_low) is held outside the eyeball after every
 subdivision, which draws it inside. press.json's lids_held_off_ball: how many vertices moved for it.
 Before the last subdivision (after), which is not pressed, the pressed points move out by what it will take, so the FORM lies on the sculpt
-(artretopo_round); LOD1 is written before that, its own points on the sculpt. press.json's rounded_out_mm: the furthest one moved.
+(artretopo_round); LOD1 has the points from before that, on the sculpt, but the pinned ones of the cage's lines (`Cage.follow`: a rim, a lip) where the full mesh has them. press.json's rounded_out_mm: the furthest one moved.
 A cage with EVERY vertex pinned (a designed part, or a wholly designed body) is not relaxed: press.json gets
 relax_skipped. press.json's unreached: pressed vertices with no sculpt within 3 cm along their normal (the cage is too far off there).
 Fold check: a face whose normal disagrees with the nearest sculpt normal (dot < 0.2), invented faces skipped."""
@@ -53,6 +54,7 @@ GROUPS = json.load(open(f"{D}/{CN}_groups.json")) if os.path.exists(f"{D}/{CN}_g
 LID = {int(i) for _, g in EXTRA.LIDS.values() for i in GROUPS.get(g, []) if not isinstance(GROUPS[g], dict) or GROUPS[g][i] > 0}
 if J.get("lid"):                # a lid that is its own piece: all of it
     LID = set(range(len(cage.data.vertices)))
+DRAWN = set(pin) | (LID if J.get("lid") else set())                  # what the cage itself pinned
 pin |= LID
 if LID:
     fz = GROUPS.get("freeze", {}); GROUPS["freeze"] = {**(fz if isinstance(fz, dict) else {i: 1.0 for i in fz}), **{i: 1.0 for i in LID}}
@@ -60,6 +62,13 @@ g = cage.vertex_groups.new(name="press")
 g.add([v.index for v in cage.data.vertices if v.index not in pin], 1.0, "REPLACE")
 if pin:
     g.add(sorted(pin), 0.0, "REPLACE")
+g = cage.vertex_groups.new(name="drawn"); g.add([v.index for v in cage.data.vertices], 0.0, "REPLACE")
+if DRAWN:
+    g.add(sorted(DRAWN), 1.0, "REPLACE")
+LINES = json.load(open(f"{D}/{CN}_lines.json")) if os.path.exists(f"{D}/{CN}_lines.json") else {}
+ONLINE = sorted({i for it in LINES.values() for i in it["loop"]} & DRAWN); g = cage.vertex_groups.new(name="line"); g.add([v.index for v in cage.data.vertices], 0.0, "REPLACE")
+if ONLINE:                      # subdivided, the points between two of a line's are on it too
+    g.add(ONLINE, 1.0, "REPLACE")
 SEAMS = json.load(open(f"{D}/{CN}_seams.json")) if os.path.exists(f"{D}/{CN}_seams.json") else []
 want = {tuple(sorted(e)) for e in SEAMS}
 for e in cage.data.edges:
@@ -175,6 +184,9 @@ def rounded_onto(o):
 
 
 def export_ply(o, path):
+    for k in ("drawn", "line"):                                 # this script's own
+        if k in o.vertex_groups:
+            o.vertex_groups.remove(o.vertex_groups[k])
     C.select_only(o)
     bpy.ops.wm.ply_export(filepath=path, export_selected_objects=True, export_colors="NONE", export_uv=False,
                           export_normals=False, apply_modifiers=True)
@@ -184,7 +196,7 @@ missed = unreached(low); out["unreached"] = len(missed)
 if missed:
     out["unreached_at"] = [[round(x, 3) for x in p] for p in missed[:12]]
 if AFTER and ON == "low":   # the coarse pressed mesh is LOD1 (same loops); the FORM is it subdivided further, unpressed
-    export_ply(low, f"{D}/lod1.ply")
+    coarse = low.copy(); coarse.data = low.data.copy(); sc.collection.objects.link(coarse)
     json.dump([list(e.vertices) for e in low.data.edges if e.use_seam], open(f"{D}/lod1_seams.json", "w"))
     json.dump({g: [sum(x.weight for x in v.groups if x.group == low.vertex_groups[g].index) for v in low.data.vertices]
                for g in ("lid", "lid_low") if g in low.vertex_groups}, open(f"{D}/lod1_groups.json", "w"))
@@ -194,6 +206,12 @@ if AFTER:
         out["rounded_out_mm"] = rounded_onto(low)
     sub2 = low.modifiers.new("sub2", "SUBSURF"); sub2.levels = sub2.render_levels = AFTER
     C.apply_mod(low, sub2); held = max(held, lids_over_ball(low))
+    if ON == "low":             # a line's pinned points were moved out for this last subdivision (Cage.land): low detail has none, and takes them where they came out
+        gl = coarse.vertex_groups["line"].index
+        for v in coarse.data.vertices:
+            if any(x.group == gl and x.weight > 0.99 for x in v.groups):
+                v.co = low.data.vertices[v.index].co
+        coarse.data.update(); export_ply(coarse, f"{D}/lod1.ply"); bpy.data.objects.remove(coarse)
 if J.get("eyes") and held:
     out["lids_held_off_ball"] = held
 if not AFTER and ON == "low" and os.path.exists(f"{D}/lod1.ply"):
@@ -203,7 +221,9 @@ pw = {v.index: next((x.weight for x in v.groups if x.group == gp), 1.0) for v in
 json.dump([list(e.vertices) for e in low.data.edges if e.use_seam], open(f"{D}/{ON}_seams.json", "w"))
 json.dump({name: [next((x.weight for x in v.groups if x.group == low.vertex_groups[name].index), 0.0) for v in low.data.vertices]
            for name in GROUPS}, open(f"{D}/{ON}_groups.json", "w"))
-json.dump([i for i, w in pw.items() if w < 0.5], open(f"{D}/{ON}_invented.json", "w"))
+gd = low.vertex_groups["drawn"].index; skin = {v.index for v in low.data.vertices if LID and pw[v.index] < 0.5 and next((x.weight for x in v.groups if x.group == gd), 0.0) < 0.5
+                                               and ONTO.on_skin(along(v.co, v.normal))}      # a lid that is the brow itself: the bake reads its colour there
+json.dump([i for i, w in pw.items() if w < 0.5 and i not in skin], open(f"{D}/{ON}_invented.json", "w"))
 bad = []
 for f in low.data.polygons:
     if min(pw[i] for i in f.vertices) < 0.5:
@@ -218,7 +238,7 @@ export_ply(low, f"{D}/{ON}.ply")
 out.update({"pinned_cage_verts": len(pin), "seam_edges": sum(e.use_seam for e in low.data.edges),
             "low_verts": len(low.data.vertices), "low_faces": len(low.data.polygons), "folded": len(bad),
             "folded_at": [list(map(lambda x: round(x, 3), low.data.polygons[i].center)) for i in bad[:12]],
-            "invented_verts": sum(1 for w in pw.values() if w < 0.5)})
+            "invented_verts": sum(1 for w in pw.values() if w < 0.5) - len(skin), "lid_on_skin": len(skin)})
 json.dump(bad, open(f"{D}/{ON}_folded.json", "w"))
 json.dump(out, open(f"{D}/press.json" if ON == "low" else f"{D}/{ON}_press.json", "w"), indent=1)
 

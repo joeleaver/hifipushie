@@ -4,7 +4,9 @@ On a sculpt the ball simply meets the face. So from the line where it does (artr
 rim lies where it goes into the ball (SINK inside), and the pocket goes on in the same slope: a rim in front of the ball, or one that turns
 there, is a ring round the eye like a goggle's. Where a brow hangs over the eye the rim is the brow's own lower edge (`brow`, a traced ridge) and the pocket goes up behind it,
 with room for a lid between brow and ball. Outside in:
-  hole (yours, any count) -> loops `hold` from the support (half way where the hole is near) -> support (on the skin, `out` from the line) -> rim -> pocket -> the lid's outer ring, or closed inside the ball.
+  hole (yours, any count) -> loops `hold` from the support (half way where the hole is near) -> support (on the skin) -> rim -> pocket -> the lid's outer ring, or closed inside the ball.
+The support lies `out` aside of the RIM, which has already run on into the ball, so it is nearer than that to the line the eye shows: about half
+of `out` on a flat face. Only where the skin comes steeply forward beside the eye (a muzzle) is it `out` from the line itself, up along that skin.
 Rim and support are pinned and landed: they come out where they are drawn."""
 from __future__ import annotations
 
