@@ -55,10 +55,12 @@ for a, b in zip(T, T[1:]):
     c.bridge(a, b)
 for r in (T[0][::-1], T[-1]):
     c.fill(c.cap_grid(r, 4, 4, lambda i, j, p: p), 4, 4)
+c.groups["left horn"] = {0: np.float32(0.5)}          # numpy's own number, which json can't write
 """
     rep = R.cage(d, code); assert not rep["faults"], rep["faults"]
     w = work(d); held = {p.name: p.read_bytes() for p in w.iterdir() if p.is_file()}; assert not made.fault(w, "cage")
     for extra, said in (("c.groups['press'] = {0: 1.0}", "can't be called that"), ("c.V[3] = np.array([np.nan, 0, 0])", "vertex 3 is no point"),
+                        ("c.V[3] = np.array([0.1, 0])", "vertex 3 is no point"),
                         ("c.lines['x'] = {'loop': [0, 40], 'closed': False}", "no edge of the cage joins")):
         with pytest.raises(ValueError, match=said):
             R.cage(d, code + extra)

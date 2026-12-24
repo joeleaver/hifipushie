@@ -437,10 +437,10 @@ class Cage:
     def sound(self):
         """refuse what can't be saved (a group's name, a vertex that is no point, a line that is no loop of the cage), before anything is written"""
         names_.check(self.groups); used = sorted({i for q in self.F for i in q})
-        bad = [i for i in used if not np.isfinite(np.asarray(self.V[i], float)).all()]
+        bad = [i for i in used if np.shape(self.V[i]) != (3,) or not np.isfinite(np.asarray(self.V[i], float)).all()]
         if bad:
             raise ValueError(f"vertex {bad[0]} is no point: {np.asarray(self.V[bad[0]], float).tolist()} ({len(bad)} of the cage's {len(used)} are not): the cage code worked "
-                             "it out from a division by zero, a root of a negative number, or a ray that met nothing")
+                             "it out from a division by zero, a root of a negative number, or a ray that met nothing, or gave it other than three numbers")
         self._lines({i: i for i in used})
 
     def save(self, path):
@@ -467,7 +467,7 @@ class Cage:
         json.dump(sorted(remap[i] for i in self.pinned if i in remap), open(path.replace(".ply", "_pinned.json"), "w"))
         json.dump(sorted([remap[a], remap[b]] for a, b in self.seams if a in remap and b in remap),
                   open(path.replace(".ply", "_seams.json"), "w"))
-        json.dump({k: ({str(remap[i]): w for i, w in v.items() if i in remap} if isinstance(v, dict)
+        json.dump({k: ({str(remap[i]): float(w) for i, w in v.items() if i in remap} if isinstance(v, dict)
                        else sorted(remap[i] for i in v if i in remap)) for k, v in self.groups.items()},
                   open(path.replace(".ply", "_groups.json"), "w"))
         kept = Path(path.replace(".ply", "_lines.json")); kept.unlink(missing_ok=True)      # not the last cage's

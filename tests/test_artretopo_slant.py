@@ -244,9 +244,16 @@ def test_two_eyes_that_are_no_exact_mirror_images_can_be_told_from_beads():
         got = _lid_centre(eyes, c=eye[0]["c"]); assert [got[s]["c"] for s in ("Left", "Right")] == [e["c"] for e in eye] and got["Right"]["R"] == 0.0304
     with pytest.raises(ValueError, match="5.0 mm off the left eyeball.* Leave c out"):
         _lid_centre(eye, c=[0.055, -0.1, 0.5])
-    for eyes in (eye + bead, eye + bead[1:]):                                       # with beads c can't be left out
-        with pytest.raises(ValueError, match="5.0 mm off the left eyeball.* Give that centre"):
+    for eyes, said in ((eye + bead, r"5.0 mm off.* The balls there: .*0.05, .*0.09, "), (eye + bead[1:], "Give that centre")):       # with beads c can't be left out
+        with pytest.raises(ValueError, match=said):
             _lid_centre(eyes, c=[0.055, -0.1, 0.5])
+    for off in (0, 0.01):                                                           # the right eye alone is known: c is held to its mirror image
+        ask = lambda: _lid_centre(eye[1:], c=[0.0512 + off, -0.1, 0.5], R=0.0304)
+        if off:
+            with pytest.raises(ValueError, match="no left eyeball is known, and c .* is not across from"):
+                ask()
+        else:
+            assert ask()["Left"]["c"] == [0.0512, -0.1, 0.5]
     iris = [{"c": e["c"], "R": 0.02} for e in eye]; assert _lid_centre(iris + eye, c=eye[0]["c"], R=0.03)["Right"]["R"] == 0.0304
 
 

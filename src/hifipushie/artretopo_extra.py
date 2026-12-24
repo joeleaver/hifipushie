@@ -111,6 +111,10 @@ def _agreed(spec, ball, side):
     return a, out
 
 
+def _listed(balls):
+    return "; ".join(f"c {np.round(e['c'], 4).tolist()} R {float(e['R']):.4f}" for e in balls)
+
+
 def _left(balls, want, R, others):
     """the ball the left lids hang on: the only one of its side, or the one the joints' c (and R, where two share a centre) say. Which of
     several is the eye can't be told from the balls: a bead or a highlight is a ball too. others: how many lie on the right"""
@@ -118,8 +122,11 @@ def _left(balls, want, R, others):
         return None
     ball = _said(balls, want, R, "Left") if len(balls) > 1 else balls[0]; off = 0 if want is None else np.linalg.norm(want - ball["c"])
     if off > OFF * ball["R"]:
+        if len(balls) > 1:
+            raise ValueError(f'joints "lids": c {np.round(want, 4).tolist()} is no ball\'s centre: the nearest on the left side is {off * 1000:.1f} mm off, and a lid hinged off '
+                             f"its ball's centre sinks into it as it turns. The balls there: {_listed(balls)}. Give the centre of the one that is the eyeball")
         raise ValueError(f'joints "lids": c is {off * 1000:.1f} mm off the left eyeball\'s centre {np.round(ball["c"], 4).tolist()}: a lid '
-                         "hinged there sinks into the ball as it turns. " + ("Give that centre" if max(len(balls), others) > 1 else "Leave c out"))
+                         "hinged there sinks into the ball as it turns. " + ("Give that centre" if others > 1 else "Leave c out"))
     return ball
 
 
@@ -129,17 +136,19 @@ def _right(balls, want, left, R):
     if not balls or want is None:
         return _said(balls, want, R, "Right") if len(balls) > 1 else balls[0] if balls else None
     c, r = (want, R) if left is None else (left["c"], left["R"]); c = np.multiply(c, [-1, 1, 1])
+    if left is None and min(np.linalg.norm(c - e["c"]) / e["R"] for e in balls) > OFF:
+        raise ValueError(f'joints "lids": no left eyeball is known, and c {np.round(want, 4).tolist()} is not across from a ball on the right side ({_listed(balls)}): '
+                         "give retopo_primitives the left eyeball, or c as the mirror image (x turned round) of the right eyeball's centre")
     off = [np.linalg.norm(c - e["c"]) + (0 if r is None else abs(float(r) - e["R"])) for e in balls]; k = int(np.argmin(off)); rest = off[:k] + off[k + 1:]
     if np.linalg.norm(c - balls[k]["c"]) >= balls[k]["R"] or (rest and off[k] > OFF * balls[k]["R"] and 2 * off[k] > min(rest)):
-        listed = "; ".join(f"c {np.round(e['c'], 4).tolist()} R {float(e['R']):.4f}" for e in balls)
-        raise ValueError(f'joints "lids": which ball on the right side ({listed}) is the eye across from the left one can\'t be told: its centre should be near '
+        raise ValueError(f'joints "lids": which ball on the right side ({_listed(balls)}) is the eye across from the left one can\'t be told: its centre should be near '
                          f"{np.round(c, 4).tolist()}. Give retopo_primitives a right eyeball nearer to that")
     return balls[k]
 
 
 def _said(balls, want, R, side):
     """the one of several balls of a side that c and R say"""
-    listed = "; ".join(f"c {np.round(e['c'], 4).tolist()} R {float(e['R']):.4f}" for e in balls)
+    listed = _listed(balls)
     if want is None:
         raise ValueError(f'joints "lids": {len(balls)} balls lie on the {side.lower()} side ({listed}): say which one the lids turn about: "c": [x, y, z] in '
                          '"lids", the LEFT eyeball\'s centre (the right one is the ball across from it)')
