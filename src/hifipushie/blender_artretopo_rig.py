@@ -27,6 +27,7 @@ from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blender_artretopo_common as C  # noqa: E402
 import blender_artretopo_skin as SKIN  # noqa: E402
+import blender_artretopo_lodweights as LODW  # noqa: E402
 import blender_artretopo_weights as W  # noqa: E402
 
 PFX = "mixamorig:"
@@ -125,6 +126,7 @@ for lo in LODS:
     C.select_only(lo, body, active=body)
     bpy.ops.object.data_transfer(use_reverse_transfer=False, data_type="VGROUP_WEIGHTS", vert_mapping="POLYINTERP_NEAREST",
                                  layers_select_src="ALL", layers_select_dst="NAME", use_create=True)
+    LODW.own_side(lo, body, D); LODW.own_lip(lo, body, D, PFX + "Jaw")
     W.fill_empty(lo); W.normalise(lo); counts = SKIN.fitted(lo, rig, J, BONES, HELP, PFX, own=True)
     am = lo.modifiers.new("arm", "ARMATURE"); am.object = rig; lo.parent = rig
     info["lod1"] = {"faces": len(lo.data.polygons), "groups": len(lo.vertex_groups), **counts}

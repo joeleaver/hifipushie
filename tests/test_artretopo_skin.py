@@ -189,3 +189,24 @@ def test_a_rigged_character_ships_as_it_was_checked(blob, tmp_path):  # noqa: F8
     assert {k: v["over_4"] for k, v in rom["skin"].items()} == dict.fromkeys(got, 0)
     assert ("TURNED OVER" in said) == any(p["turned_over"] for p in rom["poses"].values())
     assert "seam_gap_mm" in said and "more than four" not in said
+
+
+def test_a_low_detail_vertex_copies_the_sheet_that_looks_its_way():
+    """a lid's shell 3 mm under the brow's underside, 1 mm from it in the coarser copy"""
+    from hifipushie.artretopo_skin import facing
+    lid, under, brow = (0.003, [0, -1, 0], 1.0), (0.001, [0, 1, 0], 0.0), (0.0015, [0, -1, 0.1], 0.0)
+    assert facing([0, -1, 0], [brow, under, lid], 1.0) == 2 and facing([0, -1, 0], [brow, under, lid], 0.0) == 0
+    assert facing([0, -1, 0], [brow, under, lid]) == 0 and facing([0, 1, 0], [brow, under, lid]) == 1      # an older press: no groups
+    assert facing([1, 0, 0], [lid, under]) == 1 and facing([1, 0, 0], []) is None
+
+
+def test_a_low_detail_lip_finds_itself_and_not_the_lip_it_touches():
+    """an upper lip that sags onto a flat lower one: subdividing lifts it off, and the nearest fine vertex to its lowest is the other lip's"""
+    from scipy.spatial import cKDTree
+
+    from hifipushie.artretopo_land import smoothed
+    x, y = (g.ravel() for g in np.meshgrid(np.arange(9.0), np.arange(9.0))); F = np.array([[k, k + 1, k + 10, k + 9] for k in range(72) if k % 9 < 8])
+    V = np.vstack([np.c_[x, y, 0.02 + 0.15 * ((x - 4) ** 2 + (y - 4) ** 2)], np.c_[x, y, 0 * x]]); fine = smoothed(V, np.vstack([F, F + 81]), 2)[0]
+    within = np.nonzero((np.minimum(x, y) > 1) & (np.maximum(x, y) < 7))[0]; twin = SK.twins(V, fine); wrong = cKDTree(fine).query(V)[1]
+    assert (twin[within] == within).all() and np.allclose(fine[wrong[40]][2], 0, atol=1e-6) and fine[40][2] > 0.03       # vertex 40: the lowest
+    assert (SK.twins(V, np.random.default_rng(0).permutation(fine)) == -1).all() and (SK.twins(V, fine[:20]) == -1).all()

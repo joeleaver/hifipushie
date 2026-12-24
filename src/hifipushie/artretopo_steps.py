@@ -13,6 +13,7 @@ import numpy as np
 
 from . import artretopo_extra as extra
 from . import artretopo_fill as fill_mod
+from . import artretopo_lines as lines_
 from . import artretopo_made as made
 from . import artretopo_sheets as sheets
 from .artretopo_mesh import Mesh
@@ -88,6 +89,18 @@ def press(name: str, levels: int = 1, relax: int = 6, after: int = 1, part: str 
         job["scale"] = round(float(max(hi - lo)) * 1.6, 4)
     blender("press", job, GB["press"])
     out = json.loads((d / ("press.json" if not part else f"{on}_press.json")).read_text())
+    followed = lines_.of_press(d, cn, on); told = d / f"{cn}_check.json"
+    drawn = json.loads(told.read_text()) if told.exists() else {}; out["levels"] = levels
+    if drawn.get("landed_mm") and not after:            # after=2 or more: the smoothing left takes half a mm at most
+        out["notes"] = ["pressed with after=0, but the cage's landed vertices (c.land, c.lips, c.eye) are moved out by what the subdivision after the press takes: "
+                        "without it they come out 2 to 3 mm too far. Press with after=1"]
+    if drawn.get("landed_mm") and drawn.get("press_levels", 1) != levels:
+        out["notes"] = out.get("notes", []) + [f"pressed with levels={levels}, but the cage's landed vertices (c.land, c.lips, c.eye) allow for levels={drawn.get('press_levels', 1)}: "
+                        f"they come out elsewhere. Say c.levels = {levels} in the cage's code and make it again"]
+    if followed:
+        out["lines"] = followed; out["lines_notes"] = lines_.notes(followed)
+    if followed or "notes" in out:
+        (d / ("press.json" if not part else f"{on}_press.json")).write_text(json.dumps(out, indent=1))
     vs = ("front", "side", "back", "3q"); pre = "wire" if not part else f"wire_{on}"
     sheet = d / ("wire_sheet.jpg" if not part else f"wire_{on}_sheet.jpg")
     sheets.grid(sheet, [d / f"{pre}_{t}_{v}.png" for t in ("cage", "low") for v in vs],

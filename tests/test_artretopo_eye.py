@@ -1,0 +1,50 @@
+"""Artist retopo: an eye that stands out as a ball (`c.eye`), on a made-up face that rises toward the ball and meets it in a circle."""
+import json
+
+import numpy as np
+import pytest
+from test_artretopo_face import sheet
+
+from hifipushie import artretopo_eye as eye
+from hifipushie import artretopo_land as land
+from hifipushie import artretopo_lines as lines
+from hifipushie.artretopo_cage import Cage
+
+C, R, RHO = np.array([0.0, 0.06, 0.0]), 0.1, 0.08                       # the ball meets the face at y = 0, RHO from its middle
+
+
+@pytest.fixture(scope="module")
+def face():
+    """hollow, as cheek and brow run up to an eye: about 28 degrees where it meets the ball, more here and less there, as a sculpt's is"""
+    def f(x, z):
+        d = np.hypot(x, z) - RHO; return 0.02 * (1 - np.exp(-d / 0.038)) + 0.0015 * np.sin(d / 0.006) * np.cos(5 * np.arctan2(z, x))
+    return sheet(f, h=0.003, w=0.2)
+
+
+def _seen(V, F, free, skin):
+    """where the pressed, smoothed skin goes into the ball: how far from the eye's middle, all the way round"""
+    P, G, _ = land.pressed(V, land._wound(F), free, skin.m); P, G = lines.smoothed(P, G, 1); r = np.linalg.norm(P - C, axis=1) - R; out = []
+    for q in G:
+        for a, b in zip(q, np.roll(q, -1)):
+            if (r[a] > 0) != (r[b] > 0):
+                p = P[a] + (P[b] - P[a]) * r[a] / (r[a] - r[b]); out.append(np.hypot(p[0], p[2]))
+    return np.array(out)
+
+
+def test_the_ball_shows_up_to_where_it_meets_the_skin(face, tmp_path):
+    """the skin comes in at a shallow angle: with the rim deep inside the ball, the edge an eye sees lies on the free skin before it, further off and in waves"""
+    c = Cage(face); hole = [c.add(c.closest([0.13 * np.cos(a), 0, 0.13 * np.sin(a)])) for a in np.arange(10) * 2 * np.pi / 10 + 0.1]
+    c.eye(hole, C, R, n=14); V, F = c.save(tmp_path / "cage.ply")
+    free = np.ones(len(V)); free[json.loads((tmp_path / "cage_pinned.json").read_text())] = 0
+    s = _seen(np.array(V), F, free, face) - RHO; s = s[abs(s) < 0.01]; assert len(s) > 56 and abs(s).max() < 0.0006, (s.min(), s.max())
+
+
+def test_the_rim_lies_straight_across_from_a_hole_that_runs_close_by():
+    """a hole close by below (a muzzle's side) and far off elsewhere: below, a point across from each of its vertices and none between"""
+    a = np.radians(np.arange(0, 360, 2.0)); edge = np.c_[np.cos(a), np.zeros(len(a)), np.sin(a)]
+    t = np.radians([20, 90, 160, 200, 232, 257, 300, 340]); far = np.array([2, 2, 2, 2, 1.3, 1.25, 1.3, 2]); H = np.c_[far * np.cos(t), np.zeros(8), far * np.sin(t)]
+    P = eye.rim_points(edge, H, 16, [edge[10], edge[80]], 0.4); at = np.degrees(np.arctan2(P[:, 2], P[:, 0])) % 360
+    assert len(P) == 16 and sorted(x for x in at if 231 < x < 301) == pytest.approx([232, 257, 300], abs=1)
+    assert [min(abs(at - x)) < 1 for x in (20, 160)] == [True, True]                          # the brow's ends are kept
+    assert np.linalg.norm(np.roll(P, -1, 0) - P, axis=1).max() < 0.75                         # and no stretch is left bare
+    whole = eye.rim_points(edge, H * 1.0, 8, (), 5.0); assert len(whole) == 8                  # close by all the way round: one each

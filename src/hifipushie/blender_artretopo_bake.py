@@ -28,8 +28,10 @@ import sys
 import bpy
 import mathutils
 import numpy as np
+from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import artretopo_tint as TINT  # noqa: E402
 import blender_artretopo_common as C  # noqa: E402
 import blender_artretopo_eyes as EYES  # noqa: E402
 import blender_artretopo_lod as LODS  # noqa: E402
@@ -100,7 +102,6 @@ def vertex_mask(o, weights, tag, res):
 
 def thickness_weights(o, near=0.03, far=0.045):
     """1 where the part is thinner than `near` (a ray inward finds the far side), fading to 0 at `far`"""
-    from mathutils.bvhtree import BVHTree
     bvh = BVHTree.FromObject(o, bpy.context.evaluated_depsgraph_get()); out = {}
     for v in o.data.vertices:
         n = v.normal.normalized(); h = bvh.ray_cast(v.co - n * 0.0005, -n, far)
@@ -165,16 +166,18 @@ if THIN:     # thin parts: a short offset stays on this side
         shutil.copy(p, p.replace(".png", "_thinbake.png")); shutil.copy(p.replace(".png", "_thick.png"), p)
     vertex_mask(low, THIN, "low_thin", RES)
 G = json.load(open(f"{D}/low_groups.json")) if os.path.exists(f"{D}/low_groups.json") else {}
-if "mouth_inside" in G:
-    vertex_mask(low, {i: w for i, w in enumerate(G["mouth_inside"]) if w > 0}, "low_mouth", RES)
 inv = set(json.load(open(f"{D}/low_invented.json"))) if os.path.exists(f"{D}/low_invented.json") else set()
+if "mouth_inside" in G:
+    skin_, own_ = (BVHTree.FromPolygons([v.co[:] for v in o.data.vertices], [tuple(p.vertices) for p in o.data.polygons]) for o in (high, low))
+    deep = [skin_.find_nearest(v.co)[3] for v in low.data.vertices]; at_ = [(v.co[:], v.normal[:]) for v in low.data.vertices]
+    seen_ = lambda i: TINT.sight(*at_[i], lambda o, d: own_.ray_cast(o.tolist(), d.tolist())[0] is not None)
+    vertex_mask(low, TINT.mouth(dict(enumerate(G["mouth_inside"])), inv, [tuple(e.vertices) for e in low.data.edges], deep, seen_), "low_mouth", RES)
 near = set()                 # skin beside an eye, a prop or a cut part: it may look into the hole that was cut out
 NEAR = 0.012
-from mathutils.bvhtree import BVHTree as _BV  # noqa: E402
 CUT = []                     # parts cut out of the sculpt (a comb, a wattle)
 for cp in P.get("cut_parts", []):
     po = C.load_ply(f"{D}/{cp['file']}", "cut_part")
-    CUT.append(_BV.FromObject(po, bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(po)
+    CUT.append(BVHTree.FromObject(po, bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(po)
 for v in low.data.vertices:
     p = v.co
     for bv in CUT:
@@ -196,6 +199,7 @@ for v in low.data.vertices:
             near.add(v.index)
 nv = len(low.data.vertices)
 LID = EYES.lid_colour(low, high, np.sum([G[g] for g in ("lid", "lid_low") if g in G] or [np.zeros(nv)], axis=0), P["eyes"])
+RIM = EYES.rim_colour(low, high, (near & inv) - set(LID), P["eyes"], NEAR)
 inv |= near & set(LID)       # a lid is drawn: its colour is lid_colour's, not what a ray through it finds
 near -= inv
 out["invented_verts"] = len(inv); out["beside_verts"] = len(near)
@@ -237,7 +241,7 @@ if inv or near:
         for i in lost:
             j = kd.find(low.data.vertices[i].co)[1]; c_ = hca.data[j].color
             vc[i] = (c_[0], c_[1], c_[2]); known[i] = True
-    for i, c_ in LID.items():
+    for i, c_ in {**RIM, **LID}.items():
         vc[i] = c_; known[i] = True
     nbrs = [[] for _ in range(nv)]
     for e in low.data.edges:
@@ -261,7 +265,6 @@ if inv or near:
     low.data.color_attributes.remove(low.data.color_attributes["diffused"])
 if full is not None:
     full.data.materials.append(C.emission_material("full", full.data.color_attributes[0].name if full.data.color_attributes else ""))
-    from mathutils.bvhtree import BVHTree
     bb = BVHTree.FromObject(low, bpy.context.evaluated_depsgraph_get())
     for k, o in enumerate(ACC):
         cp = PART.get(o.name)

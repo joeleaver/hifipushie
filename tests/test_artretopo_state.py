@@ -496,3 +496,14 @@ def test_a_record_torn_while_it_is_written_leaves_the_old_one(ch):
     finally:
         resource.setrlimit(resource.RLIMIT_FSIZE, lim); signal.signal(signal.SIGXFSZ, was)
     assert (Path(ch) / "state.json").read_bytes() == old and Run.open(ch).cur == r.cur
+
+
+def test_every_file_the_press_writes_for_later_steps_is_told_when_it_changes(tmp_path):
+    from hifipushie import artretopo_made as made
+    for f in made.files("low"):
+        (tmp_path / f).write_text("{}")
+    made.done(tmp_path, "low", {})
+    for f in ("low_groups.json", "lod1_groups.json"):
+        assert made.fault(tmp_path, "low") is None
+        (tmp_path / f).write_text('{"lid": {}}'); assert made.fault(tmp_path, "low"), f
+        (tmp_path / f).write_text("{}")

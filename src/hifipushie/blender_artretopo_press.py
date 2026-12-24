@@ -4,14 +4,17 @@ job: dir, cage / out (default cage / low; a separate part: part_<name>_cage / pa
 pressing), relax (smooth-and-press rounds), after (extra subdivision levels AFTER pressing, unpressed: the form;
 then the pressed mesh is also LOD1), centre, scale (render framing).
 Reads cage.ply + cage_{pinned,seams,groups}.json; writes low.ply, low_seams.json, low_groups.json, low_invented.json,
-lod1.ply + lod1_seams.json (when after > 0), press.json (numbers), wire_{cage,low}_{front,side,back,3q}.png.
+lod1.ply + lod1_{seams,groups}.json (when after > 0), press.json (numbers), wire_{cage,low}_{front,side,back,3q}.png.
 
 Pressing is ALONG each vertex's normal, both ways (shrinkwrap PROJECT, limit 3 cm), so thin and touching parts keep
-their own side; nearest-point folds thin cupped ears and touching armpits. (mode "nearest" presses
+their own side; a vertex nearest to the back of a thin wall (the socket's, a few mm behind a brow) goes to the wall's front (artretopo_onto;
+press.json's through_a_wall: how many at the first press); nearest-point folds thin cupped ears and touching armpits. (mode "nearest" presses
 to the nearest point instead: only for a test.) Pinned cage vertices (cage_pinned.json: invented
 surfaces) and the lids (groups lid, lid_low) carry press weight 0 (subdivision interpolates them); the `freeze` group (the designed mouth) isn't relaxed.
 eyes ([{c, R}]) and lid (this part is a lid: none of it is pressed): the lids' outer face (groups lid, lid_low) is held outside the eyeball after every
 subdivision, which draws it inside. press.json's lids_held_off_ball: how many vertices moved for it.
+Before the last subdivision (after), which is not pressed, the pressed points move out by what it will take, so the FORM lies on the sculpt
+(artretopo_round); LOD1 is written before that, its own points on the sculpt. press.json's rounded_out_mm: the furthest one moved.
 A cage with EVERY vertex pinned (a designed part, or a wholly designed body) is not relaxed: press.json gets
 relax_skipped. press.json's unreached: pressed vertices with no sculpt within 3 cm along their normal (the cage is too far off there).
 Fold check: a face whose normal disagrees with the nearest sculpt normal (dot < 0.2), invented faces skipped."""
@@ -22,9 +25,12 @@ import sys
 import bpy
 import bmesh
 import numpy as np
+from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import artretopo_extra as EXTRA  # noqa: E402
+import artretopo_onto as ONTO  # noqa: E402
+import artretopo_round as ROUND  # noqa: E402
 import blender_artretopo_common as C  # noqa: E402
 
 REACH = 0.03                    # how far along its normal a vertex looks for the sculpt (metres)
@@ -33,6 +39,8 @@ CN, ON = J.get("cage", "cage"), J.get("out", "low")      # a separate part: part
 sc = C.reset()
 high = C.load_ply(f"{D}/{J.get('high', 'high.ply')}", "high")
 cage = C.load_ply(f"{D}/{CN}.ply", "cage")
+bvh = BVHTree.FromObject(high, bpy.context.evaluated_depsgraph_get())
+bm = bmesh.new(); bm.from_mesh(high.data); OUT = 1 if bm.calc_volume(signed=True) >= 0 else -1; bm.free()       # -1: a sculpt wound inside out
 bm = bmesh.new(); bm.from_mesh(cage.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 if bm.calc_volume(signed=True) < 0:      # recalc guesses the side; a closed cage's signed volume doesn't
     bmesh.ops.reverse_faces(bm, faces=bm.faces)
@@ -71,6 +79,8 @@ if LEVELS:                      # 0: the cage is already as fine as the pressed 
 
 
 def press(o, nearest=False):
+    """onto the sculpt; returns how many vertices went through the back of a thin wall to its front"""
+    P = [(v.co.copy(), v.normal.copy()) for v in o.data.vertices]
     sw = o.modifiers.new("sw", "SHRINKWRAP"); sw.target = high; sw.vertex_group = "press"
     if nearest:
         sw.wrap_method = "NEAREST_SURFACEPOINT"
@@ -78,6 +88,29 @@ def press(o, nearest=False):
         sw.wrap_method = "PROJECT"; sw.use_negative_direction = True; sw.use_positive_direction = True
         sw.project_limit = REACH; sw.cull_face = "OFF"
     C.apply_mod(o, sw)
+    if nearest:
+        return 0
+    gp = o.vertex_groups["press"].index; through = 0
+    for v, (p, n) in zip(o.data.vertices, P):
+        w = next((x.weight for x in v.groups if x.group == gp), 0.0); hits = along(p, n) if w > 0 else []
+        t = ONTO.choose(hits)
+        if t is not None and t != min((h[0] for h in hits), key=abs):
+            v.co = p + w * t * n; through += 1
+    o.data.update()
+    return through
+
+
+def along(p, n):
+    """every skin of the sculpt within reach of p along n, both ways: [(distance, cosine between n and the skin's own normal)]"""
+    out = []
+    for s in (1, -1):
+        gone = 0.0
+        while gone < REACH:
+            _, m, _, d = bvh.ray_cast(p + n * s * gone, n * s, REACH - gone)
+            if d is None:
+                break
+            out.append((s * (gone + d), OUT * m.dot(n))); gone += d + 1e-5
+    return out
 
 
 def lids_over_ball(o):
@@ -94,7 +127,7 @@ def lids_over_ball(o):
     return int((np.linalg.norm(Q - P, axis=1) > 1e-5).sum())
 
 
-press(low, nearest=J.get("mode") == "nearest")
+out["through_a_wall"] = press(low, nearest=J.get("mode") == "nearest")
 if pin and len(pin) == len(cage.data.vertices):
     # a designed cage (a flat ribbon, a strap; any cage wholly pinned): nothing is pressed, so relax has nothing to settle and would only
     # smooth the designed outline away (it rounded a swallowtail notch into a curve)
@@ -122,22 +155,43 @@ def unreached(o):
     return out
 
 
+def rounded_onto(o):
+    """o's points moved so that the last, unpressed subdivision lies on the sculpt instead of inside it (artretopo_round)"""
+    t = o.copy(); t.data = o.data.copy(); sc.collection.objects.link(t); s = t.modifiers.new("s", "SUBSURF"); s.levels = s.render_levels = 1
+    n = len(o.data.vertices); gp = o.vertex_groups["press"].index
+
+    def surface(X):                 # Blender's own subdivision: its first vertices lie over the mesh's own
+        t.data.vertices.foreach_set("co", X.ravel()); t.data.update(); t.update_tag()
+        me = t.evaluated_get(bpy.context.evaluated_depsgraph_get()).data; P, N = np.empty(3 * len(me.vertices)), np.empty(3 * len(me.vertices))
+        me.vertices.foreach_get("co", P); me.vertices.foreach_get("normal", N); return P.reshape(-1, 3)[:n], N.reshape(-1, 3)[:n]
+
+    def nearest(P):
+        h = [bvh.find_nearest(p) for p in P.tolist()]; return np.array([x[0][:] for x in h]), OUT * np.array([x[1][:] for x in h])
+
+    P = np.array([v.co[:] for v in o.data.vertices]); w = [next((x.weight for x in v.groups if x.group == gp), 0.0) for v in o.data.vertices]
+    X = ROUND.fit(P, w, surface, nearest); bpy.data.objects.remove(t)
+    o.data.vertices.foreach_set("co", X.ravel()); o.data.update()
+    return round(1e3 * float(np.linalg.norm(X - P, axis=1).max()), 1)
+
+
 def export_ply(o, path):
     C.select_only(o)
     bpy.ops.wm.ply_export(filepath=path, export_selected_objects=True, export_colors="NONE", export_uv=False,
                           export_normals=False, apply_modifiers=True)
 
 
-from mathutils.bvhtree import BVHTree  # noqa: E402
-bvh = BVHTree.FromObject(high, bpy.context.evaluated_depsgraph_get())
 missed = unreached(low); out["unreached"] = len(missed)
 if missed:
     out["unreached_at"] = [[round(x, 3) for x in p] for p in missed[:12]]
 if AFTER and ON == "low":   # the coarse pressed mesh is LOD1 (same loops); the FORM is it subdivided further, unpressed
     export_ply(low, f"{D}/lod1.ply")
     json.dump([list(e.vertices) for e in low.data.edges if e.use_seam], open(f"{D}/lod1_seams.json", "w"))
+    json.dump({g: [sum(x.weight for x in v.groups if x.group == low.vertex_groups[g].index) for v in low.data.vertices]
+               for g in ("lid", "lid_low") if g in low.vertex_groups}, open(f"{D}/lod1_groups.json", "w"))
     out["lod1_faces"] = len(low.data.polygons)
 if AFTER:
+    if len(pin) < len(cage.data.vertices):
+        out["rounded_out_mm"] = rounded_onto(low)
     sub2 = low.modifiers.new("sub2", "SUBSURF"); sub2.levels = sub2.render_levels = AFTER
     C.apply_mod(low, sub2); held = max(held, lids_over_ball(low))
 if J.get("eyes") and held:
