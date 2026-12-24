@@ -25,6 +25,15 @@ def _follows(lo, folder):
     return [sum(g[j] for g in G.values()) for j in (kd.find(lo.matrix_world @ v.co)[1] for v in lo.data.vertices)] if G else None
 
 
+def from_body(lo, body, folder, jaw):
+    """all of lo's weights: the nearest face of the finished body, put right where that is another sheet of skin's (own_side) or the other
+    lip's (own_lip). One call, so that the rig can't leave out a part of it"""
+    C.select_only(lo, body, active=body)
+    bpy.ops.object.data_transfer(use_reverse_transfer=False, data_type="VGROUP_WEIGHTS", vert_mapping="POLYINTERP_NEAREST",
+                                 layers_select_src="ALL", layers_select_dst="NAME", use_create=True)
+    own_side(lo, body, folder); own_lip(lo, body, folder, jaw)
+
+
 def own_side(lo, body, folder) -> int:
     """each vertex of lo whose nearest face on body is another sheet's (artretopo_skin.facing) takes its weights from its own sheet: an
     eyelid lies a few mm under the brow, and stood still with it; the others stay. How many changed"""
