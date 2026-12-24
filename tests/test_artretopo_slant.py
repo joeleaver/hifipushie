@@ -235,3 +235,24 @@ def test_a_ball_in_the_middle_is_on_neither_side():
             _lid_centre([nose])
     with pytest.raises(ValueError, match="2 balls lie on the left side"):
         _lid_centre([{"c": [0.01, -0.2, 0.45], "R": 0.02}, *eye])                 # beside the middle: a bead, or an eye; not guessed
+
+
+def test_two_eyes_that_are_no_exact_mirror_images_can_be_told_from_beads():
+    """c is the left eye's: its mirror image was held to 2 % of R of the right one, so with a bead there was no call that rigged such eyes"""
+    eye = [{"c": [0.05, -0.1, 0.5], "R": 0.03}, {"c": [-0.0512, -0.1, 0.5], "R": 0.0304}]; bead = [{"c": [s * 0.09, 0, 0.4], "R": 0.01} for s in (1, -1)]
+    for eyes in (eye, eye + bead, bead + eye, eye + bead[:1], eye + bead[1:]):
+        got = _lid_centre(eyes, c=eye[0]["c"]); assert [got[s]["c"] for s in ("Left", "Right")] == [e["c"] for e in eye] and got["Right"]["R"] == 0.0304
+    with pytest.raises(ValueError, match="5.0 mm off the left eyeball.* Leave c out"):
+        _lid_centre(eye, c=[0.055, -0.1, 0.5])
+    for eyes in (eye + bead, eye + bead[1:]):                                       # with beads c can't be left out
+        with pytest.raises(ValueError, match="5.0 mm off the left eyeball.* Give that centre"):
+            _lid_centre(eyes, c=[0.055, -0.1, 0.5])
+    iris = [{"c": e["c"], "R": 0.02} for e in eye]; assert _lid_centre(iris + eye, c=eye[0]["c"], R=0.03)["Right"]["R"] == 0.0304
+
+
+def test_a_right_ball_that_is_not_the_left_eyes_fellow_gets_no_lids():
+    eye = {"c": [0.05, -0.1, 0.5], "R": 0.03}; bead = {"c": [-0.09, 0, 0.4], "R": 0.01}
+    twin = [{"c": [-0.05, -0.1, 0.5 + z], "R": 0.03} for z in (0.004, -0.005)]           # two about as near
+    for others in ([bead], twin):
+        with pytest.raises(ValueError, match="which ball on the right side .* can't be told"):
+            _lid_centre([eye, *others], c=eye["c"])

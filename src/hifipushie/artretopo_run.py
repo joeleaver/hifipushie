@@ -174,7 +174,7 @@ def cage(name: str, code: str, part: str | None = None) -> dict:
     from . import artretopo_repose as RP
     scope = {"c": c, "s": body, "full": full, "low": low, "props": P, "az": az, "X": X, "Y": Y, "Z": Z, "np": np,
              "math": math, "fit_sphere": fit_sphere, "repose": RP.scope(r.entry)}
-    exec(compile(code, str(d / f"{stem}_v{n}.py"), "exec"), scope)
+    exec(compile(code, str(d / f"{stem}_v{n}.py"), "exec"), scope); c.sound()          # refused before the last good cage is marked as being replaced
     step = f"cage:{part}" if part else "cage"
     of = made.begin(d, step, *(["props"] if P0 else []), *(["low"] if part and read else []))      # read: clipped to the body
     (d / f"{stem}.py").write_text(code)              # only now: code that raised made no cage

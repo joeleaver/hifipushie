@@ -434,13 +434,21 @@ class Cage:
                 raise ValueError(f"follow {name!r}: no edge of the cage joins vertices {gap[0][0]} and {gap[0][1]}: give the loop in order")
         return {name: {**it, "loop": [remap[i] for i in it["loop"]]} for name, it in self.lines.items()}
 
+    def sound(self):
+        """refuse what can't be saved (a group's name, a vertex that is no point, a line that is no loop of the cage), before anything is written"""
+        names_.check(self.groups); used = sorted({i for q in self.F for i in q})
+        bad = [i for i in used if not np.isfinite(np.asarray(self.V[i], float)).all()]
+        if bad:
+            raise ValueError(f"vertex {bad[0]} is no point: {np.asarray(self.V[bad[0]], float).tolist()} ({len(bad)} of the cage's {len(used)} are not): the cage code worked "
+                             "it out from a division by zero, a root of a negative number, or a ray that met nothing")
+        self._lines({i: i for i in used})
+
     def save(self, path):
         """cage.ply + _pinned / _seams / _groups json, _lines json when `follow` was used, _drawn json when `lid` was, _bag json when an opening has a bag
         (unused vertices dropped, indices remapped)"""
-        path = str(path)
+        path = str(path); self.sound()
         used = sorted({i for q in self.F for i in q}); remap = {o: n for n, o in enumerate(used)}; lines = self._lines(remap)
         V = np.array([self.V[i] for i in used]); F = [[remap[i] for i in q] for q in self.F]
-        names_.check(self.groups)
         want = {remap[i]: p for i, p in self.landing.items() if i in remap}
         if want and all(len(set(q)) == 4 for q in F):
             V, self.landed = land_.settle(V, F, {remap[i] for i in self.pinned if i in remap}, want, self.body.m if self.body else None, self.levels)

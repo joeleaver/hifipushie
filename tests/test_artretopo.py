@@ -163,6 +163,7 @@ def test_mouth_groups(blob):
     assert {r2[1], r2[2], r2[3], out["upper"][1]} <= c.pinned
     jaw = c.groups["jaw"]; assert jaw[out["mouth"][0]] == 0.5 and jaw[r2[2]] == 1.0
     assert c.groups["mouth_inside"] and not (c.groups["mouth_inside"] & set(out["mouth"]))
+    (lips, bag), = c.bags; assert lips == out["mouth"] and bag == {i for r in out["bag"] for i in r} | set(out["cap"].values())     # what the bake darkens
 
 
 def test_fill_repairs_misses_and_mouth(tmp_path):

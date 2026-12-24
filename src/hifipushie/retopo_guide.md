@@ -441,7 +441,7 @@ the lid by it, so say it before the cage: `retopo_primitives(eyes=[{c, R, "axis"
 one, z up; the other eye gets the mirrored one. 44 degrees at most; an eye that isn't
 the other's mirror image needs its own (without one its lids hinge level, and nothing says so). The joints then need no `axis`; one that leans more than 5 degrees from the eye's is refused.
 `retopo_primitives` given more than one ball on a side (a bead, a highlight; a nose in the middle is on neither): `"c": [x, y, z]` in the lids says which is the
-left eyeball, and `"R"` too where two share a centre; without it the rig refuses.
+left eyeball, and `"R"` too where two share a centre; without it the rig refuses. The right eye is the ball across from it, and need be no exact mirror image.
 A straight brow slanting over a level eye is no slanted eye: go by the eye's own corners.
 `shut` / `wide` are degrees from rest. In the game a POSITIVE turn about the bone's own x shuts any lid, upper or lower,
 left or right. Give the whole lid share 1: skin shared with the head is drawn into the ball as it turns, so let the

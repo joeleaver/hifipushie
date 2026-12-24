@@ -11,7 +11,7 @@ imported by the tools, and inside Blender as a sibling module). All optional, al
                                 c, R: only for an eyeball retopo_primitives does not know, or, where it knows several balls on a side (a
                                 bead, a highlight), to say which is the eyeball: asked for, never guessed.
 A LID TURNS ABOUT THE EYEBALL'S CENTRE: anywhere else it sinks into the ball or lifts off it on the way down, so a `c` off
-the known ball's centre is refused. The bone's own x axis is the hinge, and a positive turn about it SHUTS the lid, upper
+the known left ball's centre is refused; the right lids turn about the right ball's own, which need be no exact mirror image. The bone's own x axis is the hinge, and a positive turn about it SHUTS the lid, upper
 or lower, left or right.
 THE HINGE IS ONE LINE FOR ALL (`hinged`). An eye set aslant says it where the eyeball is made, retopo_primitives eyes=[{c, R, "axis"}],
 because the cage's lids and the press come before the joints and are shaped by it: Cage.lid, over_ball, the bones and the closed-lid
@@ -111,15 +111,38 @@ def _agreed(spec, ball, side):
     return a, out
 
 
-def _which(balls, want, R, side):
-    """the ball the lids hang on: the only one of its side, or the one the joints' c (and R, where two share a centre) say. Which of
-    several is the eye can't be told from the balls: a bead or a highlight is a ball too"""
-    if len(balls) < 2:
-        return balls[0] if balls else None
+def _left(balls, want, R, others):
+    """the ball the left lids hang on: the only one of its side, or the one the joints' c (and R, where two share a centre) say. Which of
+    several is the eye can't be told from the balls: a bead or a highlight is a ball too. others: how many lie on the right"""
+    if not balls:
+        return None
+    ball = _said(balls, want, R, "Left") if len(balls) > 1 else balls[0]; off = 0 if want is None else np.linalg.norm(want - ball["c"])
+    if off > OFF * ball["R"]:
+        raise ValueError(f'joints "lids": c is {off * 1000:.1f} mm off the left eyeball\'s centre {np.round(ball["c"], 4).tolist()}: a lid '
+                         "hinged there sinks into the ball as it turns. " + ("Give that centre" if max(len(balls), others) > 1 else "Leave c out"))
+    return ball
+
+
+def _right(balls, want, left, R):
+    """the right eyeball: the only ball of its side, or the one across from the left eye. The lids turn about its OWN centre, so it need be no exact
+    mirror image; one that is not clearly the left one's fellow is refused. want: the joints' c, left: the left ball"""
+    if not balls or want is None:
+        return _said(balls, want, R, "Right") if len(balls) > 1 else balls[0] if balls else None
+    c, r = (want, R) if left is None else (left["c"], left["R"]); c = np.multiply(c, [-1, 1, 1])
+    off = [np.linalg.norm(c - e["c"]) + (0 if r is None else abs(float(r) - e["R"])) for e in balls]; k = int(np.argmin(off)); rest = off[:k] + off[k + 1:]
+    if np.linalg.norm(c - balls[k]["c"]) >= balls[k]["R"] or (rest and off[k] > OFF * balls[k]["R"] and 2 * off[k] > min(rest)):
+        listed = "; ".join(f"c {np.round(e['c'], 4).tolist()} R {float(e['R']):.4f}" for e in balls)
+        raise ValueError(f'joints "lids": which ball on the right side ({listed}) is the eye across from the left one can\'t be told: its centre should be near '
+                         f"{np.round(c, 4).tolist()}. Give retopo_primitives a right eyeball nearer to that")
+    return balls[k]
+
+
+def _said(balls, want, R, side):
+    """the one of several balls of a side that c and R say"""
     listed = "; ".join(f"c {np.round(e['c'], 4).tolist()} R {float(e['R']):.4f}" for e in balls)
     if want is None:
         raise ValueError(f'joints "lids": {len(balls)} balls lie on the {side.lower()} side ({listed}): say which one the lids turn about: "c": [x, y, z] in '
-                         '"lids", the LEFT eyeball\'s centre (the right one is its mirror image)')
+                         '"lids", the LEFT eyeball\'s centre (the right one is the ball across from it)')
     far = [np.linalg.norm(want - e["c"]) for e in balls]; near = [e for e, d in zip(balls, far) if d <= OFF * e["R"]]
     if len(near) > 1 and R is None:
         raise ValueError(f'joints "lids": {len(near)} balls on the {side.lower()} side have their centre at c ({listed}): give the eyeball\'s "R" in "lids" as well')
@@ -139,12 +162,11 @@ def _lids(spec, eyes) -> tuple[list, dict]:
     for side, sg in SIDES:
         flip = np.array([sg, 1, 1]); mine = [e for e in eyes if e["c"][0] * sg > MIDDLE * e["R"]]
         want = None if spec.get("c") is None else np.asarray(spec["c"], float) * flip
-        ball = _which(mine, want, spec.get("R"), side)
+        ball = _left(mine, want, spec.get("R"), sum(e["c"][0] < -MIDDLE * e["R"] for e in eyes)) if sg > 0 else _right(
+            mine, spec.get("c"), known, spec.get("R"))
+        known = ball
         if ball is not None:
-            c, R = np.asarray(ball["c"], float), float(ball["R"]); off = 0 if want is None else np.linalg.norm(want - c)
-            if off > OFF * R:
-                raise ValueError(f'joints "lids": c is {off * 1000:.1f} mm off the {side.lower()} eyeball\'s centre {c.round(4).tolist()}: a lid '
-                                 "hinged there sinks into the ball as it turns. Leave c out")
+            c, R = np.asarray(ball["c"], float), float(ball["R"])
         elif want is None or not spec.get("R"):
             raise ValueError(f'joints "lids": no {side.lower()} eyeball is known: give retopo_primitives eyes=[{{c, R}}], or "c" and "R" here')
         else:
