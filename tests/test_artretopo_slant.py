@@ -155,7 +155,7 @@ def test_what_was_accepted_once_is_accepted_again():
                                                  for a in k for s in (0.999, 0.05)]
     limit = [e for e in limit if abs(e[0]["axis"][2]) <= 0.7 * np.linalg.norm(e[0]["axis"])]; assert len(limit) > 5
     for eyes in (*limit, *([*_eyes(30), {"c": [x, 0, 0.2], "R": 0.03}] for x in (0.0, 0.3, -0.3))):
-        told = X.hinged(eyes); assert np.allclose(X.hinged(told)[0]["axis"], told[0]["axis"]) and _lids(told)
+        told = X.hinged(eyes); assert np.allclose(X.hinged(told)[0]["axis"], told[0]["axis"]) and _lids(told, c=told[0]["c"])
 
 
 def test_the_tools_hand_the_axis_on(tmp_path):
@@ -197,3 +197,30 @@ def test_a_slanted_lid_shuts_in_the_rig(tmp_path):
     blender("rig", {"dir": str(d), "joints": j, "source": "low.ply", "parts": ["eye_0.ply", "eye_1.ply", "part_lid_L_low.ply", "part_lid_R_low.ply"]}, 4)
     for side, r in _rom(d, ["lids_shut"])["lids"].items():
         s = r["seen"]; print(side, s, r["sinks_mm"], r["lifts_mm"]); assert s["shut"] <= X.SEEN and s["wide"] > s["rest"] > s["half"] > 5 and r["lifts_mm"] < 0.1, (side, r)
+
+
+def test_two_balls_that_would_hand_the_eye_across_different_hinges_are_refused_in_words():
+    """was KeyError: 'axis'"""
+    a, b = {"c": [0.05, -0.1, 0.5], "R": 0.03, "axis": [1, 0, 0]}, {"c": [0.052, -0.1, 0.5], "R": 0.03, "axis": [1, 0, 0.4]}; e = {"c": [-0.05, -0.1, 0.5], "R": 0.03}
+    with pytest.raises(ValueError, match="can mirror only one"):
+        X.hinged([a, b, e])
+    same = X.hinged([a, {**b, "axis": [-1, 0, 0]}, e]); assert np.allclose(np.abs(same[2]["axis"]), [1, 0, 0])
+    assert "axis" in X.hinged([a, {"c": b["c"], "R": 0.03}, e])[2]
+
+
+def _lid_centre(eyes, **lids):
+    return X.resolve({"lids": {"upper": {}, **lids}}, eyes)["lids"]["eyes"]
+
+
+def test_with_several_balls_on_a_side_the_joints_say_which_is_the_eye():
+    """the lids hung on the first of the list: a bead listed before the eye got them, unsaid"""
+    eye = [{"c": [s * 0.05, -0.1, 0.5], "R": 0.03} for s in (1, -1)]; bead = [{"c": [s * 0.09, 0.0, 0.4], "R": 0.01} for s in (1, -1)]
+    for eyes in (bead + eye, eye + bead, eye + bead[:1]):
+        with pytest.raises(ValueError, match=r'2 balls lie on the left side .*say which one the lids turn about: "c"'):
+            _lid_centre(eyes)
+        got = _lid_centre(eyes, c=[0.05, -0.1, 0.5]); assert got["Left"]["c"] == eye[0]["c"] and got["Right"]["c"] == eye[1]["c"] and got["Left"]["R"] == 0.03
+    assert _lid_centre(eye)["Left"]["c"] == eye[0]["c"]                 # one on each side: nothing to ask
+    iris = [{"c": e["c"], "R": 0.02} for e in eye]
+    with pytest.raises(ValueError, match='"R" in "lids" as well'):
+        _lid_centre(iris + eye, c=[0.05, -0.1, 0.5])
+    assert _lid_centre(iris + eye, c=[0.05, -0.1, 0.5], R=0.03)["Left"]["R"] == 0.03
