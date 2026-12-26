@@ -117,7 +117,7 @@ def test_the_view_is_wide_only_for_what_is_said_to_stand_on_four_feet(tmp_path):
     assert "longer_than_tall" not in start(four_legged=True) and S.framing(work(name))["scale"] == long
     assert S.framing(work(name), figure=False)["scale"] == tall                                                             # (a hard-surface object)
     start(); assert S.framing(work(name))["scale"] == long                                                                  # remembered
-    start(four_legged=False); assert S.framing(work(name))["scale"] == tall
+    assert "longer_than_tall" not in start(four_legged=False) and S.framing(work(name))["scale"] == tall; assert "longer_than_tall" not in start()
 
 
 def test_only_a_bone_asked_for_by_name_is_taken_as_given():

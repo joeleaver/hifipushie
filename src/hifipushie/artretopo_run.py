@@ -69,7 +69,7 @@ def start(name: str, mesh: str, concept: str | None = None, align: bool = True, 
     r.switch(entries, new, r.add_concept(Path(concept)) if concept else None, four_legged)
     lo, hi = Mesh.load(r.w / "high.ply").bounds()
     if "four_legged" not in r.state and hi[1] - lo[1] > hi[2] - lo[2]:
-        rep["longer_than_tall"] = "an animal on four legs? Call again with four_legged=True: the whole views are as wide as it is tall, and crop it"
+        rep["longer_than_tall"] = "an animal on four legs? Call again with four_legged=True: the whole views are as wide as it is tall, and crop it (two legs: False, and this is not asked again)"
     return {**rep, "sculpt": str(r.w / "high.ply"), "made_by": r.entry["by"], **r.left_behind(old)}
 
 
