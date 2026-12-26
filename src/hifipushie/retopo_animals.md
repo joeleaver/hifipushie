@@ -19,7 +19,8 @@ skeleton you gave play on it. A skeleton made elsewhere is given whole; the wron
 | `group` | the cage group (`c.groups`) that draws which skin follows it: a tail or an ear lying close to other skin. Bones in a row with one group share it by place |
 | `joint` | what it turns (blade, shoulder, elbow, knee, fetlock, hip, stifle, hock, toe, spine, neck, head, jaw, tail, ear, other), where the answer's `skeleton` reads it wrong |
 
-- LEFT AND RIGHT are paired by name (`.L` / `.R`, `_l_` / `_r_`, `Left` / `Right`). Only left ones given: the right ones are made.
+- LEFT AND RIGHT are paired by name (`.L` / `.R`, `_l_` / `_r_`, `Left` / `Right`, `FL` / `FR`, `HL` / `HR`, `RL` / `RR`, `LF` / `RF`). Only left ones given: the
+  right ones are made. `notes` names a bone without its fellow (a misspelt name?): the trot and the leaps are then NOT RUN.
 - READ THE ANSWER'S `skeleton`: which bones were taken for the front legs' blade, shoulder, elbow, knee, the hind legs' hip, stifle,
   hock, the neck, the tail. The poses bend by it. A wrong one: say `joint`.
 - A joint lies at the pivot INSIDE the leg. On a hoofed animal the front leg's first bend above the ground is the KNEE (it
@@ -30,6 +31,9 @@ skeleton you gave play on it. A skeleton made elsewhere is given whole; the wron
 A piece of skin of its own inside the body's mesh (an eyeball, an ear tag, a horn: under a tenth of the surface) rides ONE bone
 whole, so it can't dent: the bone of the skin nearest it. `loose_pieces` says which; `rides=[{"at": [x, y, z], "bone": "..."}]` says
 another.
+
+An object of its OWN (an eyeball or a horn cut out in retopo_primitives, a separate node of `mesh`) rides the `bone` you gave it there, else the nearest:
+`props_placed` says which, `props` lists them all.
 
 ### A body finished elsewhere: `mesh`, `facing`
 `mesh="/path/body.glb"`: this character's final.glb after more work on it (painted, eyes and tags joined in, turned). It must still be the

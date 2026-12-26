@@ -41,11 +41,20 @@ def blender(script: str, job: dict, gb: float, timeout: float = 3600, gpu: bool 
     return r.stdout
 
 
-def framing(d: Path) -> dict:
-    """whole-figure centre / scale and a head close-up from the sculpt's bounds (the head: the top third's centroid; of a body longer
-    than it is tall, a four-legged one, its foremost part)"""
+def _on_four(V, lo, hi) -> bool:
+    """a figure longer than it is tall that stands, at the front and at the back, on a left and a right foot: not a person with a long tail"""
+    W, L, H = (hi - lo).tolist(); g = V[V[:, 2] < lo[2] + 0.06 * H]; y = g[:, 1]
+    if L <= H or np.ptp(y) < 0.35 * L:
+        return False
+    ends = g[y < y.min() + 0.3 * np.ptp(y)], g[y > y.max() - 0.3 * np.ptp(y)]; mid = (lo[0] + hi[0]) / 2
+    return all(e[:, 0].max() - mid > 0.1 * W and mid - e[:, 0].min() > 0.1 * W for e in ends)
+
+
+def framing(d: Path, figure: bool = True) -> dict:
+    """whole-figure centre / scale and a head close-up from the sculpt's bounds (the head: the top third's centroid; of a figure standing on
+    four legs, its foremost part, the view as wide as it is long). figure: a creature, not a hard-surface object"""
     m = Mesh.load(d / "high.ply"); lo, hi = m.bounds(); H = float(hi[2] - lo[2]); L = float(hi[1] - lo[1])
-    if L > H:
+    if figure and _on_four(m.V, lo, hi):
         fore = m.V[m.V[:, 1] < lo[1] + 0.25 * L]; fore = fore[fore[:, 2] > np.percentile(fore[:, 2], 40)]        # (without a hoof held out)
         return {"centre": ((lo + hi) / 2).round(4).tolist(), "scale": round(1.15 * L, 4), "head": [0.0, *(round(float(x), 4) for x in fore[:, 1:].mean(0))],
                 "head_scale": round(0.42 * L, 4)}

@@ -63,8 +63,9 @@ def test_the_parts_are_read_from_where_the_bones_lie():
 
 
 @pytest.mark.parametrize("change, says", [
-    (lambda b: b + [b[0]], "twice"), (lambda b: b + [B("x", "nobody", 0, 0, 0.8)], "nobody"), (lambda b: b[1:], "root"),
-    (lambda b: b + [B("p", "q", 0, 0, 0.8), B("q", "p", 0, 0, 0.8)], "p"), (lambda b: b + [B("x", "body", 0, 0)], "x, y, z"),
+    (lambda b: b + [b[0]], "twice"), (lambda b: b + [B("x", "nobody", 0, 0, 0.8)], "nobody"), (lambda b: b[1:], "'root' is not among"),
+    (lambda b: b + [B("p", "q", 0, 0, 0.8), B("q", "p", 0, 0, 0.8)], r"in a circle: \['p', 'q'\]"), (lambda b: b + [B("two", None, 0, 0, 0.8)], r"here 2: \['root', 'two'\]"),
+    (lambda b: [{**b[0], "parent": "body"}, *b[1:]], "here 0.*in a circle"), (lambda b: b + [B("x", ["body"], 0, 0, 0.8)], "name of one bone"), (lambda b: b + [B("x", "body", 0, 0)], "x, y, z"),
     (lambda b: b + [B("x", "body", 0, 0, 0.8, roll=3)], "roll"), (lambda b: b + [B("x", "body", 0, 0, float("nan"))], "metres"),
     (lambda b: b + [B("x" * 64, "body", 0, 0, 0.8)], "63 bytes"), (lambda b: [], "a list"), (lambda b: b + [B("x", "body", 0, 0, 0.8, skin=False, group="g")], "group"),
     (lambda b: [{**q, "head": [-q["head"][0], -q["head"][1], q["head"][2]]} for q in b], "half round"),
@@ -72,6 +73,69 @@ def test_the_parts_are_read_from_where_the_bones_lie():
 def test_a_skeleton_that_cannot_be_is_refused(change, says):
     with pytest.raises(ValueError, match=says):
         K.resolve(change([dict(b) for b in LEFT]), lambda P: (P[:, 2] > 0.01) & (P[:, 2] < 1))
+
+
+def _both():
+    return [{k: b[k] for k in ("name", "parent", "head")} for b in K.resolve(LEFT)["bones"]]
+
+
+def _named(bones, swap):
+    new = lambda n: n and next((n.replace(a, b) for a, b in swap if a in n), n)
+    return [{**b, "name": new(b["name"]), "parent": new(b["parent"])} for b in bones]
+
+
+@pytest.mark.parametrize("change, alone", [
+    (lambda b: [{**q, **({"tail": [-0.15, -0.4, 0.02]} if q["name"] == "fore.R_02" else {})} for q in b if q["name"] not in ("fore.R_03", "fore.R_end")], "fore.L_03"),                    # one bone missing
+    (lambda b: [q for q in b if not q["name"].startswith("fore.R")], "fore.L_01"),                             # a whole leg
+    (lambda b: _named(b, [("fore.R", "foer.R")]), "foer.R_01"),                                                # misspelt
+    (lambda b: [q for q in b if ".L" not in q["name"]], "rear.R_01"),                                          # right ones only
+    (lambda b: _named(b, [("fore.L", "forea"), ("fore.R", "foreb")]), "foreb_01")])                            # names that say no side
+def test_a_bone_without_its_fellow_is_said_and_no_gait_is_claimed(change, alone):
+    sk = K.resolve(change(_both())); P, skipped = A.poses(sk)
+    assert any(alone in n for n in sk["notes"]) and any("trot" in s and "leap" in s for s in skipped) and not {"trot", "leap_gather", "leap_reach"} & set(P)
+    side = {b["name"]: b["head"][0] for b in sk["bones"]}
+    for k in ("front_side_20", "hind_side_25"):                                                                # out from the body, whichever leg it is
+        (n, _, deg), = P[k]; assert deg * side[n] < 0
+
+
+def test_a_legs_two_letters_are_a_side():
+    fl = _named(_both(), [("fore.L", "leg_FL"), ("fore.R", "leg_FR"), ("rear.L", "leg_RL"), ("rear.R", "leg_RR")]); sk = K.resolve(fl); P, skipped = A.poses(sk)
+    assert K.resolve(_both())["notes"] == [] == sk["notes"] and {b for b, *_ in P["trot"]} >= {"leg_FL_01", "leg_FR_01", "leg_RL_01", "leg_RR_01"} and not any("trot" in s for s in skipped)
+    assert sk["parts"]["front"] == [["leg_FL_01", "leg_FL_02", "leg_FL_03"]] and K.said(sk)["pairs"] == 8
+    lr = {b["name"]: b["pair"] for b in K.resolve(_named(fl, [("leg_RL", "leg_LR")]))["bones"]}; assert lr["leg_RR_01"] == "leg_LR_01" and lr["leg_LR_01"] == "leg_RR_01"
+    back = [{**b, "head": [-b["head"][0], -b["head"][1], b["head"][2]]} for b in fl]
+    for bones in (back, [b for b in back if "FR" not in b["name"]]):                                           # turned backwards, with a fellow or without
+        with pytest.raises(ValueError, match="half round"):
+            K.resolve(bones)
+    assert [K.other(n) for n in ("fl_01", "legL", "hipHL2", "frontLeftLeg", "skull", "Flank", "HLeg", "curl")] == ["fr_01", "legR", "hipHR2", "frontRightLeg", None, None, None, None]
+
+
+def test_the_view_is_wide_only_for_what_stands_on_four_feet(tmp_path):
+    def body(boxes):
+        P = [np.stack(np.meshgrid(*[np.linspace(a / 10, b / 10, 9) for a, b in box], indexing="ij"), -1).reshape(-1, 3) for box in boxes]; V = np.concatenate(P)
+        Mesh(V, [[0, 1, 2]], weld=False); write_ply(tmp_path / "high.ply", V, np.array([[0, 1, 2]]), np.full((len(V), 4), 200, np.uint8)); return V
+    V = body(BOXES); assert S.framing(tmp_path)["scale"] == pytest.approx(1.15 * np.ptp(V[:, 1]), abs=1e-3)
+    tall = 1.15 * np.ptp(V[:, 2]); assert S.framing(tmp_path, figure=False)["scale"] == pytest.approx(tall, abs=1e-3)      # (a hard-surface object)
+    tailed = [((-2, 2), (-2, 2), (4, 10)), ((-2, -1), (-2, 1), (0, 4)), ((1, 2), (-2, 1), (0, 4))]
+    for tail in (((-0.3, 0.3), (2, 12), (5, 6)), ((-0.3, 0.3), (2, 12), (0, 1))):                                         # two legs and a tail, held up or dragged
+        body([*tailed, tail]); assert S.framing(tmp_path)["scale"] == pytest.approx(1.15, abs=1e-3)
+
+
+def test_shape_keys_turn_with_the_body(tmp_path):
+    V = np.array([[0.1, 0.2, 0.3], [0.5, 0.2, 0.3], [0.1, 0.9, 0.4]], "<f4"); move = np.array([[0.01, 0.02, 0.03]] * 3, "<f4"); at = np.array([1], "<u2"); raw = b""; views = []
+    J = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0, 1]}], "nodes": [{"name": "root", "translation": [0, 0, 0]}, {"name": "b", "mesh": 0, "skin": 0}]}
+    for D in (V, move, at, move[:1], np.eye(4, dtype="<f4")):
+        views.append({"buffer": 0, "byteOffset": len(raw), "byteLength": D.nbytes}); raw += D.tobytes() + b"\0" * (-D.nbytes % 4)
+    acc = lambda n, kind="VEC3", **k: {"componentType": 5126, "count": n, "type": kind, **k}
+    J.update(buffers=[{"byteLength": len(raw)}], bufferViews=views, skins=[{"joints": [0], "inverseBindMatrices": 3}], accessors=[
+        acc(3, bufferView=0, min=V.min(0).tolist(), max=V.max(0).tolist()), acc(3, bufferView=1, min=move[0].tolist(), max=move[0].tolist()),
+        acc(3, sparse={"count": 1, "indices": {"bufferView": 2, "componentType": 5123}, "values": {"bufferView": 3}}), acc(1, "MAT4", bufferView=4)],
+        meshes=[{"primitives": [{"attributes": {"POSITION": 0}, "targets": [{"POSITION": 1}, {"POSITION": 2}]}]}])
+    U.write(tmp_path / "k.glb", J, raw); U.rewrite(tmp_path / "k.glb", [{"name": "root", "parent": None, "head": [0, 0, 0]}], True); J, B_ = U.read(tmp_path / "k.glb")
+    turn = [-1, 1, -1]; assert np.allclose(U.table(J, B_, 0), V * turn) and np.allclose(U.table(J, B_, 1), move * turn)
+    assert np.allclose(np.frombuffer(bytes(B_), "<f4", 3, views[3]["byteOffset"]), move[0] * turn)
+    for k, D in ((0, V), (1, move)):
+        assert np.allclose(J["accessors"][k]["min"], (D * turn).min(0)) and np.allclose(J["accessors"][k]["max"], (D * turn).max(0))
 
 
 def test_the_poses_are_an_animals_and_what_is_for_people_is_said():

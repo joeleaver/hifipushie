@@ -147,7 +147,7 @@ def props(name: str, eyes=None, items=None, cut=None, margin: float = 0.006, par
                              f"{m.V.min(0).round(4).tolist()} to {m.V.max(0).round(4).tolist()}: move or grow the cut, or name a loose piece by a point on it, {{type: shell, at: [x, y, z]}}")
     kill = np.logical_or.reduce([kill, *takes]); rest, lab, big, _ = left = whose.kept(kill)
     dropped = leftout.or_words(leftout.pieces, whose, left, eyes)
-    cut_parts = [{"name": pt["name"], "file": f"part_{pt['name']}.ply", "bone": pt.get("bone", "Head"), "triangles": int(pk.sum()),
+    cut_parts = [{"name": pt["name"], "file": f"part_{pt['name']}.ply", "bone": pt.get("bone", "Head"), "asked": "bone" in pt, "triangles": int(pk.sum()),
                   "extrusion": pt.get("extrusion", 0.006), "reach": pt.get("reach", 0.02), "near": pt.get("near", 0.01)} for pt, pk in zip(parts, takes)]
     J = {"eyes": eyes, "props": items, "cut": shapes, "cut_parts": cut_parts, **({"body": body} if body is not None else {})}
     J = json.dumps(J, indent=1); of = made.begin(d, "props")

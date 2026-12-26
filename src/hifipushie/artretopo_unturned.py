@@ -100,6 +100,18 @@ def _without(J, gone: int):
             s["skeleton"] = new(s["skeleton"])
 
 
+def _half_turn(J, B, k: int):
+    """an accessor's points or directions half round about y, in place: x and z change sign; one kept sparse (Blender writes shape keys so) in
+    what it does hold"""
+    a = J["accessors"][k]; parts = [{q: v for q, v in a.items() if q != "sparse"}] if "bufferView" in a else []
+    if "sparse" in a:
+        parts.append({**a["sparse"]["values"], "count": a["sparse"]["count"], "componentType": a["componentType"], "type": a["type"]})
+    for part in parts:
+        v = table({**J, "accessors": [part]}, B, 0); v[:, 0] *= -1; v[:, 2] *= -1
+    if "min" in a and "max" in a:
+        lo, hi = a["min"], a["max"]; a["min"], a["max"] = [-hi[0], lo[1], -hi[2], *lo[3:]], [-lo[0], hi[1], -lo[2], *hi[3:]]
+
+
 def rewrite(path, bones, turn: bool = False) -> dict:
     """the file at `path` with its joints unturned at the given places. bones: artretopo_skeleton's (name, parent, head; z up, facing -y).
     Refused when the file's joints are not those bones"""
@@ -123,13 +135,9 @@ def rewrite(path, bones, turn: bool = False) -> dict:
     if turn:
         for i in skinned:
             for p in J["meshes"][N[i]["mesh"]]["primitives"]:
-                for key in ("POSITION", "NORMAL", "TANGENT"):
-                    k = p["attributes"].get(key)
-                    if k is None or k in turned:
-                        continue
-                    turned.add(k); v = table(J, B, k); v[:, 0] *= -1; v[:, 2] *= -1
-                    if key == "POSITION":
-                        J["accessors"][k].update({"min": v.min(0).tolist(), "max": v.max(0).tolist()})
+                for a in (p["attributes"], *p.get("targets", [])):          # (a shape key's numbers are moves: they turn the same)
+                    for k in {a[q] for q in ("POSITION", "NORMAL", "TANGENT") if q in a} - turned:
+                        turned.add(k); _half_turn(J, B, k)
     root = next(joints[n] for n, b in want.items() if not b["parent"]); arm = up.get(root)
     if arm is not None:                                 # the armature's own node: its place goes into its children
         new[arm] = np.eye(4)

@@ -35,15 +35,15 @@ def _mesh_path(d: Path, mesh: str) -> Path:
 
 def views(name: str, *a, **k) -> tuple[Path, str]:
     """`views_in` on a character's current sculpt"""
-    return views_in(work(name), *a, **k)
+    return views_in(work(name), *a, figure=True, **k)
 
 
 def views_in(d: Path, mesh: str = "high", views=("front", "side", "top"), centre=None, scale=None, step: float = 0.05,
-             style: str = "colour", over: str | None = None, res: int = 768, folds: bool = False) -> tuple[Path, str]:
+             style: str = "colour", over: str | None = None, res: int = 768, folds: bool = False, figure: bool = False) -> tuple[Path, str]:
     """any folder with a high.ply (a hard-surface object's: tools_hardsurf; it has no record of sculpts)"""
     from .artretopo_steps import GB, blender, framing, turned
     src = _mesh_path(d, mesh)
-    fr = framing(d)
+    fr = framing(d, figure)
     centre = list(centre) if centre is not None else fr["centre"]; scale = float(scale or fr["scale"])
     out = d / "study" / f"{mesh}_{style}"; out.parent.mkdir(exist_ok=True)
     job = {"mesh": str(src), "style": style, "views": list(views), "centre": centre, "scale": scale, "res": res,

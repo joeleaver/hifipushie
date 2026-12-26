@@ -108,12 +108,24 @@ def weights(J, D, skin, G, look) -> tuple[list, dict]:
     return held, info
 
 
-def prop_bone(o, want, skin_of, arm) -> str:
-    """the bone a prop rides: the one asked for; the two-legged rig's Head and Jaw, where this skeleton has none, stand for the one nearest"""
-    if want in arm.bones or want not in ("Head", "Jaw"):
-        return want
-    tree, on = skin_tree(skin_of); step = max(1, len(o.data.vertices) // 200)
-    return nearest_bone([o.matrix_world @ v.co for v in o.data.vertices[::step]], tree, on, SKIN.table(skin_of), [g.name for g in skin_of.vertex_groups])
+def prop_bone(o, want, skin_of, arm) -> tuple[str, str | None]:
+    """(the bone a prop rides, what to say of it): the one asked for; where none was, or the two-legged rig's Head or Jaw was and this skeleton
+    has none, the one that holds the skin nearest"""
+    if want and (want in arm.bones or want not in ("Head", "Jaw")):
+        return want, None
+    tree, on = skin_tree(skin_of); vs = o.data.vertices; step = max(1, len(vs) // 200)
+    bone = nearest_bone([o.matrix_world @ vs[i].co for i in range(0, len(vs), step)], tree, on, SKIN.table(skin_of), [g.name for g in skin_of.vertex_groups])
+    return bone, f"{o.name}: " + (f"the bone asked for, {want!r}, is not in this skeleton" if want else "no bone was given") + f": it rides {bone!r}, the nearest"
+
+
+def _transform(d, M):
+    """a mesh's vertices moved by M, shape keys too; by a mirroring one its faces turned over again, so their fronts stay outside"""
+    if M.determinant() >= 0:
+        d.transform(M, shape_keys=True); return
+    own = [{v: n.vector.copy() for v, n in zip(p.vertices, d.corner_normals[p.loop_start:p.loop_start + p.loop_total])} for p in d.polygons] if d.has_custom_normals else None
+    d.transform(M, shape_keys=True); d.flip_normals(); d.update()
+    if own:
+        N = M.to_3x3().inverted().transposed(); d.normals_split_custom_set([(N @ own[p.index][v]).normalized() for p in d.polygons for v in p.vertices])
 
 
 def straight(objs, turned):
@@ -122,5 +134,5 @@ def straight(objs, turned):
     half = Matrix.Rotation(np.pi, 4, "Z") if turned else Matrix()
     for o in objs:
         M = half @ o.matrix_world; o.parent = None; o.data = o.data if o.data.users == 1 else o.data.copy()
-        o.data.transform(M); o.matrix_world = Matrix()
+        _transform(o.data, M); o.matrix_world = Matrix()
     bpy.context.view_layer.update()

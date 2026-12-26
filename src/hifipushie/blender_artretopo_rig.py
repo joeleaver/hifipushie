@@ -53,6 +53,10 @@ PJ = json.load(open(f"{D}/props.json")) if os.path.exists(f"{D}/props.json") els
 HOLD = {it.get("name", f"prop_{k}"): it.get("bone", "Head") for k, it in enumerate(PJ["props"])}
 HOLD.update({cp["name"]: cp.get("bone", "Head") for cp in PJ.get("cut_parts", [])})     # parts ride a bone by name
 
+# a given skeleton takes no bone for granted: only what was asked for by name ("asked" is not in an older record: Head was its default)
+ASKED = {it.get("name", f"prop_{k}"): it.get("bone") for k, it in enumerate(PJ["props"])}
+ASKED.update({cp["name"]: cp.get("bone") for cp in PJ.get("cut_parts", []) if cp.get("asked", cp.get("bone") != "Head")}); PLACED = []
+
 # ---- skeleton: (bone, parent, head joint, tail joint)
 BONES = [("Hips", None, "hips", "spine"), ("Spine", "Hips", "spine", "spine1"), ("Spine1", "Spine", "spine1", "spine2"),
          ("Spine2", "Spine1", "spine2", "neck"), ("Neck", "Spine2", "neck", "head"), ("Head", "Neck", "head", "head_top"),
@@ -127,13 +131,13 @@ for o in props:
     if bone == "Jaw" and "jaw" not in JT and not GIVEN:
         bone = "Head"
     if GIVEN:
-        bone = ANIMAL.prop_bone(o, bone, body, arm_d)
+        bone, told = ANIMAL.prop_bone(o, ASKED.get(key, ASKED.get(base)), body, arm_d); PLACED += [told] if told else []
     if PFX + bone not in arm_d.bones:
         raise SystemExit(f"{o.name} rides {bone!r}, which this rig does not have: {[b.name[len(PFX):] for b in arm_d.bones]}")
     mw = o.matrix_world.copy(); o.parent = rig; o.parent_type = "BONE"; o.parent_bone = PFX + bone
     bpy.context.view_layer.update(); o.matrix_world = mw
 info = {"source": os.path.basename(SRC), "bones": len(arm_d.bones), **winfo,
-        "props": {o.name: o.parent_bone for o in props}, "groups": len(VG)}
+        "props": {o.name: o.parent_bone for o in props}, "groups": len(VG), **({"props_placed": PLACED} if PLACED else {})}
 print("RIG", json.dumps(info))
 
 # ---- LOD1 weights (nearest face, interpolated; same skeleton), save, export

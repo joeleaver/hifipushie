@@ -9,8 +9,8 @@ Metres, z up, facing -y, the creature's left at +x, in the sculpt's frame. The n
           themselves, and so is a root that lies outside the body.
   group   the cage group (c.groups) that draws which skin follows this bone; bones in a row with the same group share it by place.
   joint   what the bone turns (JOINTS), where the reading from the shape (`read`) would be wrong.
-Left and right: a name with an L / R or Left / Right in it is the pair of the one with the other. Only left ones given: the right
-ones are made. The legs, the neck, the tail and the ears are read from where the bones lie and said in the answer.
+Left and right: a name with an L / R, Left / Right, or a leg's two letters (FL / FR, HL / HR, RL / RR, LF / RF, LH / RH, ...) in it is the
+pair of the one with the other. Only left ones given: the right ones are made. One without its fellow is said (`alone`). The legs, the neck, the tail and the ears are read from where the bones lie and said in the answer.
 
 `resolve` gives {"bones": [...parents first, "pair" and "skin" filled in], "parts": read's, "notes": [...]}; it is kept in the
 rig's joints as "skeleton", and what a two-legged rig assumes is asked of it instead: `drawn` (cage groups), `limbs` (chains)."""
@@ -26,8 +26,16 @@ FRONT = {5: ("blade", "shoulder", "elbow", "knee", "fetlock"), 4: ("shoulder", "
 HIND = {5: ("hip", "stifle", "hock", "fetlock", "toe"), 4: ("hip", "stifle", "hock", "fetlock"), 3: ("hip", "stifle", "hock"),
         2: ("hip", "hock"), 1: ("hip",)}
 JOINTS = ("blade", "shoulder", "elbow", "knee", "fetlock", "toe", "hip", "stifle", "hock", "head", "jaw", "neck", "spine", "tail", "ear", "other")
-_SIDE = re.compile(r"(?<![A-Za-z])(L|R|l|r|left|right|Left|Right|LEFT|RIGHT)(?![A-Za-z])|^(Left|Right|left|right)(?=[A-Z])|(?<=[a-z0-9])(Left|Right)(?![a-z])")
-_OTHER = {"L": "R", "l": "r", "left": "right", "Left": "Right", "LEFT": "RIGHT"}; _OTHER.update({v: k for k, v in list(_OTHER.items())})
+# a leg's two letters: front / hind / back / rear with left / right, either first ("RL" is the rear left, "LR" the left rear: both go with "RR")
+_LEGS = [(a, b) for q in "FHBR" for a, b in ((f"{q}L", f"{q}R"), (f"L{q}", f"R{q}"))]
+_OTHER = {}                                              # {a word for a side: the words for the other, the likelier first}
+for _a, _b in [("L", "R"), ("LEFT", "RIGHT"), ("Left", "Right"), *_LEGS]:
+    for _p, _q in {(_a, _b), (_a.lower(), _b.lower())}:
+        _OTHER.setdefault(_p, []).append(_q); _OTHER.setdefault(_q, []).append(_p)
+_LEFT = {"l", "left", *(a.lower() for a, _ in _LEGS)}
+_CODES = "|".join(sorted((w for w in _OTHER if w.isupper() and len(w) < 3), key=len, reverse=True))
+_SIDE = re.compile(rf"(?<![A-Za-z])({'|'.join(sorted(_OTHER, key=len, reverse=True))})(?![A-Za-z])|^(Left|Right|left|right)(?=[A-Z])"
+                   rf"|(?<=[a-z0-9])(Left|Right)(?![a-z])|(?<=[a-z])({_CODES})(?![A-Za-z])")
 _END = re.compile(r"(?:^|[._\- ]|(?<=[a-z0-9]))(end|End|END|tip|Tip|nub|Nub)$")
 _LAST = re.compile(r"[._\- ]?(\d+|end|End|END|tip|Tip|nub|Nub)$")
 MIDDLE = 0.02           # of the skeleton's largest side: a bone this close to x = 0 lies on the middle
@@ -35,12 +43,27 @@ MIDDLE = 0.02           # of the skeleton's largest side: a bone this close to x
 
 def side_of(name: str) -> str | None:
     """"left" / "right" by the name, or None"""
-    m = _SIDE.search(name); return None if not m else "left" if m.group(0).lower() in ("l", "left") else "right"
+    m = _SIDE.search(name); return None if not m else "left" if m.group(0).lower() in _LEFT else "right"
 
 
-def other(name: str) -> str | None:
-    """the name of the bone across, or None"""
-    m = _SIDE.search(name); return name[:m.start()] + _OTHER[m.group(0)] + name[m.end():] if m else None
+def other(name: str, among=()) -> str | None:
+    """the name of the bone across, or None; where two would do (RR: RL or LR), the one that is `among` the names"""
+    m = _SIDE.search(name); could = [name[:m.start()] + w + name[m.end():] for w in _OTHER[m.group(0)]] if m else [None]
+    return next((n for n in could if n in among), could[0])
+
+
+def _alone(bones, size) -> list:
+    """what is said of bones without a fellow across: the sided ones, and those off the middle whose names say no side"""
+    few = lambda L: ", ".join(map(repr, L[:8])) + (f" and {len(L) - 8} more" if len(L) > 8 else ""); off = MIDDLE * size
+    one = [b["name"] for b in bones if side_of(b["name"]) and not b["pair"]]; none = [b["name"] for b in bones if not side_of(b["name"]) and abs(b["head"][0]) > off]
+    out = []
+    if one:
+        out.append(f"no bone is the other side's fellow of {few(one)} ({other(one[0])!r} is not there): a missing bone or a misspelt name? Such a bone is posed "
+                   "and fitted by itself, and what needs both sides is not run")
+    if none:
+        out.append(f"{few(none)} lie off the middle and their names say no side: they have no fellow across. Names pair by L / R, Left / Right, FL / FR, HL / HR "
+                   "standing apart (leg_FL_01, leg.L, LeftLeg)")
+    return out
 
 
 def _point(b, key):
@@ -72,6 +95,8 @@ def _taken(bones) -> list:
             raise ValueError(f'bone {n!r}: joint {b["joint"]!r} is none of {list(JOINTS)}')
         if b.get("skin") is not None and not isinstance(b["skin"], bool):
             raise ValueError(f'bone {n!r}: "skin" is true or false')
+        if not isinstance(b.get("parent"), (str, type(None))):
+            raise ValueError(f'bone {n!r}: "parent" is the name of one bone, or null for the root, not {b["parent"]!r}')
         seen.add(n)
         out.append({"name": n, "parent": b.get("parent") or None, "head": _point(b, "head"),
                     **({"tail": _point(b, "tail")} if b.get("tail") is not None else {}),
@@ -160,12 +185,13 @@ def resolve(bones, inside=None) -> dict:
     nothing is said of where the bones lie"""
     notes = []; B = _mirrored(_taken(bones), notes); B = _ordered(B); _tails(B); names = {b["name"] for b in B}
     for b in B:
-        o = other(b["name"]); b["pair"] = o if o in names else None
+        o = other(b["name"], names); b["pair"] = o if o in names else None
     P = np.array([b["head"] for b in B]); size = float(np.ptp(np.r_[P, [b["tail"] for b in B]], axis=0).max())
-    wrong = [b["name"] for b in B if b["pair"] and (b["head"][0] < -MIDDLE * size if side_of(b["name"]) == "left" else b["head"][0] > MIDDLE * size)]
+    wrong = [b["name"] for b in B if (s := side_of(b["name"])) and (b["head"][0] < -MIDDLE * size if s == "left" else b["head"][0] > MIDDLE * size)]
     if wrong:
         raise ValueError(f"bones named left lie at x < 0, or right ones at x > 0: {wrong[:8]}. The frame here is z up, facing -y, its LEFT at +x: a skeleton "
                          "that faces the other way is turned half round (x and y both change sign), one with y up as [x, -z, y]")
+    notes += _alone(B, size)
     if inside is not None:
         within = np.asarray(inside(P), bool)
         for b, ok in zip(B, within):
@@ -310,7 +336,7 @@ def hanging(S: dict, home: str) -> list:
 def limbs(S: dict) -> list:
     """the chains of bones that bend one after another (the four-bone limit shares along them)"""
     p = S["parts"]; by = {b["name"]: b for b in S["bones"]}; one = p["front"] + p["hind"] + p["mid"]
-    two = [[by[n]["pair"] for n in c] for c in one if all(by[n]["pair"] for n in c)]; trunk = [n for n, j in p["joint"].items() if j == "trunk"]
+    two = [[by[n]["pair"] for n in c if by[n]["pair"]] for c in one]; trunk = [n for n, j in p["joint"].items() if j == "trunk"]
     return [c for c in [trunk + p["spine"] + p["neck"], p["tail"], *one, *two] if len(c) > 1]
 
 

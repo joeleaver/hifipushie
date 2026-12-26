@@ -57,17 +57,19 @@ def poses(S: dict) -> tuple[dict, list]:
     over = lambda s: mirrored(s, two)
     front, hind = (p[k][0] if p[k] else [] for k in ("front", "hind")); j = p["joint"]; has = lambda c, w: any(j.get(n) == w for n in c)
 
+    at = {b["name"]: b["head"][0] for b in S["bones"]}; out_ = lambda c: -1 if at[c[0]] < 0 else 1        # (the only leg may be the right one)
+
     def reach(chain, deg):                              # the whole leg, the blade taking a third of a front one's
         return _leg(S, chain, blade=deg / 3, shoulder=deg * 2 / 3) if has(chain, "blade") and has(chain, "shoulder") else _leg(S, chain, blade=deg, shoulder=deg, hip=deg)
     fold = {"front": _leg(S, front, shoulder=-35, elbow=-50, knee=95, fetlock=45), "hind": _leg(S, hind, hip=-35, stifle=60, hock=-70, fetlock=50)}
     half = {k: [(b, a, v / 2) for b, a, v in s] for k, s in fold.items()}
     if front:
-        out.update({"front_forward_45": reach(front, -45), "front_back_40": reach(front, 40), "front_fold": fold["front"], "front_side_20": [(front[0], Y, -20)]})
+        out.update({"front_forward_45": reach(front, -45), "front_back_40": reach(front, 40), "front_fold": fold["front"], "front_side_20": [(front[0], Y, -20 * out_(front))]})
         out.update({k: s for k, s in (("elbow_60", _leg(S, front, elbow=-60)), ("knee_90", _leg(S, front, knee=90))) if s})
     else:
         skipped.append("no front legs were found: front_*, elbow_60, knee_90")
     if hind:
-        out.update({"hind_forward_45": reach(hind, -45), "hind_back_35": reach(hind, 35), "hind_fold": fold["hind"], "hind_side_25": [(hind[0], Y, -25)]})
+        out.update({"hind_forward_45": reach(hind, -45), "hind_back_35": reach(hind, 35), "hind_fold": fold["hind"], "hind_side_25": [(hind[0], Y, -25 * out_(hind))]})
         out.update({k: s for k, s in (("stifle_60", _leg(S, hind, stifle=60)), ("hock_60", _leg(S, hind, hock=-60))) if s})
     else:
         skipped.append("no hind legs were found: hind_*, stifle_60, hock_60")
@@ -99,7 +101,11 @@ def poses(S: dict) -> tuple[dict, list]:
     for c in [*p["other"], *p["ears"][1:]]:
         stem = re.sub(r"[^\w.\-]", "_", c[0])                 # (a pose's name is its picture's too)
         out[f"{stem}_swing_25"], out[f"{stem}_sway_25"] = both(_swing(S, c, Y, 25, Z)), both(_swing(S, c, X, 25, Z))
-    if front and hind:
+    if alone := [n for c in (front, hind) for n in c if n not in two]:
+        skipped.append(f"these leg bones have no fellow on the other side by name, {alone}: trot, leap_gather, leap_reach (both sides' legs move in them)")
+    elif not (front and hind):
+        skipped.append("front and hind legs are both needed: trot, leap_gather, leap_reach")
+    else:
         out["trot"] = reach(front, -30) + _leg(S, front, knee=20) + over(reach(front, 28)) + reach(hind, 25) + over(reach(hind, -28) + _leg(S, hind, hock=-20))
         nose = lambda deg: _share(p["neck"], X, deg) if p["neck"] else []
         out["leap_gather"] = nose(12) + both(half["front"]) + both(reach(hind, -30) + _leg(S, hind, stifle=20))
