@@ -290,7 +290,7 @@ if ! [ -x "$TOOLS/bin/hifipushie-artist" ]; then
   rc=0
   UV_TOOL_DIR="$TOOLS" UV_TOOL_BIN_DIR="$TOOLS/bin" "$UV" tool install --force --python 3.12 "git+$REPO@$SHA" \
     >&2 2>"$uv_log" || rc=$?
-  grep -vE 'is not on your PATH|uv tool update-shell|export PATH=|^warning: `.*` is not on your PATH' "$uv_log" >&2 || true
+  grep -vE 'is not on your PATH|uv tool update-shell|export PATH=' "$uv_log" >&2 || true
   rm -f "$uv_log"
   [ "$rc" -eq 0 ] || exit "$rc"
 fi
