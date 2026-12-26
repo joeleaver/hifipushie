@@ -33,6 +33,7 @@ import blender_artretopo_common as C  # noqa: E402
 import blender_artretopo_skin as SKIN  # noqa: E402
 import blender_artretopo_lodweights as LODW  # noqa: E402
 import blender_artretopo_weights as W  # noqa: E402
+import artretopo_skeleton as SKELETON  # noqa: E402
 
 J = C.job(); D = J["dir"]; JT = J["joints"]; GIVEN = JT.get("skeleton"); PFX = "" if GIVEN else "mixamorig:"
 sc = C.reset()
@@ -53,9 +54,7 @@ PJ = json.load(open(f"{D}/props.json")) if os.path.exists(f"{D}/props.json") els
 HOLD = {it.get("name", f"prop_{k}"): it.get("bone", "Head") for k, it in enumerate(PJ["props"])}
 HOLD.update({cp["name"]: cp.get("bone", "Head") for cp in PJ.get("cut_parts", [])})     # parts ride a bone by name
 
-# a given skeleton takes no bone for granted: only what was asked for by name ("asked" is not in an older record: Head was its default)
-ASKED = {it.get("name", f"prop_{k}"): it.get("bone") for k, it in enumerate(PJ["props"])}
-ASKED.update({cp["name"]: cp.get("bone") for cp in PJ.get("cut_parts", []) if cp.get("asked", cp.get("bone") != "Head")}); PLACED = []
+ASKED, PLACED = SKELETON.asked(PJ), []           # a given skeleton takes no bone for granted: only what was asked for by name
 
 # ---- skeleton: (bone, parent, head joint, tail joint)
 BONES = [("Hips", None, "hips", "spine"), ("Spine", "Hips", "spine", "spine1"), ("Spine1", "Spine", "spine1", "spine2"),

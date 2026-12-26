@@ -42,12 +42,10 @@ def blender(script: str, job: dict, gb: float, timeout: float = 3600, gpu: bool 
 
 
 def _on_four(V, lo, hi) -> bool:
-    """a figure longer than it is tall that stands, at the front and at the back, on a left and a right foot: not a person with a long tail"""
-    W, L, H = (hi - lo).tolist(); g = V[V[:, 2] < lo[2] + 0.06 * H]; y = g[:, 1]
-    if L <= H or np.ptp(y) < 0.35 * L:
-        return False
-    ends = g[y < y.min() + 0.3 * np.ptp(y)], g[y > y.max() - 0.3 * np.ptp(y)]; mid = (lo[0] + hi[0]) / 2
-    return all(e[:, 0].max() - mid > 0.1 * W and mid - e[:, 0].min() > 0.1 * W for e in ends)
+    """a figure longer than it is tall whose feet stand far apart along it: not a person with a long tail. What touches the ground on the
+    middle is left out (a tail or a belly lies there), so one foot on either side at each end is enough: a lifted one changes nothing"""
+    W, L, H = (hi - lo).tolist(); g = V[V[:, 2] < lo[2] + 0.06 * H]; y = g[np.abs(g[:, 0] - (lo[0] + hi[0]) / 2) > 0.2 * W, 1]
+    return L > H and len(y) > 0 and float(np.ptp(y)) > 0.25 * L
 
 
 def framing(d: Path, figure: bool = True) -> dict:

@@ -30,7 +30,7 @@ JOINTS = ("blade", "shoulder", "elbow", "knee", "fetlock", "toe", "hip", "stifle
 _LEGS = [(a, b) for q in "FHBR" for a, b in ((f"{q}L", f"{q}R"), (f"L{q}", f"R{q}"))]
 _OTHER = {}                                              # {a word for a side: the words for the other, the likelier first}
 for _a, _b in [("L", "R"), ("LEFT", "RIGHT"), ("Left", "Right"), *_LEGS]:
-    for _p, _q in {(_a, _b), (_a.lower(), _b.lower())}:
+    for _p, _q in {(_a, _b)} if "B" in _a else {(_a, _b), (_a.lower(), _b.lower())}:        # ("rb_hips", "bl_ear": prefixes of other things)
         _OTHER.setdefault(_p, []).append(_q); _OTHER.setdefault(_q, []).append(_p)
 _LEFT = {"l", "left", *(a.lower() for a, _ in _LEGS)}
 _CODES = "|".join(sorted((w for w in _OTHER if w.isupper() and len(w) < 3), key=len, reverse=True))
@@ -298,6 +298,13 @@ def read(B) -> dict:
 
 
 # ---- what the skin's steps ask
+def asked(props: dict) -> dict:
+    """{a separate piece's name: the bone it was given by name} of a props.json. (A part's record always has a bone, Head by default; one without
+    "asked" is older: only another bone than Head was surely asked for)"""
+    out = {it.get("name", f"prop_{k}"): it["bone"] for k, it in enumerate(props["props"]) if it.get("bone")}
+    return {**out, **{c["name"]: c["bone"] for c in props.get("cut_parts", []) if c.get("bone") and c.get("asked", c["bone"] != "Head")}}
+
+
 def drawn(S: dict) -> list:
     """the chains whose skin a cage group draws, as artretopo_extra.chains gives them: [(bones in order, group, side's sign or 0, the
     bone they hang from, their points)]"""

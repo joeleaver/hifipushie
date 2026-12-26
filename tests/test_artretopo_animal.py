@@ -107,7 +107,7 @@ def test_a_legs_two_letters_are_a_side():
     for bones in (back, [b for b in back if "FR" not in b["name"]]):                                           # turned backwards, with a fellow or without
         with pytest.raises(ValueError, match="half round"):
             K.resolve(bones)
-    assert [K.other(n) for n in ("fl_01", "legL", "hipHL2", "frontLeftLeg", "skull", "Flank", "HLeg", "curl")] == ["fr_01", "legR", "hipHR2", "frontRightLeg", None, None, None, None]
+    assert [K.other(n) for n in ("fl_01", "legL", "hipHL2", "frontLeftLeg", "skull", "Flank", "HLeg", "curl", "rb_hips")] == ["fr_01", "legR", "hipHR2", "frontRightLeg", None, None, None, None, None]
 
 
 def test_the_view_is_wide_only_for_what_stands_on_four_feet(tmp_path):
@@ -119,6 +119,20 @@ def test_the_view_is_wide_only_for_what_stands_on_four_feet(tmp_path):
     tailed = [((-2, 2), (-2, 2), (4, 10)), ((-2, -1), (-2, 1), (0, 4)), ((1, 2), (-2, 1), (0, 4))]
     for tail in (((-0.3, 0.3), (2, 12), (5, 6)), ((-0.3, 0.3), (2, 12), (0, 1))):                                         # two legs and a tail, held up or dragged
         body([*tailed, tail]); assert S.framing(tmp_path)["scale"] == pytest.approx(1.15, abs=1e-3)
+
+
+@pytest.mark.parametrize("boxes", [
+    [((-3, 3), (-8, 8), (1, 4)), ((-1, 1), (8, 24), (0, 2)), *(((x, x + 1), y, (0, 2)) for x in (-4, 3) for y in ((-6, -5), (5, 6)))],       # its tail along the ground
+    [b for b in BOXES if b[0] != (1, 2) or b[1] != (-5, -3)] + [((1, 2), (-5, -3), (3, 6))]])                                               # one forefoot held up
+def test_the_view_is_wide_with_a_tail_on_the_ground_or_a_foot_up(tmp_path, boxes):
+    V = np.concatenate([np.stack(np.meshgrid(*[np.linspace(a / 10, b / 10, 9) for a, b in box], indexing="ij"), -1).reshape(-1, 3) for box in boxes])
+    write_ply(tmp_path / "high.ply", V, np.array([[0, 1, 2]]), np.full((len(V), 4), 200, np.uint8)); assert S.framing(tmp_path)["scale"] == pytest.approx(1.15 * np.ptp(V[:, 1]), abs=1e-3)
+
+
+def test_only_a_bone_asked_for_by_name_is_taken_as_given():
+    P = {"props": [{"type": "sphere"}, {"name": "bell", "bone": "neck_01"}], "cut_parts": [{"name": "a", "bone": "Head", "asked": False}, {"name": "b", "bone": "Head", "asked": True},
+                                                                                         {"name": "old", "bone": "Head"}, {"name": "old_jaw", "bone": "Jaw"}]}
+    assert K.asked(P) == {"bell": "neck_01", "b": "Head", "old_jaw": "Jaw"}
 
 
 def test_shape_keys_turn_with_the_body(tmp_path):
@@ -254,12 +268,14 @@ def test_a_finished_four_legged_body_to_its_lod_and_report(tmp_path):
     S.bake(str(d), 256); S.fill(str(d)); S.assemble(str(d)); S.compare(str(d))                          # (LOD and report take only the finished character)
     # a finished body: turned to face -z, a loose piece on it (a tag on the head's side) and a LOD1 of its own
     low = Mesh.load(w / "low.ply"); half = low.V[:, [0, 2, 1]] * [-1, 1, 1]; box = np.array([[a, b, c] for a in (0, 1) for b in (0, 1) for c in (0, 1)]) * 0.03 + [-0.13, 0.9, -0.75]
+    hoof = (box - box.mean(0)) * 2 + [-0.15, 0.05, -0.52]                                            # a piece of its own, a node: on the front of the left forefoot
     tri = np.array([[f[0], f[k], f[k + 1]] for f in low.F for k in range(1, len(f) - 1)])
     q = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
-    f = _glb(tmp_path / "done.glb", [("skull", np.r_[half, box], np.r_[tri, q + len(half)]), ("lod1", half, tri)])
+    f = _glb(tmp_path / "done.glb", [("skull", np.r_[half, box], np.r_[tri, q + len(half)]), ("lod1", half, tri), ("hoof", hoof, q)])
     with pytest.raises(ValueError, match='facing="-z"'):
         S.rig(str(d), bones=LEFT, mesh=str(f))
     out = S.rig(str(d), bones=LEFT, mesh=str(f), facing="-z"); piece = out["loose_pieces"]; assert [p["bone"] for p in piece] == ["skull"] and out["file"]["renamed"] == {"body": "body_mesh"}
+    assert out["props"] == {"hoof": "fore.L_03"} and any("hoof" in t and "fore.L_03" in t for t in out["props_placed"])
     J, B_, names, P, W = _skin(w / "rigged.glb"); _rests(J, B_, whole, -1)
     tag = np.abs(P[:, None] - box[None]).max(2).min(1) < 1e-5; assert tag.sum() >= 8 and (W[tag][:, names.index("skull")] == 1).all()          # it did not move, and rides one bone whole
     out = S.rig(str(d), bones=LEFT, mesh=str(f), facing="-z", rides=[{"at": [0.115, -0.735, 0.915], "bone": "neck_01"}]); assert out["loose_pieces"][0]["asked"] and out["loose_pieces"][0]["bone"] == "neck_01"
