@@ -48,7 +48,7 @@ SCULPT_INPUT = {"type": "string", "x-oxidegen": "version", "description": "the f
                 "PLY; an id alone takes the version's first file)"}
 GLB_INPUT = {"type": "string", "x-oxidegen": "version", "description": "a finished character: \"<library version id>/glb\" (an id alone takes the "
              "version's first file)"}
-MESH_NAME = r"[A-Za-z0-9_\-]+(\.[A-Za-z0-9]+)?"  # a mesh of the retopo by name (high, low, final.glb): a path would read this computer's files
+MESH_NAME = r"[^/\\:.\x00-\x1f][^/\\:\x00-\x1f]*"  # a mesh of the retopo by name (high, low, final.glb): a path would read this computer's files
 
 
 @dataclass
@@ -82,14 +82,15 @@ POLICY = {
     "make_clutter": Policy(drop=("out_dir",), collect="clutter"),
     "clutter_kit": Policy(drop=("out_dir",), fill={"out_dir": "ws:clutter"}, collect="clutter"),
     "look_clutter": Policy(drop=("save",), fill={"save": "png"}, under={"folders": "clutter"}),
-    # artist retopo: works in <ws>/retopo/<name>/<sculpt>, which goes when the session closes: each step sends back what it made
+    # artist retopo: works in <ws>/retopo/<name>/<sculpt>, which goes when the session closes: the steps whose
+    # product a person would go on from send it back (not clean, repose, primitives, bake and fill, whose files only the next step reads)
     "retopo_start": Policy(inputs={"mesh": ("mesh", SCULPT_INPUT), "concept": ("concept", IMAGE_INPUT)}),
     "retopo_look": Policy(restrict={"mesh": MESH_NAME, "over": MESH_NAME}),
     "retopo_slices": Policy(restrict={"mesh": MESH_NAME}),
     "retopo_measure": Policy(restrict={"mesh": MESH_NAME}),
     "retopo_compare": Policy(restrict={"result": MESH_NAME}),
-    "retopo_cage": Policy(collect="retopo", keep=("cage_v*.py",)),
-    "retopo_press": Policy(collect="retopo", keep=("low.ply",)),
+    "retopo_cage": Policy(collect="retopo", keep=("cage_v*.py", "part_*_cage_v*.py")),
+    "retopo_press": Policy(collect="retopo", keep=("low.ply", "lod1.ply", "part_*_low.ply")),
     "retopo_assemble": Policy(collect="retopo", keep=("final.glb",)),
     "retopo_armature": Policy(collect="retopo", keep=("rigged.glb", "rig.json"), inputs={"mesh": ("mesh", GLB_INPUT)}),
     "retopo_rom": Policy(collect="retopo", keep=("rom.json", "rom_final.txt")),

@@ -7,6 +7,7 @@ some shapes have their size in keys of their own, not in "size" (a loft's sectio
 
 middle(s, name, bl)    the point a blob's own turns go round, in the frame it is written in
 turned(name, bl, R, f) a new blob: turned by R and f times as large, its points taken from `about` and put down at `to`
+                       (a sweep's; the others' round their "at")
 The caller moves "at" and "offset", and scales "size", "blend", "join", "hollow"."""
 from __future__ import annotations
 
@@ -21,6 +22,8 @@ POINTS = {"sheet": ("spine", ()), "sweep": ("path", ("N", "U")), "displace": ("p
 LENGTHS = {"sheet": ("root", "tip"), "outline": ("loops", "depth", "bevel", "round", "grow"), "text": ("height", "depth", "bevel", "round", "grow", "arc"),
            "lids": ("r", "thickness"), "blade": ("cup", "bend"), "collar": ("thickness", "lean", "fall", "points"),
            "displace": ("width", "depth"), "flatten": ("width", "soft", "height")}  # (angles, shares and counts stay as they are)
+# what the compile takes for a length left out, where that is a length of its own (sheet, lids, sweep: a share of the others, or none)
+LEFT_OUT = {"outline": {"depth": 0.02}, "text": {"height": 0.1, "depth": 0.02}, "collar": {"thickness": 0.0025, "lean": 0.004, "fall": 0.035, "points": 0.02}}
 _PARTS = {"sheet": ("stations", ("half_width", "half_thickness", "cup")), "loft": ("sections", ("z", "half_width", "half_depth", "offset_y"))}
 _RATIOS = ("point", "phi")  # of a sweep's values: a share, an angle
 
@@ -57,7 +60,7 @@ def turned(name: str, bl: dict, R: np.ndarray, f: float = 1.0, about=(0.0, 0.0, 
     out = copy.deepcopy(bl); shape = bl.get("shape", "ellipsoid"); same = np.allclose(R, np.eye(3), atol=1e-12)
     if shape in POINTS:
         key, ways = POINTS[shape]
-        if shape == "sweep" and bl.get("mirror"):
+        if shape == "sweep" and bl.get("mirror") and not (same and f == 1.0 and np.allclose(about, to, atol=1e-12)):
             raise SpecError(f"blob {name!r}: a sweep with \"mirror\" is evaluated on both sides of x = 0, so a copy of it cannot be moved: write its "
                             "whole path without \"mirror\", then place it")
         if shape == "sheet" and not same:            # left to itself the axis is read off the spine, and may come out the other way round once turned
@@ -77,8 +80,9 @@ def turned(name: str, bl: dict, R: np.ndarray, f: float = 1.0, about=(0.0, 0.0, 
         out["rot"] = _euler_of(R @ euler_matrix(bl.get("rot", [0, 0, 0])))
     if f != 1.0:
         for k in LENGTHS.get(shape, ()):
-            if bl.get(k) is not None:
-                out[k] = _times(bl[k], f)
+            v = bl[k] if bl.get(k) is not None else LEFT_OUT.get(shape, {}).get(k)
+            if v is not None:
+                out[k] = _times(v, f)
         if shape in _PARTS:
             k, keys = _PARTS[shape]
             out[k] = [{q: _times(v, f) if q in keys else v for q, v in row.items()} for row in bl.get(k) or []]

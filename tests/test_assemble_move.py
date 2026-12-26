@@ -73,6 +73,27 @@ def test_a_mirrored_sweep_cannot_be_moved_and_says_so():
         assemble_expand.expand(_spec({**SHAPES["sweep"], "mirror": True, "array": {"count": 2, "offset": [0, 0, 1]}}))
 
 
+def test_what_hangs_on_a_weathered_sheet_stays_by_it():
+    """a blob whose "at" is the sheet goes by the sheet's "at" and "offset": turning the sheet about its middle must leave both"""
+    sheet = {"shape": "sheet", "spine": [[0, 0, 1.2], [0, 0.1, 1.3], [0, 0.25, 1.32]], "width_axis": [1, 0, 0], "stations": [{"half_width": 0.08, "half_thickness": 0.01}], "tags": ["t"]}
+    for jitter in ({"rot": 1}, {"size": 0.02}):
+        s = _spec(sheet, weather=[{"tags": ["t"], "jitter": jitter, "seed": 1}]); s["blobs"]["stud"] = {"at": next(iter(s["blobs"])), "offset": [0, 0.1, 1.3], "size": [0.02] * 3}
+        stud = next(p for p in compile_prims(assemble_expand.expand(s)) if p.name == "stud"); assert np.allclose((np.asarray(stud.lo) + stud.hi) / 2, [0, 0.1, 1.3], atol=1e-6)
+
+
+@pytest.mark.parametrize("blob", [{"shape": "text", "text": "A"}, {"shape": "outline", "loops": [[[0, 0], [0.1, 0], [0.05, 0.1]]]}, {"shape": "collar", "size": [0.07, 0.08, 0.02]}])
+def test_a_length_left_out_grows_with_an_instance(blob):
+    P = lambda f: compile_prims(assemble_expand.expand({**_spec(blob), "blobs": {}, "prefabs": {"p": {"blobs": {"b": blob}}}, "instances": {"i": {"use": "p", "scale": f}}}))
+    one, three = P(1), P(3); X = np.random.default_rng(0).uniform(one[0].lo, one[0].hi, (400, 3))
+    assert np.allclose(sdf.field_at(three, 3 * X, clip=False), 3 * sdf.field_at(one, X, clip=False), atol=2e-4)
+
+
+def test_a_mirrored_sweep_left_where_it_is_still_builds():
+    s = _spec({"shape": "sweep", "mirror": True, "path": [[0, 0, 0], [0.2, 0.05, 0.1], [0.3, 0, 0.2]], "N": [[0, -1, 0]] * 3, "U": [[-0.7, 0, 0.7]] * 3, "profile": "band",
+               "values": {"n0": -0.01, "n1": 0.02, "u0": -0.03, "u1": 0.03}})
+    b = next(iter(s["blobs"].values())); assert compile_prims(assemble_expand.expand({**s, "blobs": {}, "prefabs": {"p": {"blobs": {"b": b}}}, "instances": {"i": {"use": "p"}}}))
+
+
 def test_every_shape_saves_with_the_keys_it_is_documented_with():
     """outline, text and sweep blobs were refused: their keys were not in spec_keys' list"""
     for b in [*SHAPES.values(), {"shape": "text", "text": "AB", "font": "lilita-one", "height": 0.1, "depth": 0.02, "bevel": 0.002, "tracking": 0.1, "align": "left", "italic": 0.1, "arc": 0.01}]:

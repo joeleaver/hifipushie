@@ -7,12 +7,18 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 from fnmatch import fnmatch
 from pathlib import Path
 
 
 def _safe(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9_\-]", "_", s)
+
+
+def _error(message: str, retryable: bool = False) -> dict:
+    return {"status": "error", "content": [], "error": {"message": message, "retryable": retryable}}
+
 
 
 def _questions(text: str):
@@ -150,3 +156,29 @@ class Files:
                 out.append({"role": role, "filename": f"{role}.json",
                             "blob": self.put_blob(p.read_bytes(), "application/json"), "mime": "application/json"})
         return out
+
+    def _snapshot(self, task: dict, look: bool) -> dict:
+        s = self.session
+        if not self._spec_path().exists():
+            return _error(f"nothing to snapshot: {s.kind} {s.name} has no spec yet")
+        spec_file = self._spec_file()
+        content = [{"type": "text", "text": f"snapshot of {s.kind} {s.name}"}]
+        if look:
+            out = s.ws / "_artist" / "out" / _safe(task["task_id"])
+            shutil.rmtree(out, ignore_errors=True)
+            if s.kind == "terrain":
+                req = {"op": "call", "tool": "look_terrain", "args": {"name": s.name, "map": True, "size": 800}}
+            else:
+                req = {"op": "call", "tool": "look",
+                       "args": {"name": s.name, "paint": False, "size": 384, "resolution": 128}}
+            rep = self._call(task, {**req, "out": str(out / "content")})
+            if rep.get("ok"):
+                imgs, _ = self._content([c for c in rep["content"] if c["type"] == "image"])
+                content += imgs
+                # the look also as a file (role "preview"): a snapshot published to the library then carries its
+                # image, so a sculpt WIP shows in dailies and gets reviewed on it (it reached dailies spec-only)
+                files = [{"role": "preview", "filename": f"preview{i or ''}.{'png' if im['mime'] == 'image/png' else 'jpg'}",
+                          "blob": im["blob"], "mime": im["mime"]} for i, im in enumerate(imgs)]
+                return {"status": "ok", "content": content, "files": [spec_file] + files}
+            content.append({"type": "text", "text": f"(no look: {rep.get('error')})"})
+        return {"status": "ok", "content": content, "files": [spec_file]}

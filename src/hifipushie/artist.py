@@ -28,7 +28,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -36,7 +35,7 @@ from .artist_caps import (EXCLUDE, FILLS, POLICY, SAFE_FOLDER, SUBJECTLESS_OK, P
                           capability, instructions)
 from .artist_dept import (PROGRESS_SECS, Canceled, Department, HTTPError, Unauthorized, Worker, WorkerDied, packs_state,  # noqa: F401
                           refetch_packs)
-from .artist_files import Files, _questions, _role, _safe, _stamps  # noqa: F401
+from .artist_files import Files, _error, _questions, _role, _safe, _stamps  # noqa: F401
 from .artist_machine import artist_version, equipment, gpu_info, gpu_note, gpu_probe  # noqa: F401
 
 log = logging.getLogger("hifipushie.artist")
@@ -495,36 +494,6 @@ class Runner(Files):
         if s.worker is not None:
             s.worker.kill()
         shutil.rmtree(s.ws, ignore_errors=True)
-
-    def _snapshot(self, task: dict, look: bool) -> dict:
-        s = self.session
-        if not self._spec_path().exists():
-            return _error(f"nothing to snapshot: {s.kind} {s.name} has no spec yet")
-        spec_file = self._spec_file()
-        content = [{"type": "text", "text": f"snapshot of {s.kind} {s.name}"}]
-        if look:
-            out = s.ws / "_artist" / "out" / _safe(task["task_id"])
-            shutil.rmtree(out, ignore_errors=True)
-            if s.kind == "terrain":
-                req = {"op": "call", "tool": "look_terrain", "args": {"name": s.name, "map": True, "size": 800}}
-            else:
-                req = {"op": "call", "tool": "look",
-                       "args": {"name": s.name, "paint": False, "size": 384, "resolution": 128}}
-            rep = self._call(task, {**req, "out": str(out / "content")})
-            if rep.get("ok"):
-                imgs, _ = self._content([c for c in rep["content"] if c["type"] == "image"])
-                content += imgs
-                # the look also as a file (role "preview"): a snapshot published to the library then carries its
-                # image, so a sculpt WIP shows in dailies and gets reviewed on it (it reached dailies spec-only)
-                files = [{"role": "preview", "filename": f"preview{i or ''}.{'png' if im['mime'] == 'image/png' else 'jpg'}",
-                          "blob": im["blob"], "mime": im["mime"]} for i, im in enumerate(imgs)]
-                return {"status": "ok", "content": content, "files": [spec_file] + files}
-            content.append({"type": "text", "text": f"(no look: {rep.get('error')})"})
-        return {"status": "ok", "content": content, "files": [spec_file]}
-
-
-def _error(message: str, retryable: bool = False) -> dict:
-    return {"status": "error", "content": [], "error": {"message": message, "retryable": retryable}}
 
 
 COMMANDS = ("run", "setup", "login", "logout", "install", "uninstall", "status", "probe")

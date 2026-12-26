@@ -39,7 +39,7 @@ Facing is checked by eye (mirror symmetry can't tell face from back; the nearest
 
 - Any skeleton (12-26): retopo_armature `bones=` (artretopo_skeleton, _animal: poses by role; _unturned: the glb keeps names, parents, rests; _given: a finished mesh). Topic retopo_animals.
   Proved on a 41-bone cow with a game's own trot, leap, walk and stand clips. A check that is only a person's says NOT RUN in rom_final.txt.
-- Through the oxidegen runner (artist_caps POLICY): sculpt, concept, finished mesh come in as library versions, each step's product goes back as a task file.
+- Through the oxidegen runner (artist_caps POLICY): sculpt, concept, finished mesh come in as library versions, cage code, pressed cage, final, rigged, LOD glbs and the report go back as task files.
 
 ## Open
 - LEFT OUT finds on the shipped racers: Mabel's horns (dropped), her hooves' clefts (12 mm) and hands' clefts (17 mm); Marmalade's ear hollows' outer

@@ -38,10 +38,19 @@ def test_a_retopo_from_a_library_version_sends_back_what_it_makes(dept_runner, t
     assert dept.run(sid, "_close")["status"] == "ok"
 
 
+def test_a_parts_own_files_come_back_too():
+    """part_<name>_cage_v1.py and part_<name>_low.ply, as artretopo_run and _steps call them"""
+    from fnmatch import fnmatch
+    kept = lambda tool, f: any(fnmatch(f, k) for k in artist.POLICY[tool].keep); c, p = "retopo_cage", "retopo_press"
+    assert kept(c, "cage_v2.py") and kept(c, "part_left ear_cage_v1.py") and kept(p, "low.ply") and kept(p, "part_comb_low.ply") and kept(p, "lod1.ply")
+    assert not kept(c, "cage.py") and not kept(p, "part_comb.ply") and not kept(p, "high.ply")
+
+
 def test_a_missing_version_and_a_host_path_are_refused(dept_runner, tmp_path):  # noqa: F811
     dept, _, _ = dept_runner; sid = "sess-refuse"; _open(dept, sid); said = lambda r: r["error"]["message"]
     r = dept.run(sid, "retopo_start", {"mesh": "/etc/hostname"}); assert r["status"] == "error" and "library version id" in said(r)
-    for bad in ("/etc/hostname", "../../x.ply", ".."):
+    r = dept.run(sid, "retopo_look", {"mesh": "part_left ear_low"}); assert "not a path" not in said(r)
+    for bad in ("/etc/hostname", "../../x.ply", "..", "a\\\\b"):
         r = dept.run(sid, "retopo_look", {"mesh": bad}); assert r["status"] == "error" and "not a path" in said(r), bad
     assert dept.run(sid, "_close")["status"] == "ok"
 

@@ -60,8 +60,8 @@ def _own_turn(s: dict, n: str, el: dict, R: np.ndarray, f: float) -> None:
         return
     mid = middle({}, n, {**el, "at": [0, 0, 0], "offset": [0, 0, 0]}) if by_points else np.zeros(3)
     new = turned(n, el, R, f, mid); el.clear(); el.update(new)
-    if by_points:                                        # (its points now lie round 0: the middle goes into the offset)
-        el["offset"] = _r(moved + mid)
+    if by_points:                                        # (back round their own middle; "offset" stays: what is hung on this blob goes by it)
+        key = POINTS[el["shape"]][0]; el[key] = [_r(np.asarray(p, float) + mid) for p in el[key]]
 
 
 def _weather_elements(s: dict, w: dict, i: int, instance_names: set) -> None:
