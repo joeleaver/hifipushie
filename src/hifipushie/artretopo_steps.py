@@ -21,7 +21,7 @@ from . import artretopo_poses as poses_
 from . import artretopo_sheets as sheets
 from . import artretopo_unturned as unturned
 from .artretopo_mesh import Mesh
-from .artretopo_state import Run, need, work
+from .artretopo_state import Run, four_legged, need, work
 
 HERE = Path(__file__).parent
 GB = {"press": 3.0, "bake": 6.0, "assemble": 3.0, "compare": 3.0, "rig": 4.0, "posecheck": 4.0, "look": 2.0}
@@ -41,18 +41,12 @@ def blender(script: str, job: dict, gb: float, timeout: float = 3600, gpu: bool 
     return r.stdout
 
 
-def _on_four(V, lo, hi) -> bool:
-    """a figure longer than it is tall whose feet stand far apart along it: not a person with a long tail. What touches the ground on the
-    middle is left out (a tail or a belly lies there), so one foot on either side at each end is enough: a lifted one changes nothing"""
-    W, L, H = (hi - lo).tolist(); g = V[V[:, 2] < lo[2] + 0.06 * H]; y = g[np.abs(g[:, 0] - (lo[0] + hi[0]) / 2) > 0.2 * W, 1]
-    return L > H and len(y) > 0 and float(np.ptp(y)) > 0.25 * L
-
-
 def framing(d: Path, figure: bool = True) -> dict:
-    """whole-figure centre / scale and a head close-up from the sculpt's bounds (the head: the top third's centroid; of a figure standing on
-    four legs, its foremost part, the view as wide as it is long). figure: a creature, not a hard-surface object"""
+    """whole-figure centre / scale and a head close-up from the sculpt's bounds (the head: the top third's centroid; of an animal on four
+    legs, its foremost part, the view as wide as it is long). Four legs are SAID (retopo_start's four_legged), never guessed from the shape: tails on
+    the ground, antlers, a lifted foot or a long stride fooled every test of it. figure: a creature, not a hard-surface object"""
     m = Mesh.load(d / "high.ply"); lo, hi = m.bounds(); H = float(hi[2] - lo[2]); L = float(hi[1] - lo[1])
-    if figure and _on_four(m.V, lo, hi):
+    if figure and L > H and four_legged(d):
         fore = m.V[m.V[:, 1] < lo[1] + 0.25 * L]; fore = fore[fore[:, 2] > np.percentile(fore[:, 2], 40)]        # (without a hoof held out)
         return {"centre": ((lo + hi) / 2).round(4).tolist(), "scale": round(1.15 * L, 4), "head": [0.0, *(round(float(x), 4) for x in fore[:, 1:].mean(0))],
                 "head_scale": round(0.42 * L, 4)}

@@ -3,6 +3,7 @@
 FILES (a character lives in `<HIFIPUSHIE_HOME>/retopo/<name>/`, or any folder given as `name` with a "/"):
   state.json          THE record, the only file that says what is current:
                         {"layout": 2, "current": id, "concept": file name | null,
+                         "four_legged": true | false (absent: not said),
                          "sculpts": {id: {"by": "start" | "align" | "clean" | "repose", "from": id | null,
                                           "how": {the call's numbers}, "report": {what it did}}}}
   concept-<hash>.*    the concept image
@@ -136,7 +137,7 @@ class Run:
             tmp = _beside(f); shutil.copyfile(src, tmp); tmp.replace(f)
         return f.name
 
-    def switch(self, entries: dict, current: str, concept: str | None = None):
+    def switch(self, entries: dict, current: str, concept: str | None = None, four_legged: bool | None = None):
         """record `entries` {id: entry} and make `current` current, in one atomic write. Refused when another call
         switched since this one read the record. A sculpt already known keeps its entry, unless the same step made it
         again from the same sculpt (other numbers, the same mesh: the last call's count), or it was only known as given
@@ -152,6 +153,8 @@ class Run:
                 if i not in known or again or (known[i]["by"] == "start" and e["by"] != "start" and i not in _line(known, e["from"])):
                     known[i] = e
             st["current"] = current; st["concept"] = concept or st["concept"]
+            if four_legged is not None:
+                st["four_legged"] = four_legged
             write_json(self.d / "state.json", st)
         self.__init__(self.d)
 
@@ -164,6 +167,11 @@ class Run:
         return {"previous_sculpt": f"{self.d / old / 'high.ply'} is untouched"
                 + (f"; its {', '.join(steps)} stay with it: make them again on this one" if steps else "")
                 + " (retopo_start with that file goes back to it)"}
+
+
+def four_legged(w: Path) -> bool:
+    """was the character of this sculpt folder said to stand on four legs (retopo_start)"""
+    f = w.parent / "state.json"; return f.exists() and bool(_read(w.parent).get("four_legged"))
 
 
 def _line(known: dict, i: str | None) -> list:

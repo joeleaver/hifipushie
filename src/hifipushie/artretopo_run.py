@@ -39,11 +39,12 @@ HERE = Path(__file__).parent
 
 
 # ---- start
-def start(name: str, mesh: str, concept: str | None = None, align: bool = True) -> dict:
+def start(name: str, mesh: str, concept: str | None = None, align: bool = True, four_legged: bool | None = None) -> dict:
     """take the fused mesh (PLY; a GLB/OBJ is refused: give oxidegen's mesh_ply) and the concept into the folder; check
     the input. align: when the sculpt isn't mirror-symmetric about x = 0 (oxidegen turns it by the concept camera's yaw:
     a 3/4 concept leaves the character turned ~30 deg), turn it about z so its own mirror plane is x = 0 and its face
     toward -y (the turn is reported; judge the facing by eye).
+    four_legged: True for an animal on four legs: whole views are then as wide as it is long (remembered; left out: as it was said before).
     Again on a sculpt this folder knows (the current one, an earlier one, the file it came from): goes back to it as it
     is, with everything made from it; one that a clean, a repose or an alignment made is never aligned again."""
     src = Path(mesh)
@@ -65,7 +66,10 @@ def start(name: str, mesh: str, concept: str | None = None, align: bool = True) 
                 rep["aligned"] = (f"turned {yaw:+.2f} deg about z and centred on x = 0 (mirror error {before} -> "
                                   f"{rep['mirror_error_p95']}): the concept's view is now {-yaw:+.1f} deg off the front")
                 entries[new] = {"by": "align", "from": first, "how": {"yaw": yaw}, "report": rep}
-    r.switch(entries, new, r.add_concept(Path(concept)) if concept else None)
+    r.switch(entries, new, r.add_concept(Path(concept)) if concept else None, four_legged)
+    lo, hi = Mesh.load(r.w / "high.ply").bounds()
+    if "four_legged" not in r.state and hi[1] - lo[1] > hi[2] - lo[2]:
+        rep["longer_than_tall"] = "an animal on four legs? Call again with four_legged=True: the whole views are as wide as it is tall, and crop it"
     return {**rep, "sculpt": str(r.w / "high.ply"), "made_by": r.entry["by"], **r.left_behind(old)}
 
 

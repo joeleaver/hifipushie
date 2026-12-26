@@ -1,7 +1,6 @@
 """Artist retopo: a skeleton given as named bones (artretopo_skeleton, _animal, _given, _unturned): what is read from the bones, what is
 refused, the poses, and the file's joints left as they were given. The slow tests take a small made-up four-legged figure of boxes through
 the real steps: cage, press, the early rig and its attachment poses, then a finished body with a loose piece, facing -z."""
-import json
 
 import numpy as np
 import pytest
@@ -110,23 +109,15 @@ def test_a_legs_two_letters_are_a_side():
     assert [K.other(n) for n in ("fl_01", "legL", "hipHL2", "frontLeftLeg", "skull", "Flank", "HLeg", "curl", "rb_hips")] == ["fr_01", "legR", "hipHR2", "frontRightLeg", None, None, None, None, None]
 
 
-def test_the_view_is_wide_only_for_what_stands_on_four_feet(tmp_path):
-    def body(boxes):
-        P = [np.stack(np.meshgrid(*[np.linspace(a / 10, b / 10, 9) for a, b in box], indexing="ij"), -1).reshape(-1, 3) for box in boxes]; V = np.concatenate(P)
-        Mesh(V, [[0, 1, 2]], weld=False); write_ply(tmp_path / "high.ply", V, np.array([[0, 1, 2]]), np.full((len(V), 4), 200, np.uint8)); return V
-    V = body(BOXES); assert S.framing(tmp_path)["scale"] == pytest.approx(1.15 * np.ptp(V[:, 1]), abs=1e-3)
-    tall = 1.15 * np.ptp(V[:, 2]); assert S.framing(tmp_path, figure=False)["scale"] == pytest.approx(tall, abs=1e-3)      # (a hard-surface object)
-    tailed = [((-2, 2), (-2, 2), (4, 10)), ((-2, -1), (-2, 1), (0, 4)), ((1, 2), (-2, 1), (0, 4))]
-    for tail in (((-0.3, 0.3), (2, 12), (5, 6)), ((-0.3, 0.3), (2, 12), (0, 1))):                                         # two legs and a tail, held up or dragged
-        body([*tailed, tail]); assert S.framing(tmp_path)["scale"] == pytest.approx(1.15, abs=1e-3)
-
-
-@pytest.mark.parametrize("boxes", [
-    [((-3, 3), (-8, 8), (1, 4)), ((-1, 1), (8, 24), (0, 2)), *(((x, x + 1), y, (0, 2)) for x in (-4, 3) for y in ((-6, -5), (5, 6)))],       # its tail along the ground
-    [b for b in BOXES if b[0] != (1, 2) or b[1] != (-5, -3)] + [((1, 2), (-5, -3), (3, 6))]])                                               # one forefoot held up
-def test_the_view_is_wide_with_a_tail_on_the_ground_or_a_foot_up(tmp_path, boxes):
-    V = np.concatenate([np.stack(np.meshgrid(*[np.linspace(a / 10, b / 10, 9) for a, b in box], indexing="ij"), -1).reshape(-1, 3) for box in boxes])
-    write_ply(tmp_path / "high.ply", V, np.array([[0, 1, 2]]), np.full((len(V), 4), 200, np.uint8)); assert S.framing(tmp_path)["scale"] == pytest.approx(1.15 * np.ptp(V[:, 1]), abs=1e-3)
+def test_the_view_is_wide_only_for_what_is_said_to_stand_on_four_feet(tmp_path):
+    V = np.concatenate([np.stack(np.meshgrid(*[np.linspace(a / 10, b / 10, 9) for a, b in box], indexing="ij"), -1).reshape(-1, 3) for box in BOXES])
+    write_ply(tmp_path / "s.ply", V, np.array([[0, 1, 2]]), np.full((len(V), 4), 200, np.uint8)); name = str(tmp_path / "ch")
+    long, tall = (pytest.approx(1.15 * np.ptp(V[:, k]), abs=1e-3) for k in (1, 2)); start = lambda **k: R.start(name, str(tmp_path / "s.ply"), align=False, **k)
+    assert "four_legged=True" in start()["longer_than_tall"] and S.framing(work(name))["scale"] == tall                    # not said: as ever, and asked
+    assert "longer_than_tall" not in start(four_legged=True) and S.framing(work(name))["scale"] == long
+    assert S.framing(work(name), figure=False)["scale"] == tall                                                             # (a hard-surface object)
+    start(); assert S.framing(work(name))["scale"] == long                                                                  # remembered
+    start(four_legged=False); assert S.framing(work(name))["scale"] == tall
 
 
 def test_only_a_bone_asked_for_by_name_is_taken_as_given():

@@ -1,6 +1,8 @@
 # Artist retopo: animals, and any skeleton you already have
 
-The steps are the ones of guide(topic="retopo"); this is what differs from `retopo_armature` on. The cage, press, bake,
+The steps are the ones of guide(topic="retopo"); this is what differs. Start an animal on
+four legs with `retopo_start(..., four_legged=True)`: whole views are then as wide as it is long (nothing guesses it; left out, they are as wide as
+it is tall and crop it, and the answer asks: `longer_than_tall`). From `retopo_armature` on a skeleton is given. The cage, press, bake,
 fill and assemble know nothing of legs: they are the same for a cow as for a person.
 
 ## The skeleton: `retopo_armature(name, bones=[...])`
@@ -19,7 +21,7 @@ skeleton you gave play on it. A skeleton made elsewhere is given whole; the wron
 | `group` | the cage group (`c.groups`) that draws which skin follows it: a tail or an ear lying close to other skin. Bones in a row with one group share it by place |
 | `joint` | what it turns (blade, shoulder, elbow, knee, fetlock, hip, stifle, hock, toe, spine, neck, head, jaw, tail, ear, other), where the answer's `skeleton` reads it wrong |
 
-- LEFT AND RIGHT are paired by name (`.L` / `.R`, `_l_` / `_r_`, `Left` / `Right`, `FL` / `FR`, `HL` / `HR`, `RL` / `RR`, `LF` / `RF`). Only left ones given: the
+- LEFT AND RIGHT are paired by name (`.L` / `.R`, `_l_` / `_r_`, `Left` / `Right`, `FL` / `FR`, `HL` / `HR`, `RL` / `RR`, `LF` / `RF`; `BL` / `BR` in capitals). Only left ones given: the
   right ones are made. `notes` names a bone without its fellow (a misspelt name?): the trot and the leaps are then NOT RUN.
 - READ THE ANSWER'S `skeleton`: which bones were taken for the front legs' blade, shoulder, elbow, knee, the hind legs' hip, stifle,
   hock, the neck, the tail. The poses bend by it. A wrong one: say `joint`.

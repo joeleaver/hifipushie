@@ -28,12 +28,13 @@ def _d(name):
 
 # ---- start, look, measure
 @mcp.tool(structured_output=False)
-def retopo_start(name: str, mesh: str, concept: str | None = None, align: bool = True):
+def retopo_start(name: str, mesh: str, concept: str | None = None, align: bool = True, four_legged: bool | None = None):
     """Start an artist retopo: copy the fused mesh (PLY) and the concept into the character's folder, check it,
-    turn it so its mirror plane is x = 0 (align), show a gridded front / side / top sheet beside the concept. Given a
+    turn it so its mirror plane is x = 0 (align), show a gridded front / side / top sheet beside the concept.
+    four_legged=True for an animal on four legs (views as wide as it is long). Given a
     mesh this folder already knows, goes back to it with all made from it. Details: guide(topic="retopo_start")."""
     from . import artretopo_run as R, artretopo_study as St
-    rep = R.start(name, mesh, concept, align)
+    rep = R.start(name, mesh, concept, align, four_legged)
     p, txt = St.views(name, "high", ("front", "side", "top"))
     out = [_img(p)]
     from .artretopo_state import Run

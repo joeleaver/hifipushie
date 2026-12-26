@@ -604,7 +604,7 @@ not this path. Hands with fingers: a hand ring + finger holes like an ear's, unt
 ## Tool reference
 
 ### `retopo_start`
-`retopo_start(name, mesh, concept=None)`: name is the character (folder `<HIFIPUSHIE_HOME>/retopo/<name>`; a path
+`retopo_start(name, mesh, concept=None, align=True, four_legged=None)` (four_legged=True for an animal on four legs: guide(topic="retopo_animals")): name is the character (folder `<HIFIPUSHIE_HOME>/retopo/<name>`; a path
 with "/" is used as is). mesh: the fused sculpt PLY (oxidegen make_point_cloud's mesh_ply). concept: the image. Returns
 the concept, a gridded front / side / top sheet, the input check (vertices, bounds, height, signed volume, open edges,
 parts, mirror error; `faults` must be empty or explained).
