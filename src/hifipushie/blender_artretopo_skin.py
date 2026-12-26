@@ -12,6 +12,7 @@ import numpy as np
 
 import artretopo_posefit as FIT
 import artretopo_poses as POSES
+import artretopo_skeleton as SKELETON
 import artretopo_skin as SK
 import blender_artretopo_rom as ROM
 
@@ -59,7 +60,7 @@ def pose_moves(rig, J, BONES, HELP, PFX, names):
     poses = {k: v for k, v in poses.items() if not k.startswith("lids_")}         # a lid's skin is drawn: nothing there to fit
     for f in J["joints"].get("fingers") or {}:
         poses[f"curl_{f}"] = [(f"{side}Hand{f}{k}", "lx", 50) for side in ("Left", "Right") for k in (1, 2, 3)]
-    specs = list(poses.values()); specs += [m for m in map(POSES.mirrored, specs) if sorted(m, key=str) not in [sorted(s, key=str) for s in specs]]
+    specs = list(poses.values()); specs += [m for m in (POSES.mirrored(s, J["joints"]) for s in specs) if sorted(m, key=str) not in [sorted(s, key=str) for s in specs]]
     for spec in specs:
         ROM.set_pose(rig, spec, {"clavicle": 0.3, **J}, BONES, HELP, PFX)
         out.append([np.array(rig.pose.bones[n].matrix @ rig.data.bones[n].matrix_local.inverted()) if n in rig.pose.bones
@@ -68,21 +69,22 @@ def pose_moves(rig, J, BONES, HELP, PFX, names):
     return np.array(out)
 
 
-def fitted(o, rig, J, BONES, HELP, PFX, own=False) -> dict:
+def fitted(o, rig, J, BONES, HELP, PFX, own=False, still=()) -> dict:
     """the shares worked out over the poses (artretopo_posefit), four bones a vertex and one set of weights per place; returns
     the counts. What the head holds alone stays as the passes made it, and so do the shares of the lids; those of the jaw, a tail
     and the ears too, but at the corners of a triangle that would still turn over (a lip's). own: each vertex keeps to the bones it
-    has (LOD1, weighted from the fitted body)"""
+    has (LOD1, weighted from the fitted body). still: vertices that stay as they are (a loose piece that rides one bone)"""
     P, place = _places(o); names = [g.name for g in o.vertex_groups]; W = np.zeros((len(P), len(names)))
     np.add.at(W, place, table(o)); W /= np.bincount(place)[:, None]; W /= W.sum(1, keepdims=True)
-    chains = [[names.index(PFX + b) for b in c if PFX + b in names] for c in CHAINS]; chains = [c for c in chains if len(c) > 1]
+    given = J["joints"].get("skeleton"); own_bones = [e["bone"] for e in J["joints"].get("extra", [])] if not given else [b for c in SKELETON.drawn(given) for b in c[0]]
+    chains = [[names.index(PFX + b) for b in c if PFX + b in names] for c in (SKELETON.limbs(given) if given else CHAINS)]; chains = [c for c in chains if len(c) > 1]
     E = place[np.array([e.vertices[:] for e in o.data.edges]).reshape(-1, 2)]; E = np.unique(np.sort(E, 1), axis=0); E = E[E[:, 0] != E[:, 1]]
     faces = [f for f in (list(dict.fromkeys(int(place[i]) for i in p.vertices)) for p in o.data.polygons) if len(f) > 2]
     M = pose_moves(rig, J, BONES, HELP, PFX, names)
-    own_bones = [e["bone"] for e in J["joints"].get("extra", []) if PFX + e["bone"] in names]; drawn = [names.index(PFX + b) for b in own_bones]
+    own_bones = [b for b in own_bones if PFX + b in names]; drawn = [names.index(PFX + b) for b in own_bones]
     four = lambda w: SK.limit(w, P, E, M, chains, kept=drawn)[0]
     had = int(((W > SK.FAINT).sum(1) > SK.BONES).sum()); share = lambda *b: W[:, [names.index(PFX + n) for n in b if PFX + n in names]].sum(1)
-    free = share("Head", "Jaw", *own_bones) < 0.999
+    free = share(*(() if given else ("Head", "Jaw")), *own_bones) < 0.999; free[place[list(still)]] = False
     kept = ([names.index(PFX + "Jaw")] if PFX + "Jaw" in names else []) + drawn
     X, said = FIT.fit(four(W) if own else W, P, faces, M, free, None if own else four, kept, firm=[names.index(PFX + b) for b in own_bones if "EyeLid" in b])
     write(o, names, X[place])

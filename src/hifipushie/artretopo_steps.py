@@ -11,12 +11,15 @@ from pathlib import Path
 
 import numpy as np
 
+from . import artretopo_animal as animal
 from . import artretopo_extra as extra
 from . import artretopo_fill as fill_mod
 from . import artretopo_leftout as leftout
 from . import artretopo_lines as lines_
 from . import artretopo_made as made
+from . import artretopo_poses as poses_
 from . import artretopo_sheets as sheets
+from . import artretopo_unturned as unturned
 from .artretopo_mesh import Mesh
 from .artretopo_state import Run, need, work
 
@@ -39,8 +42,13 @@ def blender(script: str, job: dict, gb: float, timeout: float = 3600, gpu: bool 
 
 
 def framing(d: Path) -> dict:
-    """whole-figure centre / scale and a head close-up from the sculpt's bounds (the head: the top third's centroid)"""
-    m = Mesh.load(d / "high.ply"); lo, hi = m.bounds(); H = float(hi[2] - lo[2])
+    """whole-figure centre / scale and a head close-up from the sculpt's bounds (the head: the top third's centroid; of a body longer
+    than it is tall, a four-legged one, its foremost part)"""
+    m = Mesh.load(d / "high.ply"); lo, hi = m.bounds(); H = float(hi[2] - lo[2]); L = float(hi[1] - lo[1])
+    if L > H:
+        fore = m.V[m.V[:, 1] < lo[1] + 0.25 * L]; fore = fore[fore[:, 2] > np.percentile(fore[:, 2], 40)]        # (without a hoof held out)
+        return {"centre": ((lo + hi) / 2).round(4).tolist(), "scale": round(1.15 * L, 4), "head": [0.0, *(round(float(x), 4) for x in fore[:, 1:].mean(0))],
+                "head_scale": round(0.42 * L, 4)}
     top = m.V[m.V[:, 2] > hi[2] - 0.35 * H]
     head = [0.0, float(np.percentile(top[:, 1], 30)), float(top[:, 2].mean())]
     return {"centre": ((lo + hi) / 2).round(4).tolist(), "scale": round(1.15 * H, 4), "head": [round(x, 4) for x in head],
@@ -170,7 +178,7 @@ def compare(name: str, result: str = "final.glb", views: list | None = None, hea
     views = views or [{"name": "body", "view": [-0.8, -1, 0.4], "target": fr["centre"], "scale": fr["scale"]},
                       {"name": "head", "view": [-0.6, -1, 0.25], "target": fr["head"], "scale": fr["head_scale"]},
                       {"name": "back", "view": [0.7, 1, 0.3], "target": fr["centre"], "scale": round(fr["scale"] * 0.87, 4)}]
-    blender("compare", {"dir": str(d), "result": result, "views": views}, GB["compare"])
+    blender("compare", {"dir": str(d), "result": result, "views": views, "turned": turned(d, result)}, GB["compare"])
     if std:
         sheets.final_cmp(d); return d / "final_cmp.jpg"
     out = d / "compare_sheet.jpg"
@@ -194,8 +202,25 @@ def rig_source(d: Path) -> str:
     return next((s for s in ("final", "bake") if not made.fault(d, s)), "low")
 
 
-def rig(name: str, joints: dict, helpers=HELPERS, helper_smooth: int = 6, jaw_smooth: int = 4) -> dict:
-    r = Run.open(name); d = r.w; src = rig_source(d)
+def turned(d: Path, file: str) -> bool:
+    """does a .glb here face -z (it was rigged for a game whose creatures do)?"""
+    f = d / "rig.json"
+    return file in ("rigged.glb", "lod1_rigged.glb", "painted.glb") and f.exists() and json.loads(f.read_text()).get("faces") == "-z"
+
+
+def rig(name: str, joints: dict | None = None, helpers=None, helper_smooth: int = 6, jaw_smooth: int = 4, bones: list | None = None,
+        mesh: str | None = None, rides: list | None = None, facing: str = "+z") -> dict:
+    """the two-legged rig from `joints`, or any skeleton from `bones` (artretopo_given; mesh, rides and facing go with it)"""
+    if (joints is None) == (bones is None):
+        raise ValueError("give joints (a two-legged character: the Mixamo rig) or bones (any other skeleton, as named bones): one of them")
+    if bones is not None:
+        if helpers:
+            raise ValueError("helpers belong to the two-legged rig: a skeleton given as bones is kept exactly as it is")
+        from . import artretopo_given as given
+        return given.rig(name, bones, mesh, rides, facing)
+    if mesh or rides or facing != "+z":
+        raise ValueError("mesh, rides and facing go with bones")
+    helpers = HELPERS if helpers is None else helpers; r = Run.open(name); d = r.w; src = rig_source(d)
     miss = [j for j in JOINTS if j not in joints]
     if miss:
         raise ValueError(f"joints missing: {miss} (paired joints are given for the LEFT side, +x; 'jaw' + 'jaw_tip' "
@@ -227,7 +252,8 @@ def rig(name: str, joints: dict, helpers=HELPERS, helper_smooth: int = 6, jaw_sm
 
 def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict | None = None,
         close_ups: bool = True) -> dict:
-    """poses: standard names and / or {name: [[bone, [axis], degrees] | [bone, "aim", [direction]], ...]}"""
+    """poses: standard names and / or {name: [[bone, [axis], degrees] | [bone, "aim", [direction]], ...]}. A skeleton given as bones has its
+    own standard poses; `skipped`: what was not run on it, and why"""
     d = work(name); of = made.begin(d, "rom", "rig")
     job = {"dir": str(d), "clavicle": clavicle, "close_ups": close_ups}
     if poses:
@@ -237,11 +263,11 @@ def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict
     for f in list(d.glob("close_*.png")) + list(d.glob("close_*.jpg")) + list(d.glob("lids_*.png")):
         f.unlink()
     blender("posecheck", job, GB["posecheck"], timeout=5400)
-    out = json.loads((d / "rom.json").read_text())
+    out = json.loads((d / "rom.json").read_text()); joints = json.loads((d / "rig.json").read_text())["joints"]; S = joints.get("skeleton")
     if json.loads((d / "rig.json").read_text()).get("early"):
         out["early_rig"] = "the pressed cage (no bake): the attachment test; re-rig after retopo_assemble"
-    sheets.rom_sheet(d, list(out["poses"]))
-    sheets.close_sheet(d)
+    sheets.rom_sheet(d, list(out["poses"]), ("side", "3q") if S else ("front", "3q"))
+    sheets.close_sheet(d, list(animal.close(S, 1.0)) if S else None)
     if out.get("lids"):
         sheets.lid_sheet(d)
     lines = [f"{k} {v}" for k, v in out["poses"].items()]
@@ -258,9 +284,12 @@ def rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict
         lines.append(f"TURNED OVER, {part} (triangles inside out): {over}: the weights could not clear it; look there, then at the cage's loops "
                      "or a joint's place")
     lines += extra.lid_lines(out.get("lids") or {})
+    if S:
+        out["skipped"] = [animal.PEOPLE, *animal.poses(S)[1]]; lines += [f"NOT RUN: {s}" for s in out["skipped"]]
+        (d / "rom.json").write_text(json.dumps(out, indent=1))
     (d / "rom_final.txt").write_text("\n".join(lines) + "\n")
     made.done(d, "rom", of)
-    if {"arms_up_150", "knee_up_100"} <= set(out["poses"]):     # the cage gate opens
+    if poses_.gate(joints) <= set(out["poses"]):     # the cage gate opens
         made.attached(d)
     return out
 
@@ -269,14 +298,22 @@ def shipped_rig(d: Path):
     """refuse an EARLY rig (the pressed cage, rigged for the attachment test) or a rig of the raw bake where the finished
     character is needed: re-rig after retopo_assemble"""
     made.require(d, "rig")
-    if "final" not in made.read(d)["steps"]["rig"]["of"]:
+    steps = made.read(d)["steps"]; of = steps["rig"]["of"]
+    if "final" not in (steps["painted"]["of"] if "painted" in of else of):
         raise ValueError("the rig is of the pressed cage or the raw bake, not the finished character: run retopo_armature again after "
                          "retopo_assemble (same joints), then retopo_rom")
 
 
 def lod(name: str) -> dict:
     d = work(name); shipped_rig(d); of = made.begin(d, "lod", "rig")
-    blender("posecheck", {"dir": str(d), "mode": "lod"}, GB["posecheck"]); made.done(d, "lod", of)
+    R = json.loads((d / "rig.json").read_text())
+    if not R["lods"]:
+        raise ValueError("this rig has no LOD1: " + ("the mesh given to retopo_armature holds no object named lod1" if "painted" in made.read(d)["steps"]["rig"]["of"] else
+                         "retopo_press makes one with after=1 or more; then bake, fill, assemble and rig again"))
+    blender("posecheck", {"dir": str(d), "mode": "lod"}, GB["posecheck"])
+    if "skeleton" in R["joints"]:
+        unturned.rewrite(d / "lod1_rigged.glb", R["joints"]["skeleton"]["bones"], R["faces"] == "-z")
+    made.done(d, "lod", of)
     return json.loads((d / "lod1.json").read_text())
 
 

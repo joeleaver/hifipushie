@@ -2,9 +2,9 @@
 
 made.json, always replaced whole: {"steps": {step: {"id": hash of its files, "of": {step it was made from: that id}}},
   "passed": [version, ...]                closed body cages, in order
-  "attached": true | false}               a rig of one of them has lifted the arms and a knee (retopo_rom)
-Steps: props; cage -> low (press) -> bake -> fill -> final (assemble) -> rig (of final, bake, or low: the early rig) ->
-rom, lod; part cages the same way (cage:<part> -> low:<part>), both also of the body (low) when the cage was clipped to it.
+  "attached": true | false}               a rig of one of them has moved its limbs: arms and a knee, or an animal's legs (retopo_rom)
+Steps: props; cage -> low (press) -> bake -> fill -> final (assemble) -> rig (of final, bake, or low: the early rig; or of painted: the
+finished body with its paint or its frame changed since, given to retopo_armature) -> rom, lod; part cages the same way (cage:<part> -> low:<part>), both also of the body (low) when the cage was clipped to it.
 
 A step first drops its own mark (`begin`), writes its files, then sets the mark (`done`). Killed in between, its files
 have no mark and whoever needs them is told to run it again: half-written files are never taken for finished ones (a
@@ -20,10 +20,10 @@ from .artretopo_state import locked, write_json
 
 FILES = {"props": ("props.json", "high_body.ply"), "cage": ("cage.ply", "cage_pinned.json", "cage_seams.json", "cage_groups.json", "cage_lines.json", "cage_drawn.json", "cage_bag.json"),
          "low": ("low.ply", "low_seams.json", "low_groups.json", "low_invented.json", "lod1.ply", "lod1_seams.json", "lod1_groups.json", "low_bag.json"),
-         "bake": ("low_uv.glb", "color.png", "normal.png"), "fill": ("filled/",), "final": ("final.glb",), "rig": ("rigged.blend", "rigged.glb", "rig.json"),
+         "bake": ("low_uv.glb", "color.png", "normal.png"), "fill": ("filled/",), "final": ("final.glb",), "painted": ("painted.glb",), "rig": ("rigged.blend", "rigged.glb", "rig.json"),
          "rom": ("rom.json",), "lod": ("lod1_rigged.glb",)}
 TOOL = {"props": "retopo_primitives", "cage": "retopo_cage", "low": "retopo_press", "bake": "retopo_bake",
-        "fill": "retopo_fill", "final": "retopo_assemble", "rig": "retopo_armature", "rom": "retopo_rom", "lod": "retopo_lod"}
+        "fill": "retopo_fill", "final": "retopo_assemble", "painted": "retopo_armature", "rig": "retopo_armature", "rom": "retopo_rom", "lod": "retopo_lod"}
 
 
 def files(step: str) -> tuple:

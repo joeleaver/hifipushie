@@ -35,13 +35,13 @@ if J.get("mode") == "lod":
     if not LODS:
         raise SystemExit("no LOD1 in this rig (press with after > 0 makes one)")
     C.select_only(rig, *LODS, *props, active=rig)
-    bpy.ops.export_scene.gltf(filepath=f"{D}/lod1_rigged.glb", use_selection=True, export_format="GLB")
+    bpy.ops.export_scene.gltf(filepath=f"{D}/lod1_rigged.glb", use_selection=True, export_format="GLB", export_tangents=bool(RJ.get("tangents")))
     for o in sc.objects:
         if o.type == "MESH":
             o.hide_render = not (o in LODS or o in props)
-    R = ROM.Rest(LODS[0]); H = R.hi[2] - R.lo[2]
+    R = ROM.Rest(LODS[0]); given = J["joints"].get("skeleton")
     sh = C.workbench(sc, 520, colour="TEXTURE"); sh.show_cavity = False
-    cam = C.ortho_camera(sc, 1.45 * H); C.aim(cam, [(a + b) / 2 for a, b in zip(R.lo, R.hi)], (-0.9, -1, 0.35))
+    cam = C.ortho_camera(sc, ROM.width(R, given)); C.aim(cam, [(a + b) / 2 for a, b in zip(R.lo, R.hi)], ROM.VIEWS["animal" if given else "person"]["3q"])
     sc.render.filepath = f"{D}/lod1_rest.png"; bpy.ops.render.render(write_still=True)
     json.dump({"lod1_faces": len(LODS[0].data.polygons), "groups": len(LODS[0].vertex_groups)},
               open(f"{D}/lod1.json", "w"))
@@ -56,7 +56,7 @@ for p in want:
         continue                    # solved below (two-bone IK + a curl search) when the joints hold a wheel
     if isinstance(p, str):
         if p not in STD:
-            raise SystemExit(f"no standard pose {p!r}: {list(STD)} (or \"attach\": {POSES.ATTACH})")
+            raise SystemExit(f"no standard pose {p!r}: {list(STD)} (or \"attach\": {POSES.attach(J['joints'])})")
         poses[p] = STD[p]
     else:
         for k, v in p.items():

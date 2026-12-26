@@ -21,12 +21,12 @@ def grid(out, paths, cols, tile=400, labels=None, quality=88):
     return out
 
 
-def rom_sheet(d: Path, names):
-    """every pose, front + 3/4, 4 poses a row"""
+def rom_sheet(d: Path, names, views=("front", "3q")):
+    """every pose in its two views, 4 poses a row"""
     T = 260; rows = (len(names) + 3) // 4
     s = Image.new("RGB", (T * 8, T * rows), "white"); dr = ImageDraw.Draw(s)
     for k, n in enumerate(names):
-        for j, v in enumerate(("front", "3q")):
+        for j, v in enumerate(views):
             p = d / f"rom_{n}_{v}.png"
             if p.exists():
                 s.paste(Image.open(p).convert("RGB").resize((T, T)), ((k % 4) * 2 * T + j * T, (k // 4) * T))
@@ -34,10 +34,13 @@ def rom_sheet(d: Path, names):
     s.save(d / "rom_sheet.jpg", quality=85)
 
 
-def close_sheet(d: Path):
+def close_sheet(d: Path, animal=None):
+    """animal: the names of the close-ups of a skeleton given as named bones"""
     names = ["arms_side_80", "arms_up_150", "arms_forward_90", "elbows_120", "knee_up_100", "crouch"]
+    if animal is not None:
+        names = [n for n in animal if (d / f"close_{n}.png").exists()]
     if any((d / f"close_{n}.png").exists() for n in names):
-        grid(d / "close_rom.jpg", [d / f"close_{n}.png" for n in names], 3, 500, names)
+        grid(d / "close_rom.jpg", [d / f"close_{n}.png" for n in names], 3 if animal is None else 4, 500, names)
     std = set(names) | {"rest_mouth_front", "mouth_open_20_front", "mouth_open_20_3q"}
     own = sorted(p.stem[6:] for p in d.glob("close_*.png") if p.stem[6:] not in std)
     if own:

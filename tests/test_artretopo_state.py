@@ -68,7 +68,8 @@ def steps(monkeypatch):
         elif step == "rig":
             for f in ("rigged.blend", "rigged.glb"):
                 w(f, f + rd(job["source"]))
-            w("rig.json", json.dumps({"info": {}, "early": job["source"].endswith(".ply"), "bind": job["bind"]}))
+            w("rig.json", json.dumps({"info": {}, "early": job["source"].endswith(".ply"), "bind": job["bind"],
+                                       "joints": job["joints"], "lods": ["lod1"]}))
         elif step == "posecheck" and job.get("mode") == "lod":
             w("lod1_rigged.glb", "lod" + rd("rigged.blend")); w("lod1.json", "{}")
         elif step == "posecheck":

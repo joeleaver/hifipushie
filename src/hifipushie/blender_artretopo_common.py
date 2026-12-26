@@ -19,6 +19,14 @@ def reset():
     return bpy.context.scene
 
 
+def turn_back(sc):
+    """what was just imported from a file that faces -z (a rig made for such a game), half round: it faces -y like everything here"""
+    for o in sc.objects:
+        if o.parent is None:
+            o.matrix_world = mathutils.Matrix.Rotation(math.pi, 4, "Z") @ o.matrix_world
+    bpy.context.view_layer.update()
+
+
 def load_ply(path, name):
     bpy.ops.wm.ply_import(filepath=str(path))
     o = bpy.context.selected_objects[0]; o.name = name

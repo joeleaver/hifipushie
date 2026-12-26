@@ -2,7 +2,7 @@
     blender -b --factory-startup --python blender_artretopo_look.py -- job.json
 job: mesh (a .ply or .glb), over (optional: a cage .ply drawn as a red wire over the mesh), style ("colour": vertex
 colours / textures, "flat": textures unlit (the maps alone, as flat.py), "clay", "wire": clay + a dark wire), red
-(optional: face indices drawn red: folds from the press), views, centre, scale, res, out (prefix: <out>_<view>.png)."""
+(optional: face indices drawn red: folds from the press), views, centre, scale, res, turned (the .glb faces -z: turned back), out (prefix: <out>_<view>.png)."""
 import os
 import sys
 
@@ -15,6 +15,8 @@ J = C.job()
 sc = C.reset()
 if J["mesh"].endswith(".glb"):
     bpy.ops.import_scene.gltf(filepath=J["mesh"]); objs = [o for o in sc.objects if o.type == "MESH" and not o.name.startswith("lod")]
+    if J.get("turned"):
+        C.turn_back(sc)
     for o in sc.objects:
         if o.type == "MESH" and o.name.startswith("lod"):
             o.hide_render = True

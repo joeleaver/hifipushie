@@ -27,6 +27,11 @@ import math
 
 import numpy as np
 
+try:
+    from . import artretopo_skeleton as skeleton
+except ImportError:                                 # inside Blender the modules lie side by side
+    import artretopo_skeleton as skeleton
+
 SIDES = (("Left", 1), ("Right", -1))
 LIDS = {"upper": ("EyeLid", "lid"), "lower": ("EyeLidLow", "lid_low")}
 SHUT, WIDE = 45.0, 15.0
@@ -235,7 +240,10 @@ def followed(joints: dict, groups: dict, pieces=()) -> list:
 
 
 def chains(joints: dict) -> list:
-    """[(bones in order, cage group, side's sign or 0, the bone they hang from, the points)] of the tail and the ears"""
+    """[(bones in order, cage group, side's sign or 0, the bone they hang from, the points)] of the tail and the ears; of a
+    skeleton given as named bones, those with a group"""
+    if "skeleton" in joints:
+        return skeleton.drawn(joints["skeleton"])
     by = {e["bone"]: e for e in joints.get("extra", [])}; out = []
     for stem, group, sg, home in (("Tail", "tail", 0, "Hips"), ("LeftEar", "ear", 1, "Head"), ("RightEar", "ear", -1, "Head")):
         names = [f"{stem}{k}" for k in range(1, len(by) + 1) if f"{stem}{k}" in by]

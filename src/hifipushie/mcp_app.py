@@ -212,7 +212,7 @@ TOOL_GROUPS: dict[str, dict] = {
                           "(never press), bake colour from the point cloud's renders, rigid rig with numeric tests",
                  "tools": ["hardsurf_start", "hardsurf_frame", "hardsurf_look", "hardsurf_vote", "hardsurf_fit",
                            "hardsurf_build", "hardsurf_check", "hardsurf_bake", "hardsurf_rig", "hardsurf_disagree"]},
-    "retopo": {"subject": "retopo retopology retopologise retopologize topology cage fused pointcloud",
+    "retopo": {"subject": "retopo retopology retopologise retopologize topology cage fused pointcloud quadruped",
                "workflow": "Artist retopo (a fused concept sculpt -> a game character): retopo_start -> study "
                            "(retopo_look, retopo_slices, retopo_measure) -> retopo_clean -> retopo_repose (limbs out for the bind) -> eyes / props (retopo_fit, "
                            "retopo_fit_cylinder, retopo_primitives) -> retopo_cage (your cage as code) -> retopo_press -> "
@@ -221,7 +221,7 @@ TOOL_GROUPS: dict[str, dict] = {
                "steps": ["retopo_start", "retopo_slices", "retopo_clean", "retopo_repose", "retopo_cage", "retopo_press", "retopo_bake", "retopo_fill",
                          "retopo_assemble", "retopo_armature", "retopo_rom", "retopo_lod", "retopo_report"],
                "about": "artist-style retopology of a fused concept sculpt (oxidegen make_point_cloud): your own cage of "
-                        "loops, pressed, baked, rigged and range-of-motion checked",
+                        "loops, pressed, baked, rigged (two legs, or any named skeleton: an animal) and range-of-motion checked",
                "tools": ["retopo_start", "retopo_clean", "retopo_repose", "retopo_look", "retopo_slices", "retopo_measure", "retopo_check", "retopo_fit", "retopo_fit_cylinder", "retopo_primitives", "retopo_cage", "retopo_press", "retopo_bake", "retopo_fill", "retopo_assemble", "retopo_compare", "retopo_armature", "retopo_rom", "retopo_lod", "retopo_report"]},
     "clutter": {"subject": "clutter rock boulder pebble log driftwood litter debris", "entry": "make_clutter",
                 "about": "ground clutter kits (rocks, logs, leaves ...) for terrain",

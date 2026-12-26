@@ -16,6 +16,7 @@ import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
+import artretopo_animal as ANIMAL
 import artretopo_posefit as FIT
 import artretopo_skin as SK
 import blender_artretopo_common as C
@@ -27,6 +28,8 @@ def expand(spec, J, rig, HELP, PFX):
     """the clavicle's share (an arm turned past 60 deg about a world axis) and the half-angle helpers. An AIMED bone
     is resolved in set_pose from its CURRENT direction (a child's rest direction is wrong once its parent moved) and
     takes no clavicle share (it pulls an aimed arm inward); its helper turns half the aim there."""
+    if "skeleton" in J["joints"]:                 # no clavicle and no helpers: the bones as they were given
+        return list(spec)
     out = []
     clav = J.get("clavicle", 0.3)
     for bn, ax, deg in spec:
@@ -147,6 +150,15 @@ def measure(body, R):
                 min_ratio=round(min(ratio), 3), max_ratio=round(max(ratio), 3), seam_gap_mm=seam_gap(co, R)), ratio
 
 
+# where each pose is seen from; a four-legged body from its side, and from its left front: its left legs are the ones that move
+VIEWS = {"person": {"front": (0, -1, 0), "3q": (-0.9, -1, 0.35)}, "animal": {"side": (1, 0, 0), "3q": (0.9, -1, 0.35)}}
+
+
+def width(R, given) -> float:
+    """how wide the camera sees: by the height for a person, by the longest side for a body that may be longer than it is tall"""
+    return 1.25 * max(b - a for a, b in zip(R.lo, R.hi)) if given else 1.45 * (R.hi[2] - R.lo[2])
+
+
 def spec_of(v):
     """a pose from JSON: [[bone, [axis], degrees] | [bone, "lx", degrees] | [bone, "aim", [direction]], ...]"""
     return [(b, a if a in ("aim", "lx") else tuple(a), tuple(d) if a == "aim" else float(d)) for b, a, d in v]
@@ -157,7 +169,7 @@ def run(J, sc, rig, body, LODS, props, BONES, HELP, PFX, poses, wheel=None):
     D = J["dir"]; R = Rest(body); globals()["_REST"] = R
     H = R.hi[2] - R.lo[2]; ctr = [(a + b) / 2 for a, b in zip(R.lo, R.hi)]
     sh = C.workbench(sc, 520, colour="TEXTURE"); sh.show_cavity = False
-    cam = C.ortho_camera(sc, 1.45 * H)
+    given = J["joints"].get("skeleton"); cam = C.ortho_camera(sc, width(R, given))
     res = {}; RL = [Rest(o) for o in LODS]
     for o in LODS:                  # LOD1 has its own pictures below
         o.hide_render = True
@@ -170,15 +182,15 @@ def run(J, sc, rig, body, LODS, props, BONES, HELP, PFX, poses, wheel=None):
             r["lod1_turned_over"] = sum(turned_over(o, rig, q, posed(o))[0] for o, q in zip(LODS, RL))
             r["lod1_seam_gap_mm"] = max(seam_gap(posed(o), q) for o, q in zip(LODS, RL))
         res[name] = r; print("POSE", name, r)
-        for vn, d in (("front", (0, -1, 0)), ("3q", (-0.9, -1, 0.35))):
+        for vn, d in VIEWS["animal" if given else "person"].items():
             C.aim(cam, ctr, d); sc.render.filepath = f"{D}/rom_{name}_{vn}.png"; bpy.ops.render.render(write_still=True)
     if LODS and J.get("lod_renders", True):
-        for nm in [n for n in ("rest", "arms_side_80", "knee_up_100", "mouth_open_20") if n in poses]:
+        for nm in [n for n in (["rest", *ANIMAL.attach(given)[1:4]] if given else ("rest", "arms_side_80", "knee_up_100", "mouth_open_20")) if n in poses]:
             set_pose(rig, poses[nm], J, BONES, HELP, PFX)
             for o in sc.objects:
                 if o.type == "MESH":
                     o.hide_render = not (o in LODS or o in props)
-            C.aim(cam, ctr, (-0.9, -1, 0.35)); sc.render.filepath = f"{D}/lod1_{nm}.png"; bpy.ops.render.render(write_still=True)
+            C.aim(cam, ctr, VIEWS["animal" if given else "person"]["3q"]); sc.render.filepath = f"{D}/lod1_{nm}.png"; bpy.ops.render.render(write_still=True)
         for o in sc.objects:
             if o.type == "MESH":
                 o.hide_render = o in LODS
@@ -188,6 +200,9 @@ def run(J, sc, rig, body, LODS, props, BONES, HELP, PFX, poses, wheel=None):
 
 def close_framing(J, H):
     """close-up views from the joints (left side, +x): (direction, target, ortho scale) per pose"""
+    if "skeleton" in J["joints"]:
+        R = globals()["_REST"]; size = max(b - a for a, b in zip(R.lo, R.hi))
+        return {k: (d, Vector(T), s) for k, (d, T, s) in ANIMAL.close(J["joints"]["skeleton"], size).items()}
     jt = {k: Vector(v) for k, v in J["joints"].items() if isinstance(v, (list, tuple)) and len(v) == 3
           and all(isinstance(x, (int, float)) for x in v)}
     sh, el, kn = jt["shoulder"], jt["elbow"], jt["knee"]

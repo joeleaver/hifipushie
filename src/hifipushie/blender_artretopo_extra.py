@@ -9,6 +9,7 @@ import numpy as np
 
 import artretopo_extra as EXTRA
 import blender_artretopo_skin as SKIN
+from artretopo_skeleton import hanging
 
 
 def _table(body, names):
@@ -41,7 +42,10 @@ def lay(body, JT, G, look, PFX) -> dict:
             todo += [([s + stem], t[:, None], "Head") for s, sg in EXTRA.SIDES for t in [drawn(group, sg)] if t is not None]
     for bones, share, home in todo:
         names, W = _table(body, [PFX + b for b in bones] + [PFX + home]); at = names.index
-        leave = [at(n) for n in names if home == "Hips" and n[len(PFX):].startswith(("LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"))]
+        if "skeleton" in JT:
+            legs = hanging(JT["skeleton"], home); leave = [at(n) for n in names if n in legs]
+        else:
+            leave = [at(n) for n in names if home == "Hips" and n[len(PFX):].startswith(("LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"))]
         SKIN.write(body, names, EXTRA.give(W, [at(PFX + b) for b in bones], share, at(PFX + home), leave))
         said[bones[0]] = int((share.sum(1) > 1e-3).sum())
     return said

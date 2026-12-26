@@ -41,13 +41,13 @@ def views(name: str, *a, **k) -> tuple[Path, str]:
 def views_in(d: Path, mesh: str = "high", views=("front", "side", "top"), centre=None, scale=None, step: float = 0.05,
              style: str = "colour", over: str | None = None, res: int = 768, folds: bool = False) -> tuple[Path, str]:
     """any folder with a high.ply (a hard-surface object's: tools_hardsurf; it has no record of sculpts)"""
-    from .artretopo_steps import GB, blender, framing
+    from .artretopo_steps import GB, blender, framing, turned
     src = _mesh_path(d, mesh)
     fr = framing(d)
     centre = list(centre) if centre is not None else fr["centre"]; scale = float(scale or fr["scale"])
     out = d / "study" / f"{mesh}_{style}"; out.parent.mkdir(exist_ok=True)
     job = {"mesh": str(src), "style": style, "views": list(views), "centre": centre, "scale": scale, "res": res,
-           "out": str(out)}
+           "out": str(out), "turned": turned(d, src.name)}
     if over:
         job["over"] = str(_mesh_path(d, over))
     if folds:

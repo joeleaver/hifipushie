@@ -17,23 +17,24 @@ from .artretopo_state import Run
 FILES = ("final.glb", "rigged.glb", "lod1_rigged.glb", "bake_sheet.jpg", "close_custom.jpg", "rom_sheet.jpg",
          "close_rom.jpg", "close_mouth.jpg", "close_lids.jpg", "final_cmp.jpg", "wire_sheet.jpg",
          "rom.json", "rom_final.txt", "press.json", "bake.json", "cage_check.json", "joints.json",
-         "props.json", "cage.py")
+         "props.json", "cage.py", "painted.glb")
 NEED = ("final.glb", "rigged.glb", "lod1_rigged.glb", "rom_sheet.jpg", "final_cmp.jpg", "rom.json")
 
 
 def write(name: str, decisions: str, out_dir: str | None = None) -> str:
     r = Run.open(name); d = r.w; out = Path(out_dir) if out_dir else d / "report"
-    miss = [f for f in NEED if not (d / f).exists()]
+    rigged = json.loads((d / "rig.json").read_text()) if (d / "rig.json").exists() else {}; lod = not rigged or bool(rigged.get("lods"))       # (pressed with after=0 there is none)
+    miss = [f for f in NEED if not (d / f).exists() and (lod or f != "lod1_rigged.glb")]
     if miss:
-        raise ValueError(f"not finished: {miss} missing (press, bake, fill, assemble, rig, rom, lod first)")
+        raise ValueError(f"not finished: {miss} missing (press, bake, fill, assemble, compare, rig, rom, lod first)")
     from .artretopo_steps import left_out, shipped_rig
-    shipped_rig(d); made.require(d, "final", "rom", "lod", strict=True)      # one character: every file of the same cage
+    shipped_rig(d); made.require(d, "final", "rom", *(["lod"] if lod else []), strict=True)      # one character: every file of the same cage
     if len(decisions.strip()) < 200:
         raise ValueError("decisions: write the log (what you read off the sculpt, every loop decision and why, what "
                          "you changed after each look, what is still wrong): a few paragraphs at least")
     out.mkdir(parents=True, exist_ok=True)
     copied = []
-    for f in FILES + tuple(p.name for p in sorted(d.glob("cage_v*.py"))):
+    for f in [f for f in FILES if lod or f != "lod1_rigged.glb"] + list(p.name for p in sorted(d.glob("cage_v*.py"))):
         if (d / f).exists():
             shutil.copy(d / f, out / f); copied.append(f)
     first = r.state["sculpts"][r.origin()]          # the check of the sculpt as it came, and how this one was made from it
@@ -51,7 +52,8 @@ def write(name: str, decisions: str, out_dir: str | None = None) -> str:
          f"out of the sculpt's reach {press.get('unreached', '-')}",
          f"- bake: invented verts {bake.get('invented_verts')}, thin verts {bake.get('thin_verts')}, props {bake.get('props')}",
          f"- rig: {rom.get('rig', {}).get('bones')} bones, helpers {rom.get('rig', {}).get('helpers')}, jaw verts "
-         f"{rom.get('rig', {}).get('jaw_verts')}, props on {rom.get('rig', {}).get('props')}", "",
+         f"{rom.get('rig', {}).get('jaw_verts')}, props on {rom.get('rig', {}).get('props')}", *([] if lod else ["- no LOD1: the rig has none"]),
+         *(f"- range of motion not run: {s}" for s in rom.get("skipped", [])), "",
          "| pose | turned over (seen; LOD1) | folds | squashed < 0.5 | stretched > 1.8 | min | max | seam gap mm (LOD1) |", "|---|---|---|---|---|---|---|---|"]
     for k, v in rom.get("poses", {}).items():
         L.append(f"| {k} | {v.get('turned_over', '-')} ({v.get('turned_over_seen', '-')}; {v.get('lod1_turned_over', '-')}) | {v['folds']} | {v['squashed']} | {v['stretched']} | {v['min_ratio']} | {v['max_ratio']} | {v.get('seam_gap_mm', '-')} ({v.get('lod1_seam_gap_mm', '-')}) |")

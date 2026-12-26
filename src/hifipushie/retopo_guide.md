@@ -60,10 +60,11 @@ Horizontal ring directions: `az(deg)`, 0 = front (-y), 90 = +x side, 180 = back,
    (back to the concept's pose, reposed characters), arms forward, knee up, crouch, head turn. Fix what tears in the
    cage. STOP-LOSS: two rounds per fault at most; a third means the attachment itself is wrong: rethink it from the
    structure (where the root runs, what is invented), never another nudge of the same loops or a weight knob.
+   On four legs the same test is the front leg forward and folded, the hind leg back and folded, the neck down.
 6. `retopo_bake` (UVs from your seams, raw normal + colour bakes and masks) -> `retopo_fill` (the repairs) ->
    `retopo_assemble` (final.glb, shown beside the sculpt). `retopo_compare` renders any result beside the sculpt from
    any view; `retopo_look(mesh="final", style="flat")` shows the maps alone.
-7. `retopo_armature(name, joints)`: the skeleton from your joints, weights, LOD1 weights -> rigged.glb.
+7. `retopo_armature(name, joints)` (an animal: `bones`): the skeleton from your joints, weights, LOD1 weights -> rigged.glb.
 8. `retopo_rom`: the range of motion (20 standard poses, or yours): numbers, a sheet, close-ups (red faces: edges
    squashed below half or stretched past 1.8 x their rest length). Fix the worst pose at its cause (a loop, a joint,
    a pin), not with a weight knob.
@@ -456,6 +457,8 @@ the bake finds nothing there: move the cage nearer. `levels=0` presses a cage th
 - `head=[x, y, z]` frames the head close-up when the default (the top third's centre) misses it.
 
 ## Rig (`retopo_armature`)
+This is the two-legged rig. AN ANIMAL, any number of legs, or a skeleton a game has already: `bones=[...]`, guide(topic="retopo_animals").
+
 Joints you give (metres, LEFT side for paired joints; read them off slices and side views; inside the body, at the
 joint's pivot, not on the surface): hips, spine, spine1, spine2, neck, head, head_top, clavicle, shoulder, elbow,
 wrist, hand_end, hip, knee, ankle, toe, toe_end; for a mouth: jaw (the hinge, under the ear) and jaw_tip (the chin).
@@ -521,6 +524,7 @@ down, the hand aimed over the rim) and a search over the fingers' curl (the tips
 wheel is drawn only in that pose. Never hand-set grip angles.
 
 ## Range of motion (`retopo_rom`)
+(A skeleton given as `bones` has poses of its own: guide(topic="retopo_animals").)
 EVERY ARM POSE IS AIMED (a direction in the world, not a turn from the bind), so an A-pose bind and an arms-down bind
 are asked for the same motion; arms_down (reposed characters only) aims each arm back where the concept drew it.
 `poses=["attach"]` runs the attachment test (arms_up_150, arms_down, arms_forward_90, knee_up_100, crouch,
@@ -747,7 +751,8 @@ front / side / top sheet. The rebuilt skin takes its colour from the rim round i
 the sides if the character is patterned there (a soft shade of the old join can stay).
 
 ### `retopo_armature`
-`retopo_armature(name, joints, helpers=["Arm","ForeArm"])`: see Rig (optional joints: jaw + jaw_tip, fingers, neck_ramp, tail,
+`retopo_armature(name, joints=None, helpers=["Arm","ForeArm"], bones=None, mesh=None, rides=None, facing="+z")`: `joints` for two legs, `bones` (with
+mesh, rides, facing) for anything else: guide(topic="retopo_animals"). `joints`: see Rig (optional joints: jaw + jaw_tip, fingers, neck_ramp, tail,
 ears, lids). ~1 minute. Rigs final.glb, else low_uv.glb
 (the raw bake: a trial only, with a `warning`; retopo_lod and retopo_report refuse it), when made from the low.ply there
 now; else the pressed cage itself (low.ply, its pressed parts and lod1.ply: the EARLY rig for the

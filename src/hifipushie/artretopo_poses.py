@@ -10,14 +10,17 @@ A turn from the bind is not: with the arms already 65 deg out, "arms_side_80" as
 ~145 deg, and "arms_forward_90" swung a raised arm across the chest (Max, 2026-12-21). The director's limits
 (2026-11-17): arms "up" = each arm AIMED 30 deg off vertical, out to the side (straighter clips the head).
 arms_down is the concept's pose: the arm turned back to where the sculpt had it before the repose (only when the
-character was reposed: for an arms-down bind it is the rest pose)."""
+character was reposed: for an arms-down bind it is the rest pose).
+A skeleton given as named bones (joints "skeleton") has its own poses: artretopo_animal."""
 from __future__ import annotations
 
 import math
 
 try:
+    from . import artretopo_animal as animal
     from . import artretopo_extra as extra
 except ImportError:                                 # inside Blender the modules lie side by side
+    import artretopo_animal as animal
     import artretopo_extra as extra
 
 
@@ -88,8 +91,10 @@ def arms_down(joints: dict, bind: dict | None) -> list:
     return _pair("Arm", left)
 
 
-def mirrored(spec) -> list:
-    """the same pose on the other side: Left <-> Right, directions and turns reflected in x = 0"""
+def mirrored(spec, joints: dict | None = None) -> list:
+    """the same pose on the other side: Left <-> Right (or the given skeleton's own pairs), directions and turns reflected in x = 0"""
+    if "skeleton" in (joints or {}):
+        return animal.mirrored(spec, animal.pairs(joints["skeleton"]))
     out = []
     for bone, ax, v in spec:
         b = "Right" + bone[4:] if bone.startswith("Left") else "Left" + bone[5:] if bone.startswith("Right") else bone
@@ -104,6 +109,8 @@ def mirrored(spec) -> list:
 def standard(joints: dict, bind: dict | None = None) -> dict:
     """the standard poses for this rig: POSES (mouth_open_20 only with a jaw) + arms_down when it was reposed + those of its
     tail, ears and lids (artretopo_extra.poses: joints as `resolve` gave them)"""
+    if "skeleton" in joints:
+        return animal.poses(joints["skeleton"])[0]
     out = {k: v for k, v in POSES.items() if k != "mouth_open_20" or "jaw" in joints}
     down = arms_down(joints, bind)
     if down:
@@ -114,11 +121,21 @@ def standard(joints: dict, bind: dict | None = None) -> dict:
     return {**out, **swung}
 
 
+def attach(joints: dict) -> list:
+    """the attachment poses' names"""
+    return animal.attach(joints["skeleton"]) if "skeleton" in joints else ATTACH
+
+
+def gate(joints: dict) -> set:
+    """the poses after which the cage counts as tested (artretopo_made.attached)"""
+    return animal.gate(joints["skeleton"]) if "skeleton" in joints else {"arms_up_150", "knee_up_100"}
+
+
 def expand_names(want, joints: dict, bind: dict | None = None) -> list:
     """pose names as given, "attach" expanded to the attachment poses this rig has (arms_down only when reposed)"""
-    std = standard(joints, bind); out = []
+    std = standard(joints, bind); out = []; test = attach(joints)
     for p in want:
-        for q in ([a for a in ATTACH if a in std] if p == "attach" else [p]):
+        for q in ([a for a in test if a in std] if p == "attach" else [p]):
             if isinstance(q, dict) or q not in out:          # each named pose once; custom pose specs pass through
                 out.append(q)
     return out

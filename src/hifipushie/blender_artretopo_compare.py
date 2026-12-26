@@ -1,7 +1,7 @@
 """Artist retopo: the sculpt beside the result, rendered alike (Cycles, sun + sky, orthographic).
     blender -b --factory-startup --python blender_artretopo_compare.py -- job.json
 job: dir, result (final.glb | rigged.glb | lod1_rigged.glb | low.ply ...), views [{name, view: [dx, dy, dz], target,
-scale}], res, samples. Writes fin_<name>_high.png and fin_<name>_final.png per view."""
+scale}], res, samples, turned (the result faces -z: turned back). Writes fin_<name>_high.png and fin_<name>_final.png per view."""
 import os
 import sys
 
@@ -15,6 +15,8 @@ sc = C.reset()
 res = J.get("result", "final.glb")
 if res.endswith(".glb"):
     bpy.ops.import_scene.gltf(filepath=f"{D}/{res}")
+    if J.get("turned"):
+        C.turn_back(sc)
     parts = [o for o in sc.objects if o.type == "MESH" and (res.startswith("lod1") or not o.name.startswith("lod"))]
 else:
     parts = [C.load_ply(f"{D}/{res}", "result")]

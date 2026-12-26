@@ -48,7 +48,7 @@ def start(name: str, mesh: str, concept: str | None = None, align: bool = True) 
     is, with everything made from it; one that a clean, a repose or an alignment made is never aligned again."""
     src = Path(mesh)
     if src.suffix.lower() != ".ply":
-        raise ValueError("mesh: give the fused sculpt as PLY (oxidegen make_point_cloud's mesh_ply file)")
+        raise ValueError("mesh: give the fused sculpt as PLY (oxidegen make_point_cloud's mesh_ply file; a library version's is \"<version id>/mesh_ply\")")
     if not src.is_file():
         raise ValueError(f"mesh: no file {src}")
     r = Run(folder(name)); old = r.cur; m = Mesh.load(src)
@@ -201,8 +201,8 @@ def cage(name: str, code: str, part: str | None = None) -> dict:
         raise ValueError(f"cage v{n} refused: {len(passed)} closed body cages (v{', v'.join(map(str, passed))}) and the "
                          "attachments never moved. Press one, rig it "
                          "(retopo_armature works on the pressed cage, no bake) and run retopo_rom poses=[\"attach\"] "
-                         "(arms up 30 deg off vertical, arms down, arms forward, knee up, crouch, head turn) first: the "
-                         "shoulder and hip roots decide the cage, and every round spent on a cage they will tear is lost.")
+                         "(a person: arms up 30 deg off vertical, arms down, arms forward, knee up, crouch, head turn; an animal: each leg "
+                         "reached out and folded, the neck down) first: the shoulder and hip roots decide the cage, and every round spent on a cage they will tear is lost.")
     (d / f"{stem}_v{n}.py").write_text(code)
     low, read = _watched(d / "low.ply") if not made.fault(d, "low") else (None, [])
     from . import artretopo_repose as RP

@@ -250,19 +250,23 @@ def retopo_compare(name: str, result: str = "final.glb", views: list[dict] | Non
 
 # ---- rig, range of motion, LOD1, report
 @mcp.tool(structured_output=False)
-def retopo_armature(name: str, joints: dict, helpers: list[str] | None = None) -> str:
-    """Build the Mixamo armature of a retopo character from your joints (LEFT side for paired joints; jaw + jaw_tip add
+def retopo_armature(name: str, joints: dict | None = None, helpers: list[str] | None = None, bones: list[dict] | None = None,
+                    mesh: str | None = None, rides: list[dict] | None = None, facing: str = "+z") -> str:
+    """Rig a retopo character. A person: `joints`. AN ANIMAL, or any skeleton you have: `bones` [{name, parent, head: [x, y, z], tail?}]
+    (z up, facing -y, left +x), kept exactly in the file; with it mesh (final.glb finished elsewhere), rides (loose pieces
+    on a bone) and facing ("-z"): guide(topic="retopo_animals").
+    joints: build the Mixamo armature (LEFT side for paired joints; jaw + jaw_tip add
     a Jaw bone; optional "tail": [points], "ears": [points], "lids": {axis, upper: {shut, wide}, lower}), weight it (bone heat, half-angle helpers, the cage's jaw group, empty vertices from their
     neighbours, at most four bones a vertex, a UV seam's two sides alike; the shares then worked out over all the test poses), parent the accessories, weight LOD1; write rigged.glb and rigged.blend. Details: guide(topic="retopo_armature")."""
     from . import artretopo_steps as S
-    return _txt(S.rig(name, joints, tuple(helpers) if helpers else S.HELPERS)) + "\nnext: retopo_rom"
+    return _txt(S.rig(name, joints, tuple(helpers) if helpers else None, bones=bones, mesh=mesh, rides=rides, facing=facing)) + "\nnext: retopo_rom"
 
 
 @mcp.tool(structured_output=False)
 def retopo_rom(name: str, poses: list | None = None, clavicle: float = 0.3, close: dict | None = None,
                close_ups: bool = True):
     """Range of motion of a retopo character: pose, measure (triangles turned over, folds, edges squashed < 0.5 / stretched > 1.8, how far a UV seam opens; do the eyelids shut) and render every pose
-    (the standard 20, or names and your own {name: [[bone, [axis], deg] | [bone, "aim", [dir]], ...]}); close-ups in
+    (the standard 20, an animal's own ~30 (legs, neck, spine, tail, trot, leap), or names and your own {name: [[bone, [axis], deg] | [bone, "aim", [dir]], ...]}); close-ups in
     clay with bad faces red (standard and / or close={name: {view, target, scale}}). Details: guide(topic="retopo_rom")."""
     from . import artretopo_steps as S
     rom = S.rom(name, poses, clavicle, close, close_ups)
