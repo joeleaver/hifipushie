@@ -6,7 +6,8 @@ import copy
 import numpy as np
 
 from .spec import SpecError, euler_matrix
-from .assemble import _euler_of, _r, select
+from .assemble import _r, select
+from .assemble_move import LENGTHS, middle, turned
 from .assemble_shapes import _deformed
 
 # ---- prefabs ---------------------------------------------------------------------------------------------------
@@ -69,7 +70,7 @@ def _place(s: dict, inst: str, d: dict) -> None:
             nb["targets"] = [nm(t) for t in b["targets"]]
         s["bones"][nm(bn)] = nb
     for bn, bl in local["blobs"].items():
-        nb = {**bl, "part": part_of(bl), "tags": [*bl.get("tags", []), *tags], "instance": inst, "local": frame_of(bn)}
+        nb = {**turned(f"{inst}/{bn}", bl, R, sc, to=at), "part": part_of(bl), "tags": [*bl.get("tags", []), *tags], "instance": inst, "local": frame_of(bn)}
         a = bl.get("at", [0, 0, 0])
         if isinstance(a, str):
             nb["at"] = nm(a)
@@ -80,9 +81,8 @@ def _place(s: dict, inst: str, d: dict) -> None:
         if "offset" in bl:
             nb["offset"] = _r(R @ (sc * np.asarray(bl["offset"], float)))
         nb["size"] = _r(sc * np.asarray(bl.get("size", [0.05] * 3), float))
-        nb["rot"] = _euler_of(R @ euler_matrix(bl.get("rot", [0, 0, 0])))
         for k in ("blend", "join", "round", "hollow"):
-            if bl.get(k) is not None:
+            if bl.get(k) is not None and k not in LENGTHS.get(bl.get("shape"), ()):
                 nb[k] = float(bl[k]) * sc
         if bl.get("group"):
             nb["group"] = nm(bl["group"])
@@ -111,7 +111,7 @@ def _arrays(s: dict):
                 copies = [(np.eye(3), np.zeros(3), 1.0)]
                 centre = (a0 + b0) / 2
             else:
-                centre = _blob_centre(s, name, el)
+                centre = middle(s, name, el)
                 copies = [(np.eye(3), np.zeros(3), 1.0)]
             for st in steps:
                 copies = _step(name, st, copies, centre)
@@ -146,12 +146,11 @@ def _arrays(s: dict):
                         if varied:
                             s["blobs"][name] = {**base, **varied}
                         continue
-                    c = {**base, **varied}
                     moved = centre + t  # rotations turn about the centre (or pivot, folded into t)
+                    c = turned(name, {**base, **varied}, R, f, _own_middle(base, s, centre), moved)
                     c["at"] = _r(moved)
                     c.pop("offset", None)
                     c["size"] = _r(np.asarray(c.get("size", [0.05] * 3), float) * f)  # varied size, if any
-                    c["rot"] = _euler_of(R @ euler_matrix(base.get("rot", [0, 0, 0])))
                     s["blobs"][cn] = c
     for name, el in list((s.get("bones") or {}).items()):
         if "between" in el:
@@ -235,12 +234,12 @@ def _draw(rng, lo_hi, name: str, key: str):
     return round(float(rng.uniform(lo, hi)), 6)
 
 
-def _blob_centre(s: dict, name: str, el: dict) -> np.ndarray:
+def _own_middle(bl: dict, s: dict, centre: np.ndarray) -> np.ndarray:
+    """the array's centre in the frame a blob's own points are written in: a sweep's is the world, the others' starts at its "at\""""
     from .spec import resolve_point
-    try:
-        return resolve_point(s, el.get("at", [0, 0, 0])) + np.asarray(el.get("offset", [0, 0, 0]), float)
-    except SpecError as e:
-        raise SpecError(f"blob {name!r}: an array needs its position resolvable from plain joints ({e})")
+    if bl.get("shape") == "sweep":
+        return centre
+    return centre - resolve_point(s, bl.get("at", [0, 0, 0])) - np.asarray(bl.get("offset", [0, 0, 0]), float)
 
 
 def _step(name: str, st: dict, copies: list, centre: np.ndarray) -> list:

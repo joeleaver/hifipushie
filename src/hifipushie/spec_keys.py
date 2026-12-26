@@ -4,7 +4,9 @@ Why: paint, style, walls and scatter refuse an unknown key with the list of the 
 the first things an agent writes, took any key in silence: "sizee", "radius", "offest" saved, compiled and built a
 default-sized ellipsoid at the origin of its joint, and nothing said why the edit changed nothing. The lists are every
 key the code reads off these elements (spec.py's compile and its shapes, softforms.py, sheet.py, assemble_*.py); on
-2026-11-12 all 21,751 saved specs (models and their histories) used only keys from them, so the refusal breaks none.
+2026-11-12 all 21,751 saved specs (models and their histories) used only keys from them, so the refusal broke none of those.
+They held no outline, no text and only expanded sweeps, though, so those shapes' own documented keys were refused until 2026-12-26; a
+test now holds every key a shape's code reads to the list.
 
 check(spec): SpecError naming the element, the key, the nearest known key and the list. Run by store.validate on the
 spec as written (before kits, strokes and anatomy expand it: what they generate is theirs). The elements inside
@@ -32,7 +34,9 @@ BLOB_KEYS = (
     "spine", "curve", "stations", "root", "tip", "width_axis", "fold", "bend", "thickness", "hand",  # sheet
     "upper", "lower", "r", "width",                                               # lids
     "lean", "fall", "points", "spread", "spread_back", "gap", "stand_gap",        # collar
-    "path", "profile", "values", "lip", "mirror", "open_start",                   # sweep
+    "path", "N", "U", "profile", "values", "lip", "mirror", "open_start",         # sweep
+    "loops", "bevel", "grow",                                                     # outline (with depth, round)
+    "text", "font", "tracking", "align", "italic", "arc",                         # text (with height, and an outline's keys)
     "pts", "nrm", "depth", "height", "soft", "only")                              # displace, flatten
 KEYS = {"joints": ("joint", JOINT_KEYS), "bones": ("bone", BONE_KEYS), "blobs": ("blob", BLOB_KEYS)}
 

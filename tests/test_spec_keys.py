@@ -86,3 +86,11 @@ def test_the_elements_inside_a_prefab_are_checked_and_named_with_it():
     assert spec_keys.unknown(s) == [("blobs", "seat", "sizes", "chair")]
     with pytest.raises(specmod.SpecError, match=r"^prefab 'chair': blob 'seat': unknown key 'sizes' \(did you mean 'size'\?\)"):
         store.validate(s)
+
+
+def test_every_key_a_shape_reads_is_in_the_blob_list():
+    """"outline", "text" and "sweep" were refused although documented: loops, bevel, grow, text, font, N, U were in no list"""
+    import re
+    src = "".join((ROOT / "src/hifipushie" / f).read_text() for f in ("spec.py", "spec_parts.py", "spec_hands.py", "sheet.py", "softforms.py", "outline.py"))
+    keys = set(re.findall(r'\bbl\.get\("(\w+)"', src)) | set(re.findall(r'\bbl\["(\w+)"\]', src)) | set(re.findall(r'\bunit\("(\w+)"\)', src))
+    assert {"loops", "text", "font", "N", "U", "spine"} <= keys and keys <= set(spec_keys.BLOB_KEYS), keys - set(spec_keys.BLOB_KEYS)

@@ -17,7 +17,7 @@ from . import asset_split
 from .spec import SpecError
 from . import scene
 from .scene import _blender_live, blend_path, live_session
-from .scene_objects import objects, part_voxel
+from .scene_objects import objects, part_voxel, round_voxel
 
 def pull(name: str, log: list | None = None) -> dict:
     """Instance edits a person made in the scene, applied to the spec: from their running Blender when it has the
@@ -496,6 +496,6 @@ def slit_voxel(name: str, resolution: int = 256) -> float | None:
     ps = ctx["streams"].get(face.slit_part)
     if not ps:
         return None
-    pv, _ = part_voxel(ps, float(np.round(ctx["voxel"], 3)))
+    pv, _ = part_voxel(ps, round_voxel(ctx["voxel"], 3))
     own = ((spec.get("parts") or {}).get(face.slit_part) or {}).get("voxel")
     return min(pv, float(own)) if own else pv

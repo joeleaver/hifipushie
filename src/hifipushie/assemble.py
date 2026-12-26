@@ -17,7 +17,7 @@ blobs before kits and mirroring, so everything downstream (strokes, paint, parts
                after everything else is placed (on instances too, in order), and again whenever the support
                moves, so props stay put on furniture that's moved or resized. Prefab origins go on the floor.
   "array" on a bone or blob: {"count": n, "offset": [dx, dy, dz] (per copy), "rot": [deg] (per copy, about
-               "pivot", default the element's own centre), "jitter": {"offset": [jx, jy, jz], "rot": [deg],
+               "pivot", default the element's own centre: a sheet's or a sweep's is the middle of its spine or path), "jitter": {"offset": [jx, jy, jz], "rot": [deg],
                "size": fraction}, "seed": 0}, or a list of those for a grid (each applied to all copies so far).
                Per copy, "vary": {key: [lo, hi]} draws any numeric field (lists per component) from a range:
                {"r_a": [0.13, 0.17], "r_b": [0.10, 0.13], "bow": [[-0.02, -0.01], [0.02, 0.01]]}; "flip":
@@ -56,7 +56,8 @@ list of element names is taken (paint "near", a cut's "targets", delete with "ta
 
 Where the code is (split by responsibility, as C424): this module is the family's base and holds EVERY constant (set
 and read at assemble.NAME: C422). assemble_shapes: shapes: walls and their openings, a style's shape, deformed blobs.
-assemble_arrays: prefabs and arrays: placing a prefab's instance, arrays between and along, steps. assemble_place:
+assemble_arrays: prefabs and arrays: placing a prefab's instance, arrays between and along, steps. assemble_move: one blob
+turned and scaled, whatever its shape lies by (a sheet's spine, a sweep's path). assemble_place:
 placing on things: footprints, scatter, heights, clearance, supports, the top of what is below. assemble_weather:
 weather on instances and elements. assemble_expand: `expand`: a spec's prefabs, instances, arrays, walls and scatter
 made into its own blobs; placements.

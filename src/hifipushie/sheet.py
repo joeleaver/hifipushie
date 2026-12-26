@@ -93,7 +93,8 @@ def _rmf(T: np.ndarray, P: np.ndarray, W0: np.ndarray) -> np.ndarray:
     return W
 
 
-def sheet_params(name: str, bl: dict, base: np.ndarray, err) -> tuple[dict, np.ndarray, np.ndarray]:
+def _curve(name: str, bl: dict, base, err) -> dict:
+    """the spine as given, checked: the curve _spine_eval reads"""
     try:
         pts = np.array(bl.get("spine") or [], float) + base
     except (TypeError, ValueError):
@@ -114,7 +115,26 @@ def sheet_params(name: str, bl: dict, base: np.ndarray, err) -> tuple[dict, np.n
         sp = {"kind": "spline", "k": k, "Y": pts, "M": np.stack([_natural(k, pts[:, j]) for j in range(3)], 1)}
     else:
         raise err(f"blob {name!r}: a sheet's curve is \"spline\" or \"bezier\"")
+    return sp
 
+
+def _axis(name: str, bl: dict, P: np.ndarray, err) -> np.ndarray:
+    """the width direction asked for, else the normal of the spine's best-fit plane"""
+    if bl.get("width_axis") is not None:
+        return np.array(bl["width_axis"], float)
+    _, sv, vt = np.linalg.svd(P - P.mean(0), full_matrices=False)
+    if sv[1] < 1e-3 * max(sv[0], 1e-12):
+        raise err(f"blob {name!r}: a straight spine needs a width_axis")
+    return vt[2]
+
+
+def width_axis(name: str, bl: dict, err) -> np.ndarray:
+    """the width direction a sheet is built with: what its copy must be given, turned, to be the same sheet turned"""
+    return _axis(name, bl, _spine_eval(_curve(name, bl, np.zeros(3), err), np.linspace(0.0, 1.0, _DENSE + 1))[0], err)
+
+
+def sheet_params(name: str, bl: dict, base: np.ndarray, err) -> tuple[dict, np.ndarray, np.ndarray]:
+    sp = _curve(name, bl, base, err)
     u = np.linspace(0.0, 1.0, _DENSE + 1)
     P, D, DD = _spine_eval(sp, u)
     sp_ = np.linalg.norm(D, axis=1)
@@ -127,15 +147,7 @@ def sheet_params(name: str, bl: dict, base: np.ndarray, err) -> tuple[dict, np.n
         raise err(f"blob {name!r}: the spine has no length")
     kappa = np.linalg.norm(np.cross(D, DD), axis=1) / sp_ ** 3
 
-    wa = bl.get("width_axis")
-    if wa is not None:
-        W0 = np.array(wa, float)
-    else:
-        X = P - P.mean(0)
-        _, sv, vt = np.linalg.svd(X, full_matrices=False)
-        if sv[1] < 1e-3 * max(sv[0], 1e-12):
-            raise err(f"blob {name!r}: a straight spine needs a width_axis")
-        W0 = vt[2]
+    W0 = _axis(name, bl, P, err)
     W0 = W0 - (W0 @ T[0]) * T[0]
     if np.linalg.norm(W0) < 1e-6:
         raise err(f"blob {name!r}: width_axis runs along the spine")

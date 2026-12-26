@@ -6,7 +6,8 @@ import copy
 import numpy as np
 
 from .spec import euler_matrix
-from .assemble import _euler_of, _r
+from .assemble import _r
+from .assemble_move import POINTS, middle, turned
 
 def _weathered(insts: dict, weather: list) -> dict:
     insts = copy.deepcopy(insts)
@@ -48,6 +49,21 @@ def _weather_instances(insts: dict, w: dict, i: int) -> None:
         d["at"], d["rot"] = _r(at), _r(rot)
 
 
+def _own_turn(s: dict, n: str, el: dict, R: np.ndarray, f: float) -> None:
+    """a blob turned and scaled about its own middle, in place; a sweep, which has no "at", takes the offset into its path too"""
+    by_points = el.get("shape") in POINTS; moved = np.asarray(el.get("offset", [0, 0, 0]), float)
+    if by_points and el["shape"] == "sweep":
+        if np.any(moved) or f != 1.0 or not np.allclose(R, np.eye(3)):
+            mid = middle(s, n, el); new = turned(n, el, R, f, mid, mid + moved); new.pop("offset", None); el.clear(); el.update(new)
+        return
+    if f == 1.0 and np.allclose(R, np.eye(3)):
+        return
+    mid = middle({}, n, {**el, "at": [0, 0, 0], "offset": [0, 0, 0]}) if by_points else np.zeros(3)
+    new = turned(n, el, R, f, mid); el.clear(); el.update(new)
+    if by_points:                                        # (its points now lie round 0: the middle goes into the offset)
+        el["offset"] = _r(moved + mid)
+
+
 def _weather_elements(s: dict, w: dict, i: int, instance_names: set) -> None:
     """Element-level weathering, for elements carrying the tags (not those that came from weathered instances:
     their instance moved as a whole)."""
@@ -70,11 +86,13 @@ def _weather_elements(s: dict, w: dict, i: int, instance_names: set) -> None:
             if kind == "blobs":
                 el["offset"] = _r(np.asarray(el.get("offset", [0, 0, 0]), float) + _u(rng, j.get("offset", 0.0))
                                   - np.array([0, 0, abs(float(rng.uniform(0, float(w.get("settle", 0.0)))))]))
+                R, f = np.eye(3), 1.0
                 if j.get("rot") or w.get("lean"):
-                    extra = _u(rng, j.get("rot", 0.0)) + np.r_[_u(rng, w.get("lean", 0.0))[:2], 0.0]
-                    el["rot"] = _euler_of(euler_matrix(extra) @ euler_matrix(el.get("rot", [0, 0, 0])))
+                    R = euler_matrix(_u(rng, j.get("rot", 0.0)) + np.r_[_u(rng, w.get("lean", 0.0))[:2], 0.0])
                 if j.get("size"):
-                    el["size"] = _r(np.asarray(el.get("size", [0.05] * 3), float) * (1 + rng.uniform(-1, 1) * float(j["size"])))
+                    f = 1 + rng.uniform(-1, 1) * float(j["size"])
+                    el["size"] = _r(np.asarray(el.get("size", [0.05] * 3), float) * f)
+                _own_turn(s, n, el, R, f)
             else:
                 if w.get("sag"):  # bows downward in the middle, by up to `sag`
                     bw, bh = el.get("bow", [0.0, 0.0]) if not isinstance(el.get("bow"), (int, float)) else [0.0, el["bow"]]

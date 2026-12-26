@@ -39,3 +39,9 @@ def fake_plant_export(name: str, out_dir: str | None = None, triangles: int | No
     (out / f"{name}.glb").write_bytes(b"glTF" + bytes(16))
     (out / f"{name}_bark_basecolor.png").write_bytes(b"\x89PNG fake")
     return f"exported {out / (name + '.glb')}"
+
+
+@mcp.tool(structured_output=False)
+def fake_reads(name: str, paint: dict) -> str:
+    """Read a file named deep inside an argument (a test stand-in for a paint layer's image, a hair spec's map)."""
+    return "read: " + Path(paint["layers"][0]["file"]).read_text()

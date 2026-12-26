@@ -38,6 +38,13 @@ def thinnest(ps: list) -> float:
     return float(t) if np.isfinite(t) else 0.05
 
 
+def round_voxel(v: float, places: int) -> float:
+    """A voxel in round figures (metres, to `places` decimals), so an edit that hardly changes it keeps the cache. One under the last
+    decimal keeps two figures of its own: rounded with the rest, a 5 cm piece's 0.2 mm voxel became 0 and a 20 cm piece's 0.6 mm became 1."""
+    v = float(v)
+    return float(np.round(v, places)) if v >= 10.0 ** -places else float(f"{v:.1e}")
+
+
 def part_voxel(ps: list, voxel: float) -> tuple[float, str]:
     """A scene part's voxel: fine enough for its thinnest element (2.5 voxels across its thinnest feature, 8
     along its whole length: a lantern's glass, a basin's wall), never coarser than the scene voxel nor finer than
@@ -53,7 +60,7 @@ def part_voxel(ps: list, voxel: float) -> tuple[float, str]:
     floor = voxel / 4
     if need < floor:
         why += f"; capped at {floor * 1000:.1f} mm"
-    return float(np.round(max(need, floor), 4)), why
+    return round_voxel(max(need, floor), 4), why
 
 
 def _split_plane(V, N, F, axis: int, value: float):
@@ -265,7 +272,7 @@ def objects(name: str, resolution: int = 256, log: list | None = None) -> tuple[
     log = [] if log is None else log
     spec = store.load(name)
     ctx = asset_split.split(spec, resolution, True, log, min_share=1)  # every instance its own movable object
-    vx = float(np.round(ctx["voxel"], 3))  # a round voxel: resolution edits that don't change it keep the cache
+    vx = round_voxel(ctx["voxel"], 3)  # a round voxel: resolution edits that don't change it keep the cache
     cache = store._dir(name) / "scene_cache"
     cache.mkdir(exist_ok=True)
     disk.touch(cache)  # (its last use: another process' sweep leaves it alone)
@@ -289,7 +296,7 @@ def objects(name: str, resolution: int = 256, log: list | None = None) -> tuple[
             own = [q for k in ctx["prefabs"][pf]["parts"] for q in ctx["streams"][k]]
             ext = float((np.max([q.hi for q in own if q.op == "add"], 0) -
                          np.min([q.lo for q in own if q.op == "add"], 0)).max())
-            fr = _frame(ps, min(vx, float(np.round(max(thinnest(own) / 2.5, ext / 400), 4))))
+            fr = _frame(ps, min(vx, round_voxel(max(thinnest(own) / 2.5, ext / 400), 4)))
         M0 = ctx["prefabs"][pf]["instances"][ctx["prefabs"][pf]["bake"]] if pf else None
         refine = (defs.get(key) or {}).get("refine") if pf is None else None
         face = None
