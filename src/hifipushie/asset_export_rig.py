@@ -130,7 +130,7 @@ def _correctives(ex):
         # worn over it, and the skin itself without its covered faces, reads them there. Creatures keep their own.
         person = correctives_fill.is_person(ex.spec)
         ex.corr_keys = cormod.keys(ex.rigged["bones"], person=person)
-        # the body's own part, as rig_skin.skin_parts names it. NOT spec.skin.part: that is where the skin SHADING goes,
+        # the body's own part: rig.skin_part, else the base mesh's own (spec.py's default is "body"). NOT spec.skin.part: that is where the skin SHADING goes,
         # and 124 saved people say "tongue" there (their bodies read the tongue's moves: none)
         body_ = (ex.spec.get("rig") or {}).get("skin_part") or (ex.spec.get("base") or {}).get("part") or "body"
         skins_ = [pn for pn in ex.rigged["weights"] if ex.origin.get(pn, pn) == body_ and pn in ex.skin_at] if person else []

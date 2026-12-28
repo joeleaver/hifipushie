@@ -8,8 +8,8 @@ best are solved for (a Poisson solve: gradient-domain deformation, Yu et al. 200
 away from the joint. The turns are given, not solved, so a tube cannot find the straw's kink that as-rigid-as-possible
 did (correctives.RELAX), and there is no edge to the region: the hold fades in.
 
-A knee and an elbow are bone under the skin: outside the bend their skin turns all at once and stretches over the
-bone's end (`corner`), or they round off like a hose."""
+A knee and an elbow are bone under the skin: outside the bend their skin turns suddenly (at one line; a deep-bent
+knee at two, with the kneecap between) and stretches over the bone's end (`corner`), or they round off like a hose."""
 from __future__ import annotations
 
 import numpy as np
@@ -18,7 +18,7 @@ from . import rig, rig_bend, rig_twist
 
 # {motion: (joint, axis, sign, key angles, the region's radius x the length of FILL_SEGMENT's bone, the turns' smoothing
 # length x that radius)}. "palm": the axis across the hand (index -> little finger knuckle); "hinge": the rest bend's
-# own. A shorter smoothing keeps a bony point (elbow, knee: with `corner`); 0.45 rounds (shoulder, wrist, hip).
+# own. A shorter smoothing keeps the bone's shape (elbow, knee: with `corner`); 0.45 rounds (shoulder, wrist, hip).
 FILL = {
     "Arm_raise": ("Arm", (0.0, 1.0, 0.0), -1.0, (45.0, 90.0, 125.0), 0.75, 0.45),
     "Hand_flex": ("Hand", "palm", 1.0, (60.0,), 0.40, 0.45),
@@ -35,8 +35,9 @@ CORNER = 3.0    # outside a hinge the skin is asked to stretch by this x what a 
 CORNER_DEG = 110.0  # (of a bend no sharper than this)
 CORNER_LEN = 1.8    # spread over this x the limb's radius each way along it,
 CORNER_TURN = 0.4   # and turns within this x the radius
-CAP = {"Leg": 0.75}  # a knee turns twice, half each time, this x the radius above and below the joint: the kneecap's flat
-#                      face lies between (one turn made a point of it on every build); an elbow is a point
+CAP = {"Leg": 0.75}  # a deep-bent knee turns twice, half each time, this x the radius above and below the joint: the
+#                      kneecap's flat face lies between (one turn made a point of it on every build); an elbow is a point
+CAP_DEG = (90.0, 130.0)  # none of it up to the first bend, all of it from the second: at 90 a knee is a plain corner
 MIDLINE = 0.04  # m each side of the body's middle over which a left and a right move share the skin
 HOLD = 40.0     # the hold at the region's rim, in units of 1 / radius^2 of vertex area
 OPEN = 0.35     # inside this x the radius nothing holds the skin
@@ -103,7 +104,7 @@ def corner(V: np.ndarray, M: np.ndarray, pivot: np.ndarray, up: np.ndarray, down
     """(turns, stretch, along) for `fill`: the skin over a bent knee or elbow, pulled long over the bone's end. up, down:
     unit directions of the parent's and the joint's segment at rest. A tube of radius r bent by t needs
     r (2 tan(t/2) - t) more skin outside for a full corner: CORNER x that is asked for at the outermost line, none at the
-    limb's sides, and the turns M there go from the parent's to the joint's within CORNER_TURN x r (cap: CAP)."""
+    limb's sides, and the turns M there go from the parent's to the joint's within CORNER_TURN x r (cap: CAP, CAP_DEG)."""
     from .correctives import _rot
     if np.linalg.norm(up + down) < 1e-6:  # a limb folded back on itself at rest has no outside
         return M, None, None
@@ -120,6 +121,7 @@ def corner(V: np.ndarray, M: np.ndarray, pivot: np.ndarray, up: np.ndarray, down
     side = np.clip((o - mid) / r, 0, 1)
     a = np.radians(min(deg, CORNER_DEG))
     s = CORNER * (2 * np.tan(a / 2) - a) / CORNER_LEN * side * (1 - rig_bend._sstep(np.abs(t) / (CORNER_LEN * r)))
+    cap = cap * float(np.clip((deg - CAP_DEG[0]) / (CAP_DEG[1] - CAP_DEG[0]), 0, 1))
     part = sum(rig_bend._sstep(((t + c * r) / (CORNER_TURN * r) + 1) / 2) for c in (cap, -cap)) / 2
     R = np.stack([_rot(axis, deg * x) for x in part])
     return M + np.sqrt(side)[:, None, None] * (R - M), s, u
