@@ -3,7 +3,8 @@
 MakeHuman's rest shoulders are high and level: the collar bones rise outward. A drop turns each collar bone down about its
 inner end (the breastbone stays) and takes the arm along unturned, so the arms keep their angle and only stand lower and
 a little further in; the skin between is rebuilt from its own rest edges (correctives_fill.fill). It runs on the finished
-template, after the head is seated: the head and its neck are not touched, nor is anything of a model without the key.
+template, after the head is seated: the head's own vertices are not touched
+(the bridge under its seam gives up to 8 mm), nor is anything of a model without the key.
 Set it with `lower`, which also moves arm joints the spec pins."""
 from __future__ import annotations
 

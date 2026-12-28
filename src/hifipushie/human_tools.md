@@ -30,8 +30,9 @@ style (source "human" only): a style sheet name ("human_feature", "human_cartoon
 "human_lowpoly": ROUND 0 values, not yet fitted to references) or base.style keys, e.g. {"eyes": 1.3, "human":
 {"head_size": 1.2, "nose": 0.4, "jaw": 0.2, "legs": 1.1, "limbs": 0.85}}: macro sliders that reshape the SAME mesh
 (head_size, cranium, eye_spacing, eye_height, nose, nose_width, jaw, chin, cheeks, mouth, mouth_height,
-exaggerate; legs, arms, torso, shoulders, hips, hands, feet, limbs, waist, chest), each clamped to a range tried
-on renders. A style is an artistic decision: shape is only part of it (shading, line and paint are not here).
+exaggerate; legs, arms, torso, shoulders, hips, hands, feet, limbs, waist, chest; shoulder_drop: degrees the collar
+bones turn down, 0..20, no effect where the model stores its own shoulder / elbow / wrist joints unless they are
+moved too: shoulderdrop.lower), each clamped to a range tried on renders. A style is an artistic decision: shape is only part of it (shading, line and paint are not here).
 Returns the body measured against the references for its age and sex.
 
 ### `measure_human`
