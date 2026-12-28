@@ -4,6 +4,7 @@
 # measured and sit here whole until the first --full + --recut replaces this list.
 tests/test_design_contract.py::test_alter_pattern_failing_after_the_draft_saves_nothing
 tests/test_diag_render.py::test_render_cases
+tests/test_earfold.py::test_a_hand_step_opens_the_ear_it_shut_and_says_so
 tests/test_face_ruler.py::test_observations_move_as_their_jacobian_says
 tests/test_face_ruler.py::test_reads_the_gaps_that_were_made
 tests/test_faceatlas.py::test_coupled_slider_recovered_from_a_render

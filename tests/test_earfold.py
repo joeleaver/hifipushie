@@ -141,6 +141,15 @@ def test_an_ear_shut_beside_one_that_came_crossed_is_said_and_left():
 
 
 @need_gnm
+def test_a_move_that_opens_the_old_fault_and_shuts_the_other_ear_opens_that_one():
+    c0, c = (2.0 * np.random.default_rng(i).normal(size=170) for i in (33, 12))
+    was, now = earfold.crossing_each(c0), earfold.crossing_each(c)
+    assert was["left"] and not was["right"] and now["right"] and not now["left"]
+    q, rep = earfold.after_move(c0, c)
+    assert earfold.crossing(q) == 0 and rep["shut"] == ["right"] and "both are open" in rep["say"] and "already crossed" not in rep["say"]
+
+
+@need_gnm
 def test_ears_the_move_shut_that_cannot_be_opened_are_said(monkeypatch):
     c = 2.0 * np.random.default_rng(6).normal(size=170)
     q, rep = earfold.after_move(np.zeros(170), c)

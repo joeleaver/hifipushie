@@ -131,8 +131,8 @@ def unfold(c) -> tuple:
 
 def after_move(c0, c) -> tuple:
     """(identity, report) of a move from c0 to c, judged ear by ear: only an ear that was open in c0 and is crossed in c is
-    this move's to open. Easing cannot be kept to one ear (module docstring), so: the other ear was open too: unfold(c),
-    both eased; it came already crossed: c as it is, and said, as opening the one would rewrite the other as much.
+    this move's to open. Easing cannot be kept to one ear (module docstring), so: the other ear is open in c or was in
+    c0: unfold(c), both eased; it came crossed and still is: c as it is, and said, as opening the one would rewrite the other as much.
     report: None where the move shut no ear, else unfold's with "shut" (the ears the move shut) and "ears" ({ear: pairs}
     in the identity returned)."""
     c = np.asarray(c, float)
@@ -142,11 +142,11 @@ def after_move(c0, c) -> tuple:
         return c, None
     pairs = lambda n: " and ".join(f"the {k} ear ({n[k]} crossing pairs of triangles)" for k in n if n[k])
     say = f"EARS: this step shut the inner folds of {pairs({k: now[k] for k in shut})}: "
-    old = [k for k in was if was[k]]
+    old = [k for k in was if was[k] and now[k]]     # (an old fault the same move opened is nobody's to protect)
     if old:
         n = sum(now.values())
         return c, {"crossing": n, "left": n, "share": 0.0, "ear_mm": 0.0, "shut": shut, "ears": now,
-                   "say": say + f"left as it is, because the {old[0]} ear came already crossed and GNM moves both ears alike (opening one "
+                   "say": say + f"left as it is, because the {old[0]} ear came already crossed ({now[old[0]]} pairs now) and GNM moves both ears alike (opening one "
                           "rewrites the other as much): look at the ears, or take a smaller move"}
     q, rep = unfold(c)
     left = crossing_each(q)
