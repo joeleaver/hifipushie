@@ -20,11 +20,13 @@ from pathlib import Path
 
 import numpy as np
 
-VERSION = 1                     # of the worker's method: part of every cache key
+VERSION = 2                     # of the worker's method: part of every cache key
 ENV = "HIFIPUSHIE_GOOGLE_GNM"
 ROOT = "/mnt/data/hifipushie/gnm4"      # holds env/ (its Python) and hf/ (gnm_head.npz, glr_large/)
 WORKER_GB = 4.0                 # a stage's declared peak
 TIMEOUT = 1800                  # seconds a stage may run
+UNSURE = 0.03                   # a picture is read when the network's median sigma is under this share of its points' span:
+#                                 faces 0.002-0.004 (a quarter of the picture wide, a true profile), no face or one missed > 0.3
 PRIOR = 0.01                    # Google's identity prior weight in its fit (its preset's own suits its GMR start)
 LENS_SD = 0.003                 # a KNOWN lens in a Google start's camera fit: held (block_in_start's own 5 % let two phone
 #                                 pictures drift to 0.67 x and 3.5 x their true focal length over a block-in)
@@ -148,20 +150,23 @@ def at_size(c, mean) -> np.ndarray:
 
 def start_identity(views: list, mean) -> dict:
     """{"c": the (170,) identity to start from, "size": what Google's fit made of the head's size against the class
-    mean's (taken out), "miss_px" (None = a picture its network read nothing in), "focals"}. views as block_in_start's, with "size"."""
+    mean's (taken out), "miss_px" (None = a picture its network found no face in: left out of the fit), "unread": those pictures, "focals"}.
+    views as block_in_start's, with "size"."""
     from . import humanfit_map
     pics = [v.get("image") for v in views]
-    if not all(pics):
+    if not pics or not all(pics):
         raise ValueError('block_in_start(start="google"): every view needs its picture ("image")')
     foc = [humanfit_map.lens_prior(v)[0] for v in views]
     read = [x is not None for x in landmarks(pics)]
     if not any(read):
         raise ValueError('block_in_start(start="google"): Google\'s network finds no face in any of these pictures; start="mean" needs no fit')
-    r = fit(pics, foc)
+    r = fit([p for p, ok in zip(pics, read) if ok], [f for f, ok in zip(foc, read) if ok])
+    miss = iter(r["miss_px"])
     c0 = r["identity"][:170]
     c = at_size(c0, mean)
     return {"c": c, "size": float(_size_dir() @ (c0 - np.asarray(mean, float))), "focals": foc,
-            "miss_px": [round(float(x), 2) if ok else None for x, ok in zip(r["miss_px"], read)]}
+            "miss_px": [round(float(next(miss)), 2) if ok else None for ok in read],
+            "unread": [Path(p).name for p, ok in zip(pics, read) if not ok]}
 
 
 # ---- its points as the joint solve's dense reads ----------------------------------------------------------------------
@@ -183,14 +188,16 @@ def _set(idx: tuple) -> dict:
 def landmarks(images: list) -> list:
     """Per picture {"xy": (L, 2) px, "sigma_mm": (L,), "set"}: what a point is trusted to at the head, SIG_MM by region
     over the root of the network's own weight (its least sure points go past face_ruler.DENSE_MAX_MM and are left out).
-    None for a picture in which the network has no point it trusts."""
+    None for a picture in which the network finds no face (UNSURE)."""
     _, lm, _ = _landmark_files(images)
     with np.load(lm) as z:
         idx, P, W = z["idx"].astype(int), np.asarray(z["points"], float), np.asarray(z["weights"], float)
+        unsure = np.asarray(z["unsure"], float)
     S = _set(tuple(int(i) for i in idx))
     base = np.array([SIG_MM.get(r, SIG_OTHER) for r in S["region"]])
     out = []
-    for xy, w in zip(P, W):
+    for xy, w, doubt in zip(P, W, unsure):
         top = float(np.nan_to_num(w).max())
-        out.append({"xy": xy, "sigma_mm": base / np.sqrt(np.maximum(np.nan_to_num(w) / top, 1e-6)), "set": S} if top > 0 else None)
+        out.append({"xy": xy, "sigma_mm": base / np.sqrt(np.maximum(np.nan_to_num(w) / top, 1e-6)), "set": S}
+                   if top > 0 and doubt < UNSURE else None)
     return out

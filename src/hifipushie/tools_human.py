@@ -236,7 +236,10 @@ def block_in_start(name: str, refs: str | list[dict], sex: str | float | None = 
            + f", age {s['age']:g}, "
            f"{head}, cameras {s['cameras']}, |c| {e['c_norm']:.2f}\n")
     if g:
-        txt += (f"GOOGLE'S FIT: its points missed by {', '.join('NO FACE FOUND' if x is None else f'{x:g}' for x in g['miss_px'])} px (median, per picture); its head size "
+        if g.get("unread"):
+            txt += (f"NO FACE FOUND by Google's network in {', '.join(g['unread'])}: left out of its fit, and none of its points are read "
+                    "there. Is it the right picture, with the face at least a quarter of the widest picture's width?\n")
+        txt += (f"GOOGLE'S FIT: its points missed by {', '.join('-' if x is None else f'{x:g}' for x in g['miss_px'])} px (median, per picture); its head size "
                 f"({100 * g['size']:+.1f} % against the class mean's) taken out: no picture reads size. A START, not a likeness: "
                 "it is weakest at the chin and cheeks. next: block_in_solve, which corrects it and reads Google's points\n")
     txt += ("DROPPED from the refs model (not GNM's, not this person's read): " + "; ".join(s["dropped"]) + "\n" if s["dropped"]

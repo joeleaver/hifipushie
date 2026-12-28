@@ -24,6 +24,14 @@ def common_canvas(pics: list) -> tuple:
     return [np.pad(p, ((0, h - p.shape[0]), (0, w - p.shape[1]), (0, 0)), mode="edge") for p in pics], own
 
 
+def unsure(points, weights, n: int) -> np.ndarray:
+    """Per picture (n of them), how unsure the network is of its points: its median sigma (its raw weight is .5 / sigma^2) over the
+    span of the points. Read BEFORE the weights are normalised by each picture's own median, which hides it."""
+    span = np.ptp(points.reshape(n, -1, 2), axis=1).max(1)
+    sigma = np.sqrt(.5 / np.maximum(np.median(weights.reshape(n, -1), axis=1), 1e-12))
+    return np.where(span > 0, sigma / np.maximum(span, 1e-9), np.inf)
+
+
 def _run(processors, obs, par):
     from gnm.prediction.fitter.processors import pipeline
     return pipeline.ProcessorPipeline(processors=tuple(processors)).process(obs, par)
@@ -51,7 +59,9 @@ def lm(job):
     b = collection_builder.CollectionBuilder.from_scenario(
         scenario.Scenario.SINGLE_PERSON_IMAGES, gnm_np=_gnm(job), image_processor=image_io.ImageProcessor.from_images(pics))
     obs, par = _run((b.processors[0], box.IndependentImageBoxProcessor(detector=iterative_detector.IterativeDetector(model=net)),
-                     lp.DenseLandmarksProcessor(model=net), *b.processors[1:]), C.Collection(), Pm.FittingParameters())
+                     lp.DenseLandmarksProcessor(model=net)), C.Collection(), Pm.FittingParameters())
+    doubt = unsure(np.asarray(obs.points), np.asarray(obs.weights), len(pics))
+    obs, par = _run(b.processors[1:], obs, par)
     # each picture's own size, not its canvas': where a point is out of frame, and where the picture's centre is
     size = par.camera.image_size
     own_ = np.broadcast_to(own.reshape(1, len(pics), 1, 2).astype(np.float32), np.asarray(size.value).shape)
@@ -62,7 +72,7 @@ def lm(job):
         pickle.dump(jax.tree_util.tree_map(np.asarray, (obs, par)), f)
     n = len(pics)
     np.savez(job["lm"], idx=np.asarray(net.decoder.metadata.landmark_indices), points=np.asarray(obs.points).reshape(n, -1, 2),
-             weights=np.asarray(obs.weights).reshape(n, -1))
+             weights=np.asarray(obs.weights).reshape(n, -1), unsure=doubt)
 
 
 def fit(job):

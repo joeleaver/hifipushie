@@ -40,7 +40,7 @@ def _fake(calls, identity=None, idx=IDX, weights=None):
         n = len(job.get("images") or job.get("focals"))
         if stage == "lm":
             w = np.ones((n, len(idx))) if weights is None else np.tile(weights, (n, 1))
-            np.savez(job["lm"], idx=np.array(idx), points=np.zeros((n, len(idx), 2)), weights=w)
+            np.savez(job["lm"], idx=np.array(idx), points=np.zeros((n, len(idx), 2)), weights=w, unsure=np.full(n, .003))
             Path(job["pkl"]).write_bytes(b"x")
         else:
             np.savez(job["fit"], identity=np.zeros(253) if identity is None else identity, expression=np.zeros((n, 383)),
@@ -66,6 +66,8 @@ def test_bad_input_is_refused_by_name(home, monkeypatch):
     monkeypatch.setattr(googlefit, "_worker", _fake([]))
     with pytest.raises(ValueError, match="one focal length per picture"):
         googlefit.fit([], [])
+    with pytest.raises(ValueError, match="needs its picture"):
+        googlefit.start_identity([], np.zeros(170))
     with pytest.raises(ValueError, match="needs its picture"):
         googlefit.start_identity([{"yaw": 90, "size": [4, 4]}], np.zeros(170))
     ex = Image.Exif()
@@ -191,6 +193,13 @@ def test_the_solve_reads_googles_points_by_itself(tmp_path, monkeypatch, start, 
     assert got["cam_sd"]["front"][6] == face_ruler.PHOTO_CAM_DIST_LENS
 
 
+def test_a_pictures_doubt_is_its_sigma_over_its_points_span():
+    pts = np.zeros((1, 3, 2, 2))
+    pts[0, :2, 1] = [100.0, 40.0]
+    w = np.stack([np.full((2,), .5 / s ** 2) for s in (0.3, 40.0, 0.3)])[None]
+    assert np.allclose(googlefit_worker.unsure(pts, w, 3), [.003, .4, np.inf])       # a face, none, all points in one place
+
+
 def test_pictures_of_different_sizes_go_on_one_canvas():
     a, b = np.full((4, 6, 3), 7, np.uint8), np.full((8, 3, 3), 9, np.uint8)
     a[3, 5] = 1
@@ -203,18 +212,24 @@ def test_pictures_of_different_sizes_go_on_one_canvas():
 def test_a_picture_without_a_face_is_named(home, monkeypatch):
     mean = np.asarray(blockin.data()["m_m"], float)
     v = [{"image": p, "size": [64, 48]} for p in _pics(home)]
-    fake = _fake([], np.r_[mean, np.zeros(83)])
+    calls = []
+    fake = _fake(calls, np.r_[mean, np.zeros(83)])
 
     def worker(stage, job, outs, blind=(1,)):
         fake(stage, job, outs)
         if stage == "lm":
             z = dict(np.load(job["lm"]))
-            z["weights"][list(blind)] = 0.0
+            z["unsure"][[i for i in blind if i < len(z["unsure"])]] = .31      # (its weights look like any other picture's)
             np.savez(job["lm"], **z)
     monkeypatch.setattr(googlefit, "_worker", worker)
     r = googlefit.landmarks([x["image"] for x in v])
     assert r[0] is not None and r[1] is None
-    assert googlefit.start_identity(v, mean)["miss_px"] == [1.0, None]
+    calls.clear()
+    monkeypatch.setattr(googlefit, "_worker", lambda s, j, o: worker(s, j, o, blind=(1,) if len(j.get("images", [])) == 2 else ()))
+    e = googlefit.start_identity(v, mean)
+    assert e["miss_px"] == [1.0, None] and e["unread"] == ["p1.png"]
+    assert [Path(f).name for s, j in calls if s == "lm" for f in j["images"]] == ["p0.png"]      # the fit's own pictures: without it
+    assert [len(j["focals"]) for s, j in calls if s == "fit"] == [1]
     monkeypatch.setattr(googlefit, "_worker", lambda *a: worker(*a, blind=(0, 1)))
     Image.new("RGB", (64, 48), (1, 2, 3)).save(v[0]["image"])
     with pytest.raises(ValueError, match="no face in any"):
