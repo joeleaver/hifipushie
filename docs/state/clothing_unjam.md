@@ -11,7 +11,7 @@ NEXT: Joe picks start A or B from the sheet -> M1, the shirt body without its co
   A's neckband kinks at both sides of the neck. B's neckband is smooth, but its sleeve hems peak and its upper back wrinkles; B
   started with 4 crushed spots at the sleeve hems by the underarm (start_self_check) and has its one repair left.
 - Both: neckband stands off the neck at the sides and back; seams show as slits (raw, not welded).
-- BROKEN ON MAIN: every sim needs a pattern-gate PASS record (C38), but cloth_check.pattern_gate was deleted (75ba7132). M0's
-  record came from the real gate run at 75ba7132^ (PASS, colour waived as in t5). M1 needs a gate on main that writes one.
+- Every sim needs a pattern-gate PASS record (C38). cloth_check.pattern_gate was deleted (75ba7132), so M0's record came from
+  the gate at 75ba7132^ (PASS, colour waived as in t5); M1 uses the new pattern_gate.pattern_gate (docs/state/pattern_gate.md).
 - Trial t5's reference picture (ref1_crew_tee.png) is gone from disk: these were judged without a reference beside them.
 - Scripts, logs, drapes: /mnt/data/hifipushie/unjam_m0/.

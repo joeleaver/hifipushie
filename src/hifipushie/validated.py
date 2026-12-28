@@ -32,7 +32,9 @@ GATE_MEASURES = (
     "hifipushie.asset_gates.face_light_check",  # the export's shipped-vs-approved lid / forehead WARNINGs
     "hifipushie.cloth_check.seams",            # the pattern checklist's seam ease / notch rows
     "hifipushie.pattern_form.placement_error",  # the dress form's neck point on the body's HPS (pattern stage)
-    "hifipushie.cloth_check.neckline_standoff_mm",  # the pattern gate's neckline row (cloth_check.pattern_gate)
+    "hifipushie.cloth_check.neckline_standoff_mm",  # how far a placed neckline stands off the neck
+    "hifipushie.pattern_gate_flat.open_edges",  # the pattern gate's closed row (a side, sleeve or shoulder seam missing)
+    "hifipushie.pattern_gate_flat.grade_girth",  # the pattern gate's girth rows
     "hifipushie.garment_game.pierce_faces",    # game garment: under-layer faces crossing the cover, per LOD + pose
     "hifipushie.pattern_form.gorge_lie",       # the form gate's gorge_lie row (collar end on the lapel, fit round 17)
 )

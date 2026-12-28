@@ -159,21 +159,18 @@ Guide: `guide(topic="cloth")`. Threads: docs/state/canvas.md (the no-hold defaul
 
 ### Pattern gate (ENFORCED, 2026-10-19)
 Joe: "we're spending too much time on sim before we validate our patterns." Before ANY sim of a drafted garment:
-- MEASURE: `cloth_check.pattern_gate(model, garment, refs=<saved cloth_reference.read reading>)` drafts and places the
-  pattern on the body (no sim: `cloth.build(place_only=True)`) and measures every cloth_checklist.json item of the
-  garment's kind it can read there: seam ease / notches, lengths and widths on the placed rest, design choices, plus
-  `neckline_standoff_mm` (INFO until a checklist item adopts it via "pattern_measure"). Items with no pattern-stage
-  measure (a "missing:" measure, no reference reading) are UNMEASURED and block; drape / fold / worn-tell items are SIM
-  (judged after the sim). Waive a row only by name with a reason (`waive={"id": "why"}`, recorded).
-- LOOK: `sheet=True` (under bin/capped: GPU lock) renders the placed garment on the body, clay, front / 3/4 / side /
-  back at ~1 m, the concept first: a pre-sim sheet a reviewer or Joe judges before any sim.
+- MEASURE: `pattern_gate.pattern_gate(model, garment, refs=<a reference reading>)` drafts and fits the garment (no sim)
+  and measures the flat pattern (pieces, seams, notches, truing, girths against the body) and the start (crushed, tangled
+  or overstretched cloth). What the reference must say (collar, cuff, closure, layering, fabric) is UNMEASURED without a
+  reading and blocks; drape / fold / worn-tell items are SIM (judged after the sim). Waive a row only by name with a
+  reason (`waive={"id": "why"}`, recorded). Rows and limits: docs/state/pattern_gate.md.
 - The record (`/mnt/data/hifipushie/pattern_gate/<key>.json`) is keyed by the pattern's content hash + the body's hash:
   change the pattern and the record no longer applies.
 - ENFORCED: every sim (cloth._blender_job local, cloth_job.run_zozo local / rented, run_external) refuses
   (SimNotSubmitted) without a PASS record, naming the failing / unmeasured rows. Override for the transition only:
   `HIFIPUSHIE_SIM_WITHOUT_PATTERN_GATE="<reason>"` (logged in the record, the job folder and overrides.jsonl).
 - Pattern ops and construct option dicts that change a default carry `"source": "<where the number came from>"`;
-  the gate WARNS without one (traps.md "A misread note became a pattern default").
+  nothing checks it now (traps.md "A misread note became a pattern default").
 
 Gate: measurement definitions and the pattern gate on the draft; the muslin fit judged for fit, silhouette and big
 reads; the styled worn state judged in the game render at 1 m / 3 m. Re-freeze only when a blind review prefers the candidate.

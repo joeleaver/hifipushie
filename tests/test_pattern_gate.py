@@ -1,4 +1,4 @@
-"""The pattern gate (cloth_check.pattern_gate; cloth_job.require_pattern_gate): no cloth sim of a drafted garment runs
+"""The pattern gate at the solver's door (cloth_job.require_pattern_gate; the measuring: test_pattern_gate_check.py): no cloth sim of a drafted garment runs
 without a PASS record for exactly its pattern + body. No sims, no renders: a fake rented remote stands in for the
 GPU fleet, synthetic pieces for a draft. Run: /mnt/data/hifipushie/bin/slot uv run pytest tests/test_pattern_gate.py"""
 from __future__ import annotations

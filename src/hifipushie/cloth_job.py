@@ -99,7 +99,7 @@ def _paid(remote: str) -> bool:
         x for x in os.environ.get("HP_FREE_REMOTES", "").split(":") if x)
 
 
-# The pattern gate (cloth_check.pattern_gate; docs/notes/character_recipe.md "Pattern gate"): every sim of a drafted
+# The pattern gate (pattern_gate.pattern_gate; docs/state/pattern_gate.md): every sim of a drafted
 # garment, local or rented, needs a PASS record for exactly the pattern + body it was written from. cloth.build writes
 # their hashes beside the job (GATE_FILE: not part of input_hash, so cached results keep their keys); a job folder
 # without it (hand-built, or written by older code) is refused too. Free remotes (pulled results) are never gated.
@@ -134,7 +134,7 @@ def require_pattern_gate(job_dir: Path, log=print) -> dict:
         why = f"the job folder has no {GATE_FILE} (not written by cloth.build: the pattern behind it is unknown)"
     elif rec is None:
         why = (f"no pattern-gate record for pattern {keys['pattern']} on body {keys['body']} ({keys.get('name')}): "
-               "run cloth_check.pattern_gate(model, garment) first (the pattern changed since a record was made, or "
+               "run pattern_gate.pattern_gate(model, garment) first (the pattern changed since a record was made, or "
                "none was)")
     else:
         why = (f"the pattern gate is {rec.get('status')} for {rec.get('model')}:{rec.get('garment')}: "

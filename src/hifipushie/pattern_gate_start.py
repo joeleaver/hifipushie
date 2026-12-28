@@ -1,0 +1,113 @@
+"""The pattern gate's rows read on the FITTED START (pattern_gate.py has the statuses and the record): what the solver
+would be handed. Sewn throughout, clear of the body, not crushed on itself, not tangled, not stretched past what the
+solver can start from."""
+from __future__ import annotations
+
+import json
+
+import numpy as np
+
+from .pattern_gate_flat import row
+
+# CRUSHED CLOTH IS GRADED BY DISTANCE. start_self_check lists same-sheet cloth nearer than the 1 mm contact gap. That
+# predicts trouble and does not prove it: the one start known to fail on it had 0.22 mm (shirt s7, frame 0), while the
+# M0 tee settled 144 frames from 4 pairs at 0.68-0.98 mm (2026-12-28), and three fine settles ran with 39-55 pairs at
+# 0.3-0.8 mm (cloth_job.preflight). So nearer than anything known to run = FAIL; from there to the gap = WARN.
+CRUSH_RAN_MM = 0.3
+# Cloth passing through cloth: where two edges are sewn together the closed seam may cross (the M0 tee ran with 2 such
+# spots at its sleeves' underarm seams); anywhere else it is tangled (cloth_workflow.sewn_crossings: jeans hems folded
+# through themselves, the sim crawled to its time limit). "At a seam" = within this of a sewn vertex, on the flat piece.
+AT_SEAM = 0.03
+CAPPED_RAN = 28  # faces stretched to twice their length: starts with 26-28 ran, one with 31 failed (start_strain_check)
+
+
+def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
+    """The fitted start as a job would hand it to ZOZO: moved off the body to the solver's standoff (cloth._clear_exact,
+    as cloth.build does), then cloth_job.preflight's reads. lifts: the job gives over-stretched vertices a local limit
+    (in.npz releaseIdx, as M0's settle did)."""
+    from . import cloth, cloth_job, cloth_workflow, folds
+    M, Bp, body = res["mesh"], res["pieces"], res["body"]
+    F, piece, names = np.asarray(M["F"], np.int64), np.asarray(M["piece"]), list(M["names"])
+    sew = np.asarray(M["sew"], np.int64).reshape(-1, 2)
+    out = []
+    virt = {i for i, s in enumerate(Bp["seams"])
+            if ((Bp.get("seam_notes") or {}).get(json.dumps(s)) or {}).get("virtual")}
+    unsewn = [f"{s[0]} || {s[1]}" for i, s in enumerate(Bp["seams"])
+              if i not in virt and i not in set(np.asarray(M["sew_seam"]).tolist())]
+    gone = sorted(set(Bp["pieces"]) - set(names))
+    X = np.asarray(res["A"], float)
+    gap = 1000 * np.linalg.norm(X[sew[:, 0]] - X[sew[:, 1]], axis=1) if len(sew) else np.zeros(1)
+    out.append(row("start_sewn", "FAIL" if unsewn or gone else "PASS",
+                    {"seams": len(Bp["seams"]) - len(unsewn), "pieces": len(names), "gap_p95_mm": round(float(np.percentile(gap, 95)), 1),
+                     "gap_max_mm": round(float(gap.max()), 1)}, "every piece and every seam in the mesh",
+                    "; ".join([f"no piece {n} in the mesh" for n in gone] + [f"no threads for {u}" for u in unsewn])))
+    if not np.isfinite(X).all():
+        return out + [row("start_finite", "FAIL", "vertices that are not numbers", "a start", "the fit failed")]
+    zz = dict(g.get("zozo") or {})
+    so = float(zz.get("body_offset", 0.002)) + float(zz.get("contact_gap", 0.001))
+    bV, bT = np.asarray(body.V, float), np.asarray(body.T, np.int64)
+    X, _ = cloth._clear_exact(X, F, np.ones(len(X), bool), bV, bT, gap=so + 0.0005, rounds=24, signed=len(bT))
+    made = cloth.made_pieces(M, cloth.interfacing(Bp, M))
+    lim = cloth.strain_limit_of(g)
+    arrays = dict(X=X, F=F, uv=np.asarray(M["uv"], float), piece=piece, sew=sew,
+                  stitch=np.asarray(M["stitch"], np.int64).reshape(-1, 2), bodyV=bV, bodyT=bT)
+    if M.get("folds"):
+        arrays["fold"] = folds.weights(M)
+    pf = cloth_job.preflight(arrays, {"placement": "smooth", "pieces": names, "made": made, "zozo": zz, "strain_limit": lim,
+                                      "declared": cloth.declared_pieces(Bp, names)})
+    near = pf["body_pairs"] + pf["collider_vertex_pairs"]
+    out.append(row("start_body", "FAIL" if near else "PASS",
+                    {"nearest_mm": round(min(pf["body_mm"], pf["collider_vertex_mm"], 1e3), 2), "too_near": near},
+                    "2 mm off the body", "the solver stops at frame 0 on cloth inside its body offset" if near else ""))
+    # cloth against itself
+    pr = pf["self"]["pairs"]
+    where = sorted({names[piece[v]] for _, v, *_ in pr})
+    d0 = round(float(pr[0][0]), 2) if pr else None
+    out.append(row("start_crushed", "PASS" if not pr else "FAIL" if d0 < CRUSH_RAN_MM else "WARN",
+                    {"pairs": len(pr), "nearest_mm": d0, "pieces": where},
+                    f"none under 1 mm; under {CRUSH_RAN_MM} mm fails",
+                    "" if not pr else "nearer than any start known to run (one at 0.22 mm failed at frame 0)" if d0 < CRUSH_RAN_MM
+                    else "inside the contact gap, a sign of trouble and not proof: the M0 tee ran from 4 pairs at 0.68-0.98 mm"))
+    E, T = cloth._crossing_hits(X, {**M, "F": F, "sew": sew, "stitch": arrays["stitch"]})
+    tangled, at_seam = _tangles(E, T, arrays, piece, names)
+    pairs = sorted(set(tangled))
+    folded = set(cloth_workflow.sewn_crossings(pairs, dict(M, sew=[], stitch=[])))  # (a pressed fold lies on itself)
+    tangled = [p for p in tangled if p not in folded]
+    out.append(row("start_crossing", "FAIL" if tangled else "WARN" if at_seam else "PASS",
+                    {"tangled": len(tangled), "at_seams": at_seam, "pieces": [" x ".join(p) for p in sorted(set(tangled))]},
+                    "no cloth through cloth",
+                    "cloth passes through cloth away from any seam" if tangled else
+                    "only where edges are sewn together: the M0 tee ran with 2" if at_seam else ""))
+    st = pf["strain"]
+    capped, over = int(st.get("capped", 0)), 100 * float(st.get("over_frac", 0.0))
+    ours = {"over_limit_pct": round(over, 1), "limit_pct": round(100 * lim), "doubled": capped,
+            "worst": [f"{p} x{s:.2f}" for s, _, p in st.get("worst", [])[:3]]}
+    if capped > CAPPED_RAN:
+        s_, why = "FAIL", f"{capped} faces at twice their length or more; no start with over {CAPPED_RAN} is known to run"
+    elif st["ok"]:
+        s_, why = "PASS", ""
+    elif lifts:
+        s_, why = "WARN", "runs only because the job lifts these vertices (releaseIdx): the caller says it does"
+    else:
+        s_, why = "FAIL", ("as the solver runs by default this start fails at frame 0. If your job gives these vertices a "
+                           "local limit (releaseIdx), say so: pattern_gate(..., lifts=True)")
+    out.append(row("start_stretch", s_, ours, "at most 3 % of the faces past the cloth's stretch limit", why))
+    if res.get("form_under") is not None or res.get("under") is not None:
+        out.append(row("over_garment", "UNMEASURED", None, "room for the garment under it, no cloth through it",
+                        "this garment is worn over another; ease over it and cloth through it are not measured here"))
+    return out
+
+
+def _tangles(E, T, arrays: dict, piece, names: list) -> tuple[list, int]:
+    """Crossing (edge, triangle) hits split into [(piece, piece)] away from every seam and the count at a seam."""
+    from scipy.spatial import cKDTree
+    uv, tangled, at_seam = arrays["uv"], [], 0
+    sewn = np.unique(np.r_[arrays["sew"].ravel(), arrays["stitch"].ravel()]).astype(int)
+    trees = {k: cKDTree(uv[sewn[piece[sewn] == k]]) for k in np.unique(piece[sewn])} if len(sewn) else {}
+    near = lambda vs: any(piece[v] in trees and trees[piece[v]].query(uv[v])[0] < AT_SEAM for v in vs)
+    for e, t in zip(E, T):
+        if near(e) and near(t):
+            at_seam += 1
+        else:
+            tangled.append(tuple(sorted((names[piece[e[0]]], names[piece[t[0]]]))))
+    return tangled, at_seam

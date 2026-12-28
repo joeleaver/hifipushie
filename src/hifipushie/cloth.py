@@ -7525,7 +7525,7 @@ def _build(g: dict, body_src: dict, name: str = "garment", log=print, frames: in
     if copt_.get("collar") and copt_.get("sim_collar") is False and "collar" in Bp["pieces"]:
         Bp_full, Bp = Bp, cmade_.hold_out(Bp, ("collar",))
         log("   collar held out of the sim (construct sim_collar false): built on the drape from the full draft")
-    # the pattern gate's keys (cloth_check.pattern_gate): this full draft on this body; every sim below needs a PASS
+    # the pattern gate's keys (pattern_gate.pattern_gate): this full draft on this body; every sim below needs a PASS
     # record for exactly them (cloth_job.require_pattern_gate). A garment drafted from no pattern has none to gate.
     from . import cloth_check as ccheck_
     gate_keys = ({"pattern": ccheck_.pattern_hash(Bp_full or Bp), "body": ccheck_.body_hash(body_src), "name": name}

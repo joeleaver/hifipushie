@@ -3228,7 +3228,7 @@ def on_form(model: str, garment: str, spec: dict | None = None, g: dict | None =
     ASSEMBLED on the form; a layered garment over its under garment (itself on the form first, garment key "over").
     g: the garment dict to use (default the spec's; patched copies for re-drafts). Returns the placed result with
     "A" (assembled vertices), "A_info", and "form_under" (the under garment's on_form result, or None). The pattern
-    gate's placement (cloth_check.pattern_gate / pattern_sheet)."""
+    gate's start (pattern_gate.pattern_gate)."""
     import json as _json
     from . import cloth, store
     spec = spec or store.load(model)

@@ -10,7 +10,6 @@ Operations (registered in pattern_draft.OPS):
   jacket_neck        back neck width and rise set from the neck girth (R3, R4)
   waist_suppression  the waist taken in to its target ease, shared CB / side-back / side-front / front dart (R8, R10)
   collar_two_piece   a straight stand + a sprung fall drafted from the neckline's length (R16-R18, R26)
-Gate rows: `tailor_rows(Bp, ...)` (cloth_check.pattern_gate appends them for a jacket): T1..T7 with their rule numbers.
 """
 from __future__ import annotations
 

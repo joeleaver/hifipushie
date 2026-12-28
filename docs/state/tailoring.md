@@ -6,9 +6,9 @@
   waist_suppression (R8/R10: shares CB 16 / side-back 32 / side-front 32 / dart 20 %, scaled to land on the target,
   fades out by the hip line), collar_two_piece (R16-R18: straight stand + sprung fall), jacket_pockets (R21/R22);
   jacket_ops(ops, tape, button_mm, pockets) rewrites a jacket design's ops with them. op_neckline takes signed=True.
-- Gate: cloth_check.tailor_rows_for -> pattern_jacket.tailor_rows, appended to pattern_gate for jacket / coat /
-  blazer: back_neck_width, back_neck_rise, waist_suppression, hips_clearance, front_dart, front_overlap,
-  collar_neck_edge_straight, collar_stand_cb, collar_fall_cb, pockets (each with its rule + tolerance).
+- Gate (deleted in 75ba7132; pattern_gate.py has no tailoring rows): for jacket / coat / blazer it read
+  back_neck_width, back_neck_rise, waist_suppression, hips_clearance, front_dart, front_overlap, collar_neck_edge_straight,
+  collar_stand_cb, collar_fall_cb, pockets (each with its rule + tolerance).
 - Tests: tests/test_tailoring.py (rules are relations; the rows pass the rule draft and FAIL muslin 1's faults;
   tracks Jaeger at a small / medium / large man; skipped without Node + pack).
 - freesewing_draft.mjs also prints the draft's store numbers (reductions, collar lengths, pocket sizes).

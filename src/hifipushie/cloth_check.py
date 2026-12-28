@@ -302,20 +302,11 @@ def _pname(pc, i):
 # passes its checklist before any sim) was not enforced: Garrett's jacket neckline carried widen 0.018 / back 0.035 from
 # a misread note while many collar sessions tuned the drape (traps.md "A misread note became a pattern default").
 #
-# `pattern_gate(model, garment)` measures, WITHOUT a sim, every cloth_checklist.json item of the garment's kind that can
-# be read from the pattern ASSEMBLED ON THE VIRTUAL DRESS FORM (pattern_form.on_form: placed, neck points on the body,
-# seams closed, folds turned, over its under garment; graded fine mesh) plus the pattern's own rows (seam ease / notches). Each row comes back
-#   PASS / FAIL   measured, with its numbers (against the reference reading `refs`, or the item's target_mm rule)
-#   UNMEASURED    no pattern-stage measure yet (a "missing: ..." measure, an unknown one, no reference reading): it
-#                 BLOCKS (never silently passes) unless waived by name with a reason (`waive`, recorded)
-#   SIM           judged after the sim by nature (drape, folds, closures done up, the worn collar / lapel tells)
-#   INFO          a number with no target yet (neckline_standoff until a checklist item adopts it)
-# New checklist items are picked up as they land (the checklist is read live; an item may name its pattern-stage
-# measure in "pattern_measure", one of PATTERN_MEASURES). The record is <gate_dir()>/<gate_key>.json, keyed by the
-# pattern's content hash + the body's hash, with the checklist's own hash as its version. Every cloth sim of a drafted
-# garment (local or rented) refuses without a PASS record for exactly that pattern + body: cloth_job.require_pattern_gate.
-# Override (transition only; logged in the record, the job folder and overrides.jsonl):
-#   HIFIPUSHIE_SIM_WITHOUT_PATTERN_GATE="<reason>"
+# This half is the RECORD: its keys (the pattern's content hash + the body's hash), its file <gate_dir()>/<gate_key>.json
+# and its verdict. pattern_gate.pattern_gate(model, garment) measures the pattern and writes one (its docstring has the
+# rows and statuses). Every cloth sim of a drafted garment, local or rented, refuses without a PASS record for exactly
+# that pattern + body: cloth_job.require_pattern_gate. Override (transition only; logged in the record, the job folder
+# and overrides.jsonl): HIFIPUSHIE_SIM_WITHOUT_PATTERN_GATE="<reason>"
 
 import hashlib as _hashlib  # noqa: E402
 import json as _json  # noqa: E402
@@ -324,7 +315,7 @@ import time as _time  # noqa: E402
 from pathlib import Path as _Path  # noqa: E402
 
 GATE_ENV_OVERRIDE = "HIFIPUSHIE_SIM_WITHOUT_PATTERN_GATE"
-GATE_VERSION = 1
+GATE_VERSION = 2  # (the rows pattern_gate.py writes; 1: the gate deleted in 75ba7132)
 
 
 def gate_dir() -> _Path:
