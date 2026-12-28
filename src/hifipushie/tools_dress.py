@@ -75,6 +75,7 @@ def dress_look(name: str, garment: str, views: list[str] | None = None, focus: s
     im, said = dl.look(d, (root / "jobs" / prev["key"], prev["time"]) if prev else None, views, focus, references or (), int(size))
     stage = st.get("stage")
     txt = [f"{name}:{garment}, {focus or 'whole garment'}, {', '.join(views)}; rows from the top: " + "; ".join(said)]
+    txt.append(f"sewn seams are drawn closed up to {dl.SEAM_MM:.0f} mm (the solver keeps sewn edges a little apart); an opening you see at a seam is a real one")
     if stage != "done":
         txt.append(f"the build is at the stage \"{stage}\": this is not a settled garment")
     if compare and not prev:

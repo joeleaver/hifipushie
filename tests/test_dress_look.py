@@ -155,3 +155,12 @@ def test_a_sewn_seam_is_drawn_closed_and_a_burst_one_is_drawn_open(garment, monk
     assert np.allclose(V[[2, a + 1]], was[[2, a + 1]])
     rest = np.setdiff1d(np.arange(len(V)), [1, a])
     assert np.allclose(V[rest], was[rest])
+
+
+def test_a_burst_stitch_is_not_closed_through_its_neighbours():
+    x = np.array([[0, 0, 0], [0.007, 0, 0], [0.014, 0, 0], [0.5, 0, 0], [0.504, 0, 0]])
+    d = {"X": x, "sew": [[0, 1], [1, 2], [0, 2], [3, 4]]}  # (three pieces meet: two stitches held, the third burst)
+    V = dress_look.closed(d)
+    assert np.allclose(V[:3], x[:3])
+    assert np.allclose(V[3:], [[0.502, 0, 0]] * 2)
+    assert np.allclose(dress_look.closed({"X": x}), x)

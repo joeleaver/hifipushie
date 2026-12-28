@@ -23,7 +23,7 @@ FOCUS = ("neck", "shoulder", "sleeve", "cuff", "hem")
 BODY, CLOTH = "#c9b8a6", "#5b7fa6"
 PAD = 6
 RENDER_GB = 2.0
-SEAM_MM = 8.0  # (the solver's own sewn gap: 1-1.5 typical, 5.6 the widest on the shirts and tees settled so far)
+SEAM_MM = 8.0  # (the solver's own sewn gap: 1-1.5 typical, 6.8 the widest on the shirts and tees settled so far)
 
 
 def load(d: Path) -> tuple[dict, str] | None:
@@ -68,18 +68,20 @@ def frame(d: dict, focus: str | None = None) -> tuple[np.ndarray, np.ndarray]:
 
 
 def closed(d: dict) -> np.ndarray:
-    """The cloth's vertices with each sewn group no wider than SEAM_MM brought to its middle. For drawing only."""
+    """The cloth's vertices with each sewn group brought to its middle, for drawing only. A group with any stitch wider
+    than SEAM_MM stays as it is: where several seams meet, a burst one must not be closed through its neighbours."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     X = np.asarray(d["X"], float)
     S = np.asarray(d.get("sew", ()), np.int64).reshape(-1, 2)
-    S = S[np.linalg.norm(X[S[:, 0]] - X[S[:, 1]], axis=1) <= SEAM_MM / 1000]
     if not len(S):
         return X
     n, g = connected_components(coo_matrix((np.ones(len(S)), (S[:, 0], S[:, 1])), shape=(len(X), len(X))), directed=False)
     count = np.bincount(g, minlength=n)
+    burst = np.zeros(n, bool)
+    burst[g[S[np.linalg.norm(X[S[:, 0]] - X[S[:, 1]], axis=1) > SEAM_MM / 1000, 0]]] = True
     mid = np.stack([np.bincount(g, X[:, k], n) / count for k in range(3)], 1)
-    return np.where((count > 1)[g][:, None], mid[g], X)
+    return np.where(((count > 1) & ~burst)[g][:, None], mid[g], X)
 
 
 def _shots(d: Path, drape: dict, what: str, views: tuple, box, size: int, tag: str) -> list:
