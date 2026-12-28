@@ -40,7 +40,7 @@ def write_job(folder: Path, res: dict, g: dict, label: str) -> dict:
     F, names = np.asarray(M["F"], np.int64), list(M["names"])
     stiff = cloth.interfacing(Bp, M)
     made = cloth.made_pieces(M, stiff)
-    X, _ = settle_start.clear(M, np.asarray(res["A"], float), body, g)
+    X, _ = settle_start.clear(M, np.asarray(res["A"], float), body, g, made)
     rest, is_made = flat_rest(res, X, g)
     lim = cloth.strain_limit_of(g)
     over = (cloth_zozo._start_stretch(rest, X, F) > 1.0 + lim) & ~is_made[F].all(1)

@@ -286,7 +286,9 @@ def test_a_flat_start_passes():
 
 
 @pytest.mark.parametrize("mm, status", [(0.02, "FAIL"), (0.1, "FAIL"), (0.29, "FAIL"), (0.7, "WARN"), (3.0, "PASS")])
-def test_crushed_cloth_is_graded_by_distance(mm, status):
+def test_crushed_cloth_is_graded_by_distance(mm, status, monkeypatch):
+    from hifipushie import settle_open
+    monkeypatch.setattr(settle_open, "relax", lambda M, X, *_: (X, {}))  # (the grade of what opening it leaves)
     res = _sheets()
     X, n = res["A"], 11
     k = np.arange(n * n) // n
@@ -301,7 +303,7 @@ def test_crushed_cloth_is_graded_by_distance(mm, status):
 def test_a_made_piece_may_start_nearer_itself(monkeypatch, mm, status):
     from hifipushie import cloth
     monkeypatch.setattr(cloth, "made_pieces", lambda *a, **k: ["front"])
-    test_crushed_cloth_is_graded_by_distance(mm, status)
+    test_crushed_cloth_is_graded_by_distance(mm, status, monkeypatch)
 
 
 def test_crushed_cloth_is_read_after_the_solver_parts_its_seams(monkeypatch):
@@ -309,7 +311,7 @@ def test_crushed_cloth_is_read_after_the_solver_parts_its_seams(monkeypatch):
     seen, real = [], cloth_zozo.part_stitches
     monkeypatch.setattr(cloth_zozo, "part_stitches", lambda X, *a, **k: seen.append(k["gap"]) or (real(X, *a, **k)[0] + [0, 0, 9.0], None, None))
     from hifipushie import cloth_job
-    monkeypatch.setattr(cloth_job, "start_self_check", lambda a, *_: seen.append(float(np.min(a["X"][:, 2]))) or {"ok": True, "pairs": []})
+    monkeypatch.setattr(cloth_job, "start_self_check", lambda a, *_, **k: seen.append(float(np.min(a["X"][:, 2]))) or {"ok": True, "pairs": []})
     g = {"fabric": "jersey", "zozo": {"stitch_gap": 0.003}}
     start.start_rows(_sheets(), g)
     assert 0.003 in seen and seen[-1] > 5  # the garment's own stitch gap, and the parted positions are what is judged
@@ -319,7 +321,7 @@ def test_a_lap_the_wrong_way_round_fails(monkeypatch):
     from hifipushie import settle_start
     for lap, status in (({"after_mm": -1.4, "crossing": 0}, "FAIL"), ({"after_mm": 1.5, "crossing": 0}, "PASS"),
                         ({"after_mm": 1.5, "crossing": 3}, "FAIL"), ({"after_mm": None, "crossing": 0}, "PASS")):
-        monkeypatch.setattr(settle_start, "clear", lambda M, X, body, g: (X, {"front": lap}))
+        monkeypatch.setattr(settle_start, "clear", lambda M, X, body, g, made: (X, {"front": lap}))
         assert _start(_sheets())["start_lap_front"]["status"] == status
 
 
@@ -504,8 +506,8 @@ def test_the_m0_tee_passes_whole(gate):
     rec = pg.pattern_gate("unjam_tee", "tee", SPEC, res=_m0(), refs=REFS, **QUIET)
     rows = {r["id"]: r for r in rec["rows"]}
     assert rec["status"] == "PASS", cc.blocking(rec)
-    assert rows["start_crushed"]["status"] == "WARN" and rows["start_crushed"]["ours"]["pairs"] == 4
-    assert rows["start_crossing"]["ours"] == {"tangled": 0, "at_seams": 2, "pieces": []}
+    assert rows["start_crushed"]["status"] == "PASS"  # (4 pairs from the fit, opened by settle_open)
+    assert rows["start_crossing"]["status"] == "PASS"
     assert rows["start_sewn"]["ours"]["gap_max_mm"] == 0.0
 
 

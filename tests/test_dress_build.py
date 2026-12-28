@@ -50,7 +50,7 @@ def home(tmp_path, monkeypatch):
         rows = calls.flat + calls.start
         return {"rows": rows, "status": cc.verdict(rows, waive), "waived": waive}
     monkeypatch.setattr(pattern_gate, "pattern_gate", gate)
-    monkeypatch.setattr(settle_start, "clear", lambda M, X, body, g: (np.asarray(X, float), {}))
+    monkeypatch.setattr(settle_start, "clear", lambda M, X, body, g, made=(): (np.asarray(X, float), {}))
 
     def settle(folder, res, g, label, progress):
         calls.sims += 1
@@ -262,7 +262,7 @@ def test_the_settle_job_has_one_free_stage_and_lifts_only_stretched_cloth(tmp_pa
     from hifipushie import cloth
     res = _res()
     res["A"] = res["A"] * [1.0, 1.0, 1.0] + np.array([[0, 0, 0], [0, 0, 0], [0.2, 0, 0], [0, 0, 0]])
-    monkeypatch.setattr(settle_start, "clear", lambda M, X, body, g: (np.asarray(X, float), {}))
+    monkeypatch.setattr(settle_start, "clear", lambda M, X, body, g, made=(): (np.asarray(X, float), {}))
     monkeypatch.setattr(cloth, "interfacing", lambda Bp, M: np.zeros(4))
     monkeypatch.setattr(cloth, "made_pieces", lambda M, stiff: [])
     monkeypatch.setattr(cloth, "declared_pieces", lambda Bp, names: [])

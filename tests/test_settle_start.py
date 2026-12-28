@@ -4,7 +4,7 @@ import types
 import numpy as np
 import pytest
 
-from hifipushie import cloth, settle_start as ss
+from hifipushie import cloth, settle_open as so, settle_start as ss
 
 
 def _sheet(y, n=13, w=0.12, dx=0.0):
@@ -15,6 +15,10 @@ def _sheet(y, n=13, w=0.12, dx=0.0):
     return V, np.r_[np.c_[a, b, c], np.c_[a, c, d]]
 
 
+def _flat(uv):
+    return {"uv": uv, "sew": np.zeros((0, 2), int), "stitch": np.zeros((0, 2), int)}
+
+
 def _case(under=-0.001, over=-0.0024, closures=True):
     """A flat body facing -Y at y = 0 and two fronts before it: the under one inside the standoff."""
     bV, bT = _sheet(0.0, n=9, w=0.4)
@@ -22,7 +26,7 @@ def _case(under=-0.001, over=-0.0024, closures=True):
     A, F = _sheet(under)
     B, _ = _sheet(over, dx=0.013)
     M = {"F": np.r_[F, F + len(A)], "piece": np.r_[np.zeros(len(A), int), np.ones(len(B), int)], "names": ["front.R", "front.L"],
-         "closures": [{"name": "front", "over": "front.L", "under": "front.R"}] if closures else []}
+         "closures": [{"name": "front", "over": "front.L", "under": "front.R"}] if closures else [], **_flat(np.r_[A, B][:, [0, 2]])}
     return M, np.r_[A, B], types.SimpleNamespace(V=bV, T=bT)
 
 
@@ -66,6 +70,7 @@ def _round(under, g, over=0.0014, R=0.15):
     O, Fo = cyl(R + under + over, -0.1, 0.9, 0.003, 0.403, 24, 40)
     M = {"F": np.r_[Fu, Fo + len(U)], "piece": np.r_[np.zeros(len(U), int), np.ones(len(O), int)], "names": ["front.R", "front.L"],
          "closures": [{"name": "front", "over": "front.L", "under": "front.R"}]}
+    M |= _flat(np.concatenate([np.c_[np.hypot(V[:, 0], V[:, 1]) * np.arctan2(V[:, 0], -V[:, 1]), V[:, 2]] for V in (U, O)]))
     out, rep = ss.clear(M, np.r_[U, O], types.SimpleNamespace(V=bV, T=bT), g)
     ang = np.arctan2(out[:, 0], -out[:, 1])
     lap = np.abs(ang) < 0.08
@@ -88,7 +93,7 @@ def test_three_layers_keep_their_order_whatever_order_they_are_listed_in():
     n = len(S)
     X = np.concatenate([S + [0, -y, 0] for y in (0.0010, 0.0012, 0.0014)])  # c on the body, b over it, a over b
     M = {"F": np.concatenate([F + k * n for k in range(3)]), "piece": np.repeat(range(3), n), "names": ["c", "b", "a"],
-         "closures": [{"name": "ab", "over": "a", "under": "b"}, {"name": "bc", "over": "b", "under": "c"}]}
+         "closures": [{"name": "ab", "over": "a", "under": "b"}, {"name": "bc", "over": "b", "under": "c"}], **_flat(np.tile(S[:, [0, 2]], (3, 1)))}
     out, rep = ss.clear(M, X, types.SimpleNamespace(V=bV, T=bT), {})
     c, b, a = (-out[k * n:(k + 1) * n, 1] for k in range(3))
     assert (b - c).min() > 0.001 and (a - b).min() > 0.001, rep
@@ -107,3 +112,52 @@ def test_cloth_past_the_under_edge_is_left_alone():
     past = np.r_[np.zeros(169, bool), X[169:, 0] > 0.0665]
     out, _ = ss.clear(M, X, body, {})
     assert past.sum() > 10 and np.allclose(out[past], X[past])
+
+
+# ------------------------------------------------------------------ cloth squeezed on itself (settle_open)
+
+
+def _squeezed(through=False):
+    """Two sheets sewn side to side, 5 mm off a flat body; in the first a row of vertices stands 0.1 mm from the next
+    (`through`: past it, so the cloth crosses itself)."""
+    bV, bT = _sheet(0.0, n=9, w=0.5)
+    bV[:, 2] -= 0.15
+    A, F = _sheet(-0.005)
+    B, _ = _sheet(-0.005, dx=0.12)
+    X = np.r_[A, B]
+    seam = np.c_[np.flatnonzero(np.isclose(A[:, 0], 0.06)), np.flatnonzero(np.isclose(B[:, 0], 0.06)) + len(A)]
+    M = {"F": np.r_[F, F + len(A)], "piece": np.repeat([0, 1], len(A)), "names": ["front", "back"], "closures": [],
+         **_flat(X[:, [0, 2]].copy()), "sew": seam}
+    k = 5 * 13 + 10
+    X[k] = X[k + 1] + ([0.004, 0.0006, 0.001] if through else [-0.0001, 0.0, 0.0])
+    X[k + 13] = X[k + 14] + ([0.004, -0.0008, 0.001] if through else [-0.0001, 0.0, 0.0])
+    return M, X, types.SimpleNamespace(V=bV, T=bT), k
+
+
+@pytest.mark.parametrize("through", [False, True])
+def test_cloth_squeezed_on_itself_is_opened_and_the_rest_stays(through):
+    M, X, body, k = _squeezed(through)
+    near, crossed = so.spots(X, M)
+    assert len(near) and (len(crossed) > 0) == through
+    out, rep = so.relax(M, X, body, 0.0035)
+    near, crossed = so.spots(out, M)
+    assert rep["left"] == 0 and not len(near) and not len(crossed)
+    assert np.allclose(out[M["sew"][:, 0]], out[M["sew"][:, 1]], atol=1e-9)  # (the seam beside it stays shut)
+    assert (-out[:, 1]).min() >= 0.0034
+    far = np.abs(M["uv"] - M["uv"][k]).max(1) > 0.085  # (five edges round the spot, and the spot is a face wide)
+    assert far.sum() > 90 and (out[far] == X[far]).all()
+    assert np.linalg.norm(out[k] - out[k + 1]) > 0.5 * 0.01
+
+
+def test_a_start_with_no_squeezed_cloth_is_returned_as_it_came():
+    M, X, body, _ = _squeezed()
+    flat = np.c_[M["uv"][:, 0], np.full(len(X), -0.005), M["uv"][:, 1]]
+    out, rep = so.relax(M, flat, body, 0.0035)
+    assert rep["spots"] == 0 and (out == flat).all()
+
+
+def test_a_made_piece_keeps_its_shape():
+    M, X, body, _ = _squeezed()
+    out, _ = ss.clear(M, X, body, {}, ["front"])
+    assert (out == X).all()
+    assert not (ss.clear(M, X, body, {})[0] == X).all()

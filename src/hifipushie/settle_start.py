@@ -1,5 +1,5 @@
 """The fitted garment (pattern_form.on_form) as the solver gets it: `clear` moves it out to the solver's standoff from
-the body, and keeps overlapping fronts in order while it does. The pattern gate reads this same start
+the body, opens cloth the fit squeezed on itself (settle_open), and keeps overlapping fronts in order while it does. The pattern gate reads this same start
 (pattern_gate_start), so what is judged is what is simulated.
 
 Why the second half exists: the fit ends with its laps apart by about 1.4 mm (pattern_form.lap_finish). Clearing the body
@@ -28,14 +28,16 @@ def standoff(g: dict) -> float:
     return sum(_offsets(g))
 
 
-def clear(M: dict, X: np.ndarray, body, g: dict) -> tuple[np.ndarray, dict]:
+def clear(M: dict, X: np.ndarray, body, g: dict, made=()) -> tuple[np.ndarray, dict]:
     """(X off the body by `standoff` + SPARE with every lap's over piece at least the contact gap outside its under piece,
-    {closure: {"before_mm", "after_mm": the lap's least signed gap, "crossing", "rounds"}})."""
-    from . import cloth
+    {closure: {"before_mm", "after_mm": the lap's least signed gap, "crossing", "rounds"}}). `made`: the stiff pieces
+    (cloth.made_pieces), which keep the shape the fit gave them where loose cloth is opened (settle_open.relax)."""
+    from . import cloth, settle_open
     F, pid, names = np.asarray(M["F"], np.int64), np.asarray(M["piece"]), list(M["names"])
     bV, bT = np.asarray(body.V, float), np.asarray(body.T, np.int64)
     X, _ = cloth._clear_exact(np.asarray(X, float), F, np.ones(len(X), bool), bV, bT, gap=standoff(g) + SPARE,
                               rounds=24, signed=len(bT))
+    X, _ = settle_open.relax(M, X, body, standoff(g) + SPARE, float(dict(g.get("zozo") or {}).get("stitch_gap", 0.002)), made)
     X, rep = X.copy(), {}
     laps = [(c.get("name", c["over"]), names.index(c["over"]), names.index(c["under"])) for c in M.get("closures") or []
             if c.get("over") != c.get("under") and c.get("over") in names and c.get("under") in names]

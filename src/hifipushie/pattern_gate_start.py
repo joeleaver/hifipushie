@@ -59,8 +59,8 @@ def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
         return out + [row("start_finite", "FAIL", "vertices that are not numbers", "a start", "the fit failed")]
     zz = dict(g.get("zozo") or {})
     bV, bT = np.asarray(body.V, float), np.asarray(body.T, np.int64)
-    X, laps = settle_start.clear(M, X, body, g)
     made = cloth.made_pieces(M, cloth.interfacing(Bp, M))
+    X, laps = settle_start.clear(M, X, body, g, made)
     lim = cloth.strain_limit_of(g)
     arrays = dict(X=X, F=F, uv=np.asarray(M["uv"], float), piece=piece, sew=sew,
                   stitch=np.asarray(M["stitch"], np.int64).reshape(-1, 2), bodyV=bV, bodyT=bT)
