@@ -3,16 +3,28 @@
 ## Current best (2026-12-28)
 - Production rig (Mixamo joints, twist + bend helpers) unchanged; its weights unchanged. New: pose correctives for people
   (`correctives_fill.is_person`: body source "makehuman" or "human") are `correctives_fill.py`'s: shoulder raise 45 / 90 / 125, elbow 60 / 100 / 135,
-  wrist 60 both ways, hip 90, knee 90 / 130, per side. Same drivers (json rig.correctives), same morph-target format.
-- Blind review, 30 shuffled pairs over Tess and Garrett, before the knee fix: new better 24, old better 4 (all knees), same 2.
-  The knee was then rebuilt (C547) and the hips share the crotch; see "Judging" for the second look.
+  wrist 60 both ways, hip 90, knee 130 (its 90 key is the old one), per side. Same drivers (json rig.correctives), same morph-target format.
+- Blind reviews, shuffled pairs, old | new: Tess and Garrett, whole pose set 24 of 30 for the new (knees lost); knees, elbows,
+  seat again after the knee was rebuilt (C547) 11 of 16. Six other builds 12 of 21: every clear win (11) is
+  the new one's, its 9 losses are slight and 5 of them were the pointed knee.
+- Knees after that, 9 builds: past 90 deg with a kneecap face (C553) 15 of 17 for the new; at 90 deg 0 of 12, so a person
+  keeps the OLD key there (C554, `correctives_fill.KEPT`). 110 (their blend) looked at on three bodies: no seam.
+- Overhead shoulders are the big win (torn before, on every build). Knees and elbows are small wins, near ties.
+
+## Other body shapes (rest sheet: /mnt/data/hifipushie/body_rig/shapes_rest.png)
+- No fat person can be made: weight 1.0 is BMI 24 (woman) / 26 (man); obese starts at 30. SHAPE job, not this thread.
+- `height` scales the whole body: a short adult is an average one shrunk. The thin woman (weight 0) keeps a full bust.
+- `fat.py` (scripts) extrapolates the weight targets to BMI 33 / 36 inside one process, for rig tests only.
+- Per build, worst left: fat = thigh and belly, calf and thigh cut through each other instead of squashing, a jagged
+  shoulder top with a knob on the man's back; thin = hollow groin, hips like pads; child, short, tall = as Tess.
 
 ## Open faults, ranked by what shows
-1. Arm overhead: Garrett's back shows a short jagged crease at the shoulder blade; armpit corner; no deltoid shape reads.
+1. Arm overhead: the shoulder top is a flat shelf on every build (no deltoid bunching). Garrett's back shows a short jagged crease at the shoulder blade; armpit corner; no deltoid shape reads.
    The collar bone doesn't rise with the arm unless the clip turns the Shoulder joint.
-2. Knee and elbow past ~120 deg: a few faces still cross inside the fold; no flesh bulge.
+2. Knee at 90: low-poly outline, sags under the shin line, no kneecap. Knee and elbow past ~120 deg: a few faces still cross inside the fold; no flesh bulge; an elbow at 135 stretches a little more than with the old key.
 3. Wrist: a smooth bend, no creases or wrist bones. Seat: no gluteal fold.
-4. Arm raised forward, and hips past 90: only partly helped (no key of their own).
+4. One leg raised alone: up to 4x stretch by the crotch (2.6x before the hips shared the middle; 5.7x with no fix).
+5. Arm raised forward, and hips past 90: only partly helped (no key of their own).
 
 ## Garrett's rest shoulders
 High and flat beside his concept: shoulder line 13 deg from the neck out, collar bones level (joint z = collar bone's z).
@@ -30,11 +42,11 @@ His body is approved: changing it needs Joe's yes, and his garments were fitted 
 ## Commands (/mnt/data/hifipushie/body_rig, scripts/env.sh first)
 - `go.sh <model> <tag> <poses|->` rig + EEVEE shots (OLD=1 = the old correctives); `cmp.sh` before over after;
   `cross.py <tag_model>` crossing / stretched / squashed edges; `mix/` in-between and diagonal angles; `drop.py` shoulders.
-- Models: br_tess, br_garrett (bare copies of dt_tess, gc_garrett).
+- Models: br_tess, br_garrett (bare copies of dt_tess, gc_garrett), br_s_* (body shapes; `shapes.py`, `rest.py`, `bmi.py`).
 
 ## NEXT
 A collar-bone rhythm: a driver note that turns the Shoulder joint with the arm (about a third past 30 deg), and an
 arm-forward key; then the overhead back crease.
 
 ## History
-docs/notes/codified.md C546-C550.
+docs/notes/codified.md C546-C554.

@@ -74,7 +74,8 @@ def keys(bones: list[dict], motions: dict | None = None, girth: dict | None = No
     """Every corrective this rig gets: [{name, joint, side, axis (unit, world rest), deg, prev (name of the lower
     key of the same motion or None), frame (rig_bend.arc_frames row)}]. girth: rig_bend.limb_girth of the skin the weights
     were painted on (the same frames `_arc_bend` used: a stub's zone is sized by it); STUB_ONLY motions need it.
-    person: a human body (hand-made weights): its limbs take the FILL motions (correctives_fill.FILL) instead."""
+    person: a human body (hand-made weights): its limbs take the FILL motions (correctives_fill.FILL) instead, but for the
+    KEPT keys below them."""
     names = [b["name"] for b in bones]
     frames = {(f["joint"], f["side"]): f for f in rig_bend.arc_frames(bones, girth)}
     out = correctives_fill.fill_keys(bones) if person else []
@@ -82,8 +83,11 @@ def keys(bones: list[dict], motions: dict | None = None, girth: dict | None = No
     for mo, (jn, ax, sign, degs) in (motions or MOTIONS).items():
         for side, sg in (("Left", 1.0), ("Right", -1.0)):
             full = PREFIX + side + jn
-            if full not in names or (jn, sg) not in frames or (mo, side) in filled:
+            if full not in names or (jn, sg) not in frames or \
+                    (mo, side) in filled and mo not in correctives_fill.KEPT:
                 continue
+            fills = [k for k in out if (k["motion"], k["side"]) == (mo, side)]
+            degs_ = correctives_fill.KEPT[mo] if fills else degs
             f = frames[(jn, sg)]
             if mo in STUB_ONLY and not f["stub"]:
                 continue
@@ -104,11 +108,14 @@ def keys(bones: list[dict], motions: dict | None = None, girth: dict | None = No
                     a = a * np.array([1.0, -1.0, -1.0])
                 a = a / np.linalg.norm(a)
             prev = None
-            for d in degs:
+            for d in degs_:
                 nm = f"corr_{side}{jn}_{mo.split('_')[1]}{int(round(d))}"
-                out.append({"name": nm, "joint": full, "side": side, "axis": a, "deg": float(d), "prev": prev,
-                            "frame": f, "motion": mo})
+                row = {"name": nm, "joint": full, "side": side, "axis": a, "deg": float(d), "prev": prev, "frame": f,
+                       "motion": mo}
+                out.insert(next(i for i, k in enumerate(out) if k is fills[0]) if fills else len(out), row)
                 prev = nm
+            if fills:
+                fills[0]["prev"] = prev
     return out
 
 
@@ -240,7 +247,7 @@ def solve(bones: list[dict], V: np.ndarray, F: np.ndarray, J: np.ndarray, W: np.
         turns = rig_twist.drive_twist(bones, {k["joint"]: (k["axis"], k["deg"])})
         Mv, _ = _skin_mats(bones, Jw, Ww, turns)
         P0 = np.einsum("nij,nj->ni", Mv, np.c_[Vw, np.ones(len(Vw))])[:, :3]
-        if k.get("fill"):
+        if k.get("fill") or skin is not None:
             T, sel, held = (correctives_fill.target(bones, k, Vw, Fw, P0, Mv) if skin is None else
                             correctives_fill.worn_target(skin, k["name"], Vw, P0))
             out[k["name"]] = _rest_delta(Mv, T, P0)[inv]

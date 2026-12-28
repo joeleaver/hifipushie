@@ -10,7 +10,7 @@ from hifipushie import rig_bend, rig_model, rig_twist
 KNEE = 0.055  # the tube's radius
 
 
-def _bent(name="corr_LeftLeg_flex90"):
+def _bent(name="corr_LeftLeg_flex130"):
     bones, V, F, J, W = leg()
     J, W = rig_bend._arc_bend(bones, V, J, W)
     ks = co.keys(bones, person=True)
@@ -24,7 +24,11 @@ def test_a_person_takes_the_fill_and_a_creature_keeps_its_own():
     ours, theirs = co.keys(bones, person=True), co.keys(bones)
     assert [k["name"] for k in theirs] == ["corr_LeftLeg_flex90", "corr_LeftLeg_flex130"]
     assert [k["name"] for k in ours] == ["corr_LeftUpLeg_flex90"] + [k["name"] for k in theirs]  # (a hip as well)
-    assert all(k["fill"] > 0 for k in ours) and not any(k.get("fill") for k in theirs)
+    knee90, knee130 = ours[1:]  # at 90 deg a person's knee is the creature's own key (blind review), then the fill
+    assert not knee90.get("fill") and knee130["prev"] == knee90["name"] and np.allclose(knee90["axis"], knee130["axis"])
+    assert ours[0]["fill"] > 0 and knee130["fill"] > 0 and not any(k.get("fill") for k in theirs)
+    half = co.weights_at(knee130, ours, 110.0)
+    assert set(half) == {knee90["name"], knee130["name"]} and abs(sum(half.values()) - 1) < 1e-9
     assert np.allclose(ours[1]["axis"], theirs[0]["axis"])  # the same driver either way
 
 
@@ -140,15 +144,25 @@ def _knee_end(name):
 
 
 def test_the_outside_of_a_bent_knee_is_a_kneecap(monkeypatch):
-    """At 90 deg the knee keeps its corner, out past a hose's arc; deep-bent its end is a broad flat face (the kneecap),
-    not a point, and hasn't shrunk to get it."""
-    at90, deep = (_knee_end("corr_LeftLeg_flex" + d) for d in ("90", "130"))
+    """Deep-bent, the knee's end is a broad flat face (the kneecap), not a point, and hasn't shrunk to get it. One sudden
+    turn (an elbow's) reaches out past a hose's arc."""
+    deep = _knee_end("corr_LeftLeg_flex130")
     monkeypatch.setattr(cf, "CAP", {})
     pointed = _knee_end("corr_LeftLeg_flex130")
     monkeypatch.setattr(cf, "corner", lambda V, M, *a: (M, None, None))
-    hose90, hose = (_knee_end("corr_LeftLeg_flex" + d) for d in ("90", "130"))
-    assert at90[0] > hose90[0] + 0.05 * KNEE, (at90, hose90)
+    hose = _knee_end("corr_LeftLeg_flex130")
+    assert pointed[0] > hose[0] + 0.05 * KNEE, (pointed, hose)
     assert deep[1] > 1.25 * pointed[1] and deep[0] > 0.9 * hose[0], (deep, pointed, hose)
+
+
+def test_a_worn_part_takes_the_kept_key_from_the_skin():
+    """The 90 deg knee key isn't a fill, but a trouser leg still reads the skin's own move, or the two would part."""
+    bones, V, F, J, W, *_ = _bent()
+    ks = [k for k in co.keys(bones, person=True) if k["motion"] == "Leg_flex"]
+    skin, own = cf.moves(bones, V, F, J, W, ks), co.solve(bones, V, F, J, W, ks)
+    same = co.solve(bones, V, F, J, W, ks, skin=skin)
+    for k in ks:
+        assert np.abs(own[k["name"]]).max() > 0.005 and np.allclose(same[k["name"]], own[k["name"]], atol=1e-4), k["name"]
 
 
 def test_both_hips_share_the_middle_of_the_body():
@@ -308,17 +322,17 @@ def test_the_skin_is_the_body_wherever_its_shading_goes(monkeypatch):
 
 def test_a_bent_knee_has_a_kneecap_face():
     """Deep-bent, the skin over the joint itself is turned half way over a kneecap's length, not all at one line; an
-    elbow's isn't, nor a knee's at 90 (blind review: the face cut the corner off a seated knee)."""
+    elbow's isn't."""
     pivot, up, down, axis, r = np.zeros(3), np.array([0, 0, -1.0]), np.array([0, 0, -1.0]), np.array([1.0, 0, 0]), 0.05
     a, z = np.arange(24) * 2 * np.pi / 24, np.linspace(-0.12, 0.12, 97)
     V = np.array([[r * np.cos(t), r * np.sin(t), h] for h in z for t in a])
     M = np.tile(np.eye(3), (len(V), 1, 1))
-    for cap, deg in ((cf.CAP["Leg"], 130.0), (cf.CAP["Leg"], 90.0), (0.0, 130.0)):
+    for cap, deg in ((cf.CAP["Leg"], 130.0), (0.0, 130.0)):
         T, stretch, along = cf.corner(V, M, pivot, up, down, axis, deg, 0.16, cap)
         front = V[:, 1] < -0.999 * r  # (a knee bent about +x: its front is -Y)
         front = front if stretch[front].max() > 0 else V[:, 1] > 0.999 * r
         turn = np.degrees(np.arccos(np.clip((np.trace(T[front], axis1=1, axis2=2) - 1) / 2, -1, 1)))
         half = np.ptp(V[front][:, 2][np.abs(turn - deg / 2) < 1]) if (np.abs(turn - deg / 2) < 1).any() else 0
         assert turn.min() < 1 and turn.max() > deg - 1
-        assert (half > 0.6 * r) if cap and deg > 90 else (half < 0.1 * r), (cap, deg, half)
+        assert (half > 0.6 * r) if cap else (half < 0.1 * r), (cap, deg, half)
     assert "ForeArm" not in cf.CAP

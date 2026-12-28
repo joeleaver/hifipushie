@@ -8,7 +8,7 @@ best are solved for (a Poisson solve: gradient-domain deformation, Yu et al. 200
 away from the joint. The turns are given, not solved, so a tube cannot find the straw's kink that as-rigid-as-possible
 did (correctives.RELAX), and there is no edge to the region: the hold fades in.
 
-A knee and an elbow are bone under the skin: outside the bend their skin turns suddenly (at one line; a deep-bent
+A knee and an elbow are bone under the skin: outside the bend their skin turns suddenly (an elbow at one line, a
 knee at two, with the kneecap between) and stretches over the bone's end (`corner`), or they round off like a hose."""
 from __future__ import annotations
 
@@ -24,9 +24,12 @@ FILL = {
     "Hand_flex": ("Hand", "palm", 1.0, (60.0,), 0.40, 0.45),
     "Hand_extend": ("Hand", "palm", -1.0, (60.0,), 0.40, 0.45),
     "UpLeg_flex": ("UpLeg", (1.0, 0.0, 0.0), -1.0, (90.0,), 0.55, 0.45),
-    "Leg_flex": ("Leg", "hinge", 1.0, (90.0, 130.0), 0.40, 0.08),
+    "Leg_flex": ("Leg", "hinge", 1.0, (130.0,), 0.40, 0.08),
     "ForeArm_flex": ("ForeArm", "hinge", 1.0, (60.0, 100.0, 135.0), 0.45, 0.20),
 }
+# {motion: angles} at which a person keeps correctives.MOTIONS' own key below the fill's: the filled knee lost 12 blind
+# pairs of 12 at 90 deg (its joint thins, a gap opens behind it) and wins past it, where the old one folds through itself.
+KEPT = {"Leg_flex": (90.0,)}
 FILL_SEGMENT = {"Arm": ("Arm", "ForeArm"), "Hand": ("ForeArm", "Hand"), "UpLeg": ("UpLeg", "Leg"),
                 "Leg": ("Leg", "Foot"), "ForeArm": ("ForeArm", "Hand")}
 WORN_REACH = (0.06, 0.12)  # m off the skin: a worn part takes the skin's whole fill move under [0], none past [1]
@@ -37,7 +40,6 @@ CORNER_LEN = 1.8    # spread over this x the limb's radius each way along it,
 CORNER_TURN = 0.4   # and turns within this x the radius
 CAP = {"Leg": 0.75}  # a deep-bent knee turns twice, half each time, this x the radius above and below the joint: the
 #                      kneecap's flat face lies between (one turn made a point of it on every build); an elbow is a point
-CAP_DEG = (90.0, 130.0)  # none of it up to the first bend, all of it from the second: at 90 a knee is a plain corner
 MIDLINE = 0.04  # m each side of the body's middle over which a left and a right move share the skin
 HOLD = 40.0     # the hold at the region's rim, in units of 1 / radius^2 of vertex area
 OPEN = 0.35     # inside this x the radius nothing holds the skin
@@ -104,7 +106,7 @@ def corner(V: np.ndarray, M: np.ndarray, pivot: np.ndarray, up: np.ndarray, down
     """(turns, stretch, along) for `fill`: the skin over a bent knee or elbow, pulled long over the bone's end. up, down:
     unit directions of the parent's and the joint's segment at rest. A tube of radius r bent by t needs
     r (2 tan(t/2) - t) more skin outside for a full corner: CORNER x that is asked for at the outermost line, none at the
-    limb's sides, and the turns M there go from the parent's to the joint's within CORNER_TURN x r (cap: CAP, CAP_DEG)."""
+    limb's sides, and the turns M there go from the parent's to the joint's within CORNER_TURN x r (cap: CAP)."""
     from .correctives import _rot
     if np.linalg.norm(up + down) < 1e-6:  # a limb folded back on itself at rest has no outside
         return M, None, None
@@ -121,7 +123,6 @@ def corner(V: np.ndarray, M: np.ndarray, pivot: np.ndarray, up: np.ndarray, down
     side = np.clip((o - mid) / r, 0, 1)
     a = np.radians(min(deg, CORNER_DEG))
     s = CORNER * (2 * np.tan(a / 2) - a) / CORNER_LEN * side * (1 - rig_bend._sstep(np.abs(t) / (CORNER_LEN * r)))
-    cap = cap * float(np.clip((deg - CAP_DEG[0]) / (CAP_DEG[1] - CAP_DEG[0]), 0, 1))
     part = sum(rig_bend._sstep(((t + c * r) / (CORNER_TURN * r) + 1) / 2) for c in (cap, -cap)) / 2
     R = np.stack([_rot(axis, deg * x) for x in part])
     return M + np.sqrt(side)[:, None, None] * (R - M), s, u
@@ -213,17 +214,19 @@ def target(bones, k, V, F, P0, Mv):
 
 
 def moves(bones: list[dict], V: np.ndarray, F: np.ndarray, J: np.ndarray, W: np.ndarray, ks: list[dict]) -> dict:
-    """{"at": the welded skin at rest, name: its posed-frame move} of every FILL key, for correctives.solve's skin."""
-    from .correctives import _skin_mats, _weld
+    """{"at": the welded skin at rest, name: its posed-frame move} of every key, for correctives.solve's skin."""
+    from .correctives import _skin_mats, _weld, solve
     V = np.asarray(V, float)
     Vw, Fw, inv = _weld(V, np.asarray(F))
     first = np.zeros(len(Vw), int)
     first[inv] = np.arange(len(V))
     out: dict = {"at": Vw}
     for k in ks:
-        if k.get("fill"):
-            Mv, _ = _skin_mats(bones, np.asarray(J)[first], np.asarray(W, float)[first],
-                               rig_twist.drive_twist(bones, {k["joint"]: (k["axis"], k["deg"])}))
+        Mv, _ = _skin_mats(bones, np.asarray(J)[first], np.asarray(W, float)[first],
+                           rig_twist.drive_twist(bones, {k["joint"]: (k["axis"], k["deg"])}))
+        if not k.get("fill"):  # a KEPT one
+            out[k["name"]] = np.einsum("nij,nj->ni", Mv[:, :3, :3], solve(bones, V, F, J, W, [k])[k["name"]][first])
+        else:
             P0 = np.einsum("nij,nj->ni", Mv, np.c_[Vw, np.ones(len(Vw))])[:, :3]
             out[k["name"]] = target(bones, k, Vw, Fw, P0, Mv)[0] - P0
     return out
