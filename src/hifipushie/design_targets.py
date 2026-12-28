@@ -10,12 +10,12 @@ shoulder). Here the brief's items ARE the input:
   design_garment(design={"kind": "tee", "targets": {"body_length": "hips", "sleeve_length": "short", ...}})
 
 Each item has ONE definition (cloth_checklist.json "design_targets": what it is on the body, how the pattern is
-measured, units, tolerance, what it sets) used by all four jobs: the design input (`check`, `resolve`), the draft's
-target (`plan` maps each item to the block option / op / FreeSewing option that makes it, `solve` drafts and measures
-until the numeric ones are met), the gate row (`gate_rows`: target vs drafted, pattern_check) and the review item (the
-item's "review" sentence). A kind's items and defaults: garment_kb.json kinds.<kind>.targets (+ the fit's ease per
-girth, + every detail as a choice item). An option or op the sheet gives itself OVERRIDES the target's (said in the
-reply; the gate still measures the target). An item the draft can't make is refused with the reason.
+measured, units, tolerance, what it sets), used as the design input (`check`, `resolve`), as the draft's target (`plan`
+maps each item to the block option / op / FreeSewing option that makes it) and as a row of the pattern gate
+(pattern_gate_lengths.py: every target the sheet declares, against the drafted pattern). A kind's items and defaults:
+garment_kb.json kinds.<kind>.targets (+ the fit's ease per girth, + every detail as a choice item). An option or op the
+sheet gives itself OVERRIDES the target's (the gate still measures the target). An item the draft can't make is refused
+with the reason.
 
 The solved numbers are stored in the sheet ("solved": {path: value}); `effective(sheet)` lays them, the target's own
 choices and the sheet's explicit keys (on top) into an ordinary sheet that garment_design compiles as before.
@@ -497,13 +497,3 @@ def effective(sheet: dict) -> dict:
         eff["details"] = det
     eff["_targets"] = p["targets"]
     return eff
-
-
-# ---------------------------------------------------------------- measuring the drafted pattern
-
-
-# ---------------------------------------------------------------- solving
-
-
-# ---------------------------------------------------------------- rows (the gate and the reply)
-

@@ -1,5 +1,6 @@
 """pattern_gate.pattern_gate: what it measures on a pattern and a fitted start, and the record it writes. No sims, no
-renders, never the real gate folder. The door the record opens: test_pattern_gate.py."""
+renders, never the real gate folder. The door the record opens: test_pattern_gate.py; the lengths, the shirt and other
+drafts: test_pattern_gate_lengths.py."""
 from __future__ import annotations
 
 import copy
@@ -63,7 +64,7 @@ def gate(tmp_path, monkeypatch):
 
 def _flat(Bp, body=None, knit=True, design=DESIGN, g=None):
     d = garment_design.resolve(design) if design else None
-    return {r["id"]: r for r in flat.flat_rows(Bp, body or _body(), "tee", d, knit, g)}
+    return {r["id"]: r for r in flat.flat_rows(Bp, body or _body(), "tee", d, knit, dict(g or {}, design=design))}
 
 
 def _res(Bp, body=None):
@@ -87,6 +88,7 @@ def test_the_tee_passes_with_its_numbers(tee):
     assert rows["girth_chest"]["ours"] == {"garment_mm": 1064.7, "body_mm": 967.9, "ease_pct": 10.0}
     assert {"complete", "details", "closed", "seams", "truing", "girth_waist", "girth_hips", "girth_upper_arm.L",
             "girth_upper_arm.R"} <= set(rows)
+    assert rows["body_length"]["ours"] == {"centre_back_mm": 646} and rows["sleeve_end"]["status"] == "PASS"
 
 
 def test_a_shortened_seam_fails(tee):
@@ -140,6 +142,80 @@ def test_every_dropped_seam_fails(tee):
         assert any(r["status"] == "FAIL" for r in rows.values()), s
 
 
+@pytest.mark.parametrize("scale", [1.2, 2.0])
+def test_a_pattern_drafted_at_another_scale_fails(scale):
+    big = cloth.pieces({"design": DESIGN}, {k: v if k == "shoulderSlope" else v * scale for k, v in TAPE.items()})
+    r = _flat(big)["girth_chest"]
+    assert r["status"] == "FAIL" and "another scale" in r["why"], r
+
+
+def test_an_open_side_fails_without_any_chest_or_waist_line(tee):
+    """Not every draft names those lines: the outline itself says what is not sewn."""
+    for pc in tee["pieces"].values():
+        pc["lines"] = {}
+    assert _flat(tee)["closed"]["status"] == "PASS"
+    tee["seams"] = [s for s in tee["seams"] if s[0] != "front:armhole>hem"]
+    r = _flat(tee)["closed"]
+    assert r["status"] == "FAIL" and "front: armhole to hem" in r["why"], r
+
+
+def test_panels_sewn_on_one_side_only_are_open():
+    bp = {"pieces": {"front": cc._panel("front", 0.5), "back": cc._panel("back", 0.5)}, "seams": [("front:bl>tl", "back:bl>tl")]}
+    assert flat.closed_row(bp)["status"] == "FAIL"
+
+
+def test_a_sleeveless_armhole_is_a_finished_edge(tee):
+    for n in ("sleeve.L", "sleeve.R"):
+        del tee["pieces"][n]
+    tee["seams"] = [s for s in tee["seams"] if "sleeve" not in str(s)]
+    assert _flat(tee)["closed"]["status"] == "PASS"
+    assert "no sleeve" in _flat(tee)["details"]["why"]  # (the sheet's hemmed cuff has nothing to be on)
+    tee["seams"] = [s for s in tee["seams"] if s[0] != "front:armhole>hem"]
+    assert _flat(tee)["closed"]["status"] == "FAIL"
+
+
+def test_a_pocket_stitched_on_does_not_make_a_front_open(tee):
+    tee["pieces"]["pocket"] = cc._panel("pocket", 0.1)
+    tee["stitches"] = [["pocket:tl", "front:cfHem"]]
+    P, nm = tee["pieces"]["front"]["P"], tee["pieces"]["front"]["names"]
+    assert flat._role("pocket", tee["pieces"]["pocket"]) == "pocket"
+    half = {"P": P[P[:, 0] >= -1e-9], "wrap": {"to": "torso"}, "marks": {}, "lines": {}}
+    half["names"] = {k: int(np.argmin(np.linalg.norm(half["P"] - P[i], axis=1))) for k, i in nm.items() if not k.endswith(".m")}
+    tee["pieces"]["front"] = half
+    tee["seams"] = [s for s in tee["seams"] if ".m" not in str(s) and "front" in str(s) and "neckband" not in str(s)]
+    assert "front: cf" in flat.closed_row(tee)["why"]
+
+
+def test_a_garment_in_two_parts_fails(tee):
+    tee["pieces"]["back2"] = dict(cc._panel("back2", 0.5), lines={})
+    assert "not joined to each other" in _flat(tee)["complete"]["why"]
+
+
+def test_a_chosen_details_seam_must_be_there(tee):
+    d = garment_design.resolve(DESIGN)
+    d["details"]["collar"]["kb"] = {"evidence": [{"seam": ["neckband", "front"]}, {"seam": ["neckband", "sleeve"]}]}
+    r = flat.detail_rows(tee, d)[0]
+    assert r["status"] == "FAIL" and "neckband to sleeve" in r["why"] and "neckband to front" not in r["why"]
+
+
+def test_a_sleeve_cap_and_a_declared_seam_are_held_to_their_ease(tee):
+    row = lambda **kw: flat.seam_row(tee, "tee", **kw)
+    assert row()["status"] == "PASS"
+    label = "sleeve.L:underarmF>capTop>underarmB"
+    assert row(ease_bands={label: [0.2, 0.3]})["status"] == "FAIL"
+    pc = tee["pieces"]["sleeve.L"]
+    pc["P"][:, 1] = np.where(pc["P"][:, 1] > 0, pc["P"][:, 1] * 1.4, pc["P"][:, 1])  # a higher cap: too long to sew in
+    r = row()
+    assert r["status"] == "FAIL" and label in r["why"]
+
+
+def test_a_girth_some_pieces_do_not_reach_is_unmeasured(tee):
+    P = tee["pieces"]["front"]["P"]
+    P[:, 1] = np.maximum(P[:, 1], -0.40)
+    tee["pieces"]["front"]["lines"] = {}
+    assert _flat(tee)["girth_waist"]["status"] == "UNMEASURED"
+
+
 def test_a_detail_chosen_away_but_still_drafted_fails(tee):
     d = dict(DESIGN, details=dict(DESIGN["details"], collar="none"))
     r = _flat(tee, design=d)["details"]
@@ -150,7 +226,8 @@ def test_no_design_sheet_is_unmeasured(tee):
     assert _flat(tee, design=None)["details"]["status"] == "UNMEASURED"
 
 
-@pytest.mark.parametrize("chest, knit, status", [(1064.7, False, "WARN"), (1075.0, False, "FAIL"), (1100.0, True, "FAIL")])
+@pytest.mark.parametrize("chest, knit, status", [(1064.7, False, "WARN"), (1075.0, False, "FAIL"), (1100.0, True, "FAIL"),
+                                                 (850.0, True, "WARN"), (1064.7 / 1.32, True, "FAIL")])
 def test_chest_against_the_body(tee, chest, knit, status):
     b = _body()
     b.m["mm"]["chest"] = chest
@@ -174,7 +251,7 @@ def test_a_sleeve_smaller_than_the_arm_fails(tee):
 
 
 def test_known_answers():
-    names = ["hifipushie.pattern_gate_flat.open_edges", "hifipushie.pattern_gate_flat.grade_girth"]
+    names = ["hifipushie.pattern_gate_flat.free_runs", "hifipushie.pattern_gate_flat.grade_girth"]
     assert set(names) <= set(validated.GATE_MEASURES)
     assert validated.run(names) == {n: "ok" for n in names}
 
@@ -243,6 +320,44 @@ def test_a_seam_or_piece_missing_from_the_mesh_fails():
     assert _start(res)["start_sewn"]["status"] == "FAIL"
 
 
+def test_a_piece_missing_from_the_mesh_fails():
+    res = _sheets()
+    res["pieces"]["pieces"]["yoke"] = cc._panel("yoke", 0.1)
+    r = _start(res)["start_sewn"]
+    assert r["status"] == "FAIL" and "no piece yoke" in r["why"]
+
+
+def test_seams_that_stand_open_fail():
+    res = _sheets()
+    res["A"][11 * 11:, 0] += 0.004  # (the sewing closes a few mm)
+    assert _start(res)["start_sewn"]["status"] == "PASS"
+    res["A"][11 * 11:, 0] += 0.02
+    r = _start(res)["start_sewn"]
+    assert r["status"] == "FAIL" and "front:tr>br" in r["why"] and "24 mm open" in r["why"]
+
+
+def test_a_seam_sewn_back_to_front_fails():
+    res = _sheets()
+    res["mesh"]["sew"][:, 1] = res["mesh"]["sew"][::-1, 1]
+    assert _start(res)["start_sewn"]["status"] == "FAIL"
+
+
+def test_a_fit_that_is_not_numbers_fails():
+    res = _sheets()
+    res["A"][5] = np.nan
+    assert _start(res)["start_finite"]["status"] == "FAIL"
+
+
+def test_cloth_inside_the_body_offset_fails(monkeypatch):
+    """The start is moved clear first; what could not be moved is what the solver stops on."""
+    res = _sheets()
+    b = res["body"]
+    res["body"] = _body(b.V * 3 + [0.1, 0.1, 15.0 - 0.3 - 0.0005], b.T)  # its tip half a millimetre under the front
+    assert _start(res)["start_body"]["status"] == "PASS"
+    monkeypatch.setattr(cloth, "_clear_exact", lambda X, *a, **k: (X, None))
+    assert _start(res)["start_body"]["status"] == "FAIL"
+
+
 def test_a_layered_garment_is_unmeasured_over_the_one_under_it():
     assert _start(dict(_sheets(), form_under={}))["over_garment"]["status"] == "UNMEASURED"
 
@@ -250,8 +365,8 @@ def test_a_layered_garment_is_unmeasured_over_the_one_under_it():
 # ------------------------------------------------------------------ the record
 
 
-def _submit(tmp, keys):
-    jd = cloth_job.write(tmp / "job" / "sim", {"name": "m:tee"}, {"X": np.zeros((3, 3)), "F": np.array([[0, 1, 2]])})
+def _submit(tmp, keys, **arrays):
+    jd = cloth_job.write(tmp / "job" / "sim", {"name": "m:tee"}, {"X": np.zeros((3, 3)), "F": np.array([[0, 1, 2]]), **arrays})
     cloth_job.write_gate_keys(jd, keys)
     cloth_job.require_pattern_gate(jd)
 
@@ -302,6 +417,46 @@ def test_a_reference_that_disagrees_fails(gate, tee, monkeypatch):
     assert [r["status"] for r in _gate(_res(tee), monkeypatch, refs=refs)["rows"] if r["id"] == "collar"] == ["FAIL"]
 
 
+def test_buttons_and_belts_are_unmeasured():
+    rows = {r["id"]: r["status"] for r in pg.reading_rows("shirt", None, {}, {"button_count": {"visible": True, "value": 7}})}
+    assert rows["button_count"] == "UNMEASURED"
+
+
+def test_the_whole_draft_is_measured_when_a_piece_is_held_out(gate, tee, monkeypatch):
+    """A collar built after the sim: the fit's pieces lack it, the keys and the rows are the full draft's."""
+    held = copy.deepcopy(tee)
+    del held["pieces"]["neckband"]
+    held["seams"] = [s for s in held["seams"] if "neckband" not in str(s)]
+    assert _gate(dict(_res(tee), pieces=held), monkeypatch)["status"] == "PASS"
+
+
+def test_a_pass_that_needs_lifting_opens_only_a_job_that_lifts(gate, tee, monkeypatch):
+    res = _res(tee)
+    monkeypatch.setattr(pg, "start_rows", lambda res, g, lifts: [flat.row("start_stretch", "WARN" if lifts else "FAIL", None, None)])
+    rec = pg.pattern_gate("m", "tee", SPEC, res=res, refs=REFS, lifts=True, **QUIET)
+    assert rec["status"] == "PASS" and rec["needs_lift"]
+    with pytest.raises(cloth_job.SimNotSubmitted, match="releaseIdx"):
+        _submit(gate, res["gate_keys"])
+    _submit(gate, res["gate_keys"], releaseIdx=np.array([1]))
+
+
+def test_another_garments_fit_is_refused(gate, tee, monkeypatch):
+    res = _res(tee)
+    res["gate_keys"]["name"] = "other:tee2"
+    with pytest.raises(ValueError, match="other:tee2"):
+        _gate(res, monkeypatch)
+    assert not list(gate.rglob("*.json"))
+
+
+def test_a_body_padded_by_the_design_tables_support_is_not_refused(tee):
+    res = _res(tee)
+    res["gate_keys"]["body"] = "0" * 20  # (the key names the body before its pads)
+    assert pg._check_keys(res, tee, {"pattern": {"from": "jaeger"}}, "m:tee")
+    for g in ({"pattern": {"from": "simon"}}, {"pattern": {"from": "jaeger"}, "support": []}):
+        with pytest.raises(ValueError, match="body"):
+            pg._check_keys(res, tee, g, "m:tee")
+
+
 @pytest.mark.parametrize("key", ["pattern", "body"])
 def test_keys_of_something_else_write_nothing(gate, tee, monkeypatch, key):
     res = _res(tee)
@@ -311,14 +466,27 @@ def test_keys_of_something_else_write_nothing(gate, tee, monkeypatch, key):
     assert not list(gate.rglob("*.json"))
 
 
-@pytest.mark.skipif(not M0.exists(), reason="the M0 fit is only on the owner's machine")
-def test_the_m0_tee_passes_whole(gate):
+def _m0():
     d = pickle.loads(M0.read_bytes())
     body = _body(d["bodyV"], d["bodyT"])
-    keys = dict(d["gate_keys"], body=cc.body_hash({"V": body.V, "F": body._faces}))
-    res = dict(d, A=d["X"], mesh=d["M"], body=body, gate_keys=keys)
-    rec = pg.pattern_gate("unjam_tee", "tee", SPEC, res=res, refs=REFS, **QUIET)
+    return dict(d, A=np.array(d["X"]), mesh=d["M"], body=body,
+                gate_keys=dict(d["gate_keys"], body=cc.body_hash({"V": body.V, "F": body._faces})))
+
+
+@pytest.mark.skipif(not M0.exists(), reason="the M0 fit is only on the owner's machine")
+def test_the_m0_tee_passes_whole(gate):
+    rec = pg.pattern_gate("unjam_tee", "tee", SPEC, res=_m0(), refs=REFS, **QUIET)
     rows = {r["id"]: r for r in rec["rows"]}
     assert rec["status"] == "PASS", cc.blocking(rec)
     assert rows["start_crushed"]["status"] == "WARN" and rows["start_crushed"]["ours"]["pairs"] == 4
     assert rows["start_crossing"]["ours"] == {"tangled": 0, "at_seams": 2, "pieces": []}
+    assert rows["start_sewn"]["ours"]["gap_max_mm"] == 0.0
+
+
+@pytest.mark.skipif(not M0.exists(), reason="the M0 fit is only on the owner's machine")
+def test_the_m0_tee_with_a_sleeve_off_its_armhole_fails(gate):
+    res = _m0()
+    M = res["mesh"]
+    res["A"][np.asarray(M["piece"]) == list(M["names"]).index("sleeve.L")] += [0.6, 0.0, 0.0]
+    rec = pg.pattern_gate("unjam_tee", "tee", SPEC, res=res, refs=REFS, **QUIET)
+    assert "FAIL start_sewn" in cc.blocking(rec)

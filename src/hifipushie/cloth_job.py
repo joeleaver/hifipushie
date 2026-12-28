@@ -113,6 +113,15 @@ def write_gate_keys(job_dir: Path, gate: dict | None) -> None:
         (Path(job_dir) / GATE_FILE).write_text(json.dumps(gate))
 
 
+def _lifts(job_dir: Path) -> bool:
+    """Whether the job gives any vertex a local stretch limit (in.npz releaseIdx)."""
+    try:
+        with np.load(Path(job_dir) / "in.npz", allow_pickle=False) as z:
+            return "releaseIdx" in z.files and z["releaseIdx"].size > 0
+    except OSError:
+        return False
+
+
 def require_pattern_gate(job_dir: Path, log=print) -> dict:
     """Refuse (SimNotSubmitted) to run the job unless a PASS record exists for its pattern + body, naming the rows
     that fail or are unmeasured. HIFIPUSHIE_SIM_WITHOUT_PATTERN_GATE="<reason>" overrides: the reason goes into the
@@ -126,7 +135,8 @@ def require_pattern_gate(job_dir: Path, log=print) -> dict:
     if keys is not None and keys.get("pattern") is None and "pattern" in keys:
         return {"ok": True, "why": "no pattern (a garment drafted from no pattern: nothing to gate)"}
     rec = cc.read_record(keys["pattern"], keys["body"]) if keys else None
-    if cc.passed(rec):
+    unlifted = cc.passed(rec) and rec.get("needs_lift") and not _lifts(job_dir)
+    if cc.passed(rec) and not unlifted:
         log(f"pattern gate: {rec['status']} for {rec.get('model')}:{rec.get('garment')} "
             f"({cc.record_path(keys['pattern'], keys['body'])})")
         return {"ok": True, "why": rec["status"], "record": str(cc.record_path(keys["pattern"], keys["body"]))}
@@ -136,6 +146,9 @@ def require_pattern_gate(job_dir: Path, log=print) -> dict:
         why = (f"no pattern-gate record for pattern {keys['pattern']} on body {keys['body']} ({keys.get('name')}): "
                "run pattern_gate.pattern_gate(model, garment) first (the pattern changed since a record was made, or "
                "none was)")
+    elif unlifted:
+        why = ("the pattern gate passed this start only for a job that lifts its over-stretched vertices "
+               "(pattern_gate(..., lifts=True)), and this job's in.npz has no releaseIdx")
     else:
         why = (f"the pattern gate is {rec.get('status')} for {rec.get('model')}:{rec.get('garment')}: "
                + "; ".join(cc.blocking(rec)) + f" ({cc.record_path(keys['pattern'], keys['body'])})")

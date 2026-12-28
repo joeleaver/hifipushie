@@ -3282,7 +3282,7 @@ def on_form(model: str, garment: str, spec: dict | None = None, g: dict | None =
 
 def form_source(model: str, garment: str, spec: dict, g: dict | None = None, log=None) -> tuple:
     """(body source, under garment's worn form fit or None): the body a garment is placed on in the form path, the one
-    on_form and the pattern gate key the garment's record on (cloth_check.gate_status for a layered garment, fit round
+    on_form and the pattern gate key the garment's record on (pattern_gate.pattern_gate; a layered garment: fit round
     33: the sim path's model_body looked the under garment's sim / pin up and refused the jacket, so fit_garment never
     matched the gate's record).
     THE UNDER LAYER IS THE UNDER GARMENT'S FORM FIT, AS WORN (muslin default, C168): the over garment is placed on the

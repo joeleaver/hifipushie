@@ -21,6 +21,10 @@ AT_SEAM = 0.03
 CAPPED_RAN = 28  # faces stretched to twice their length: starts with 26-28 ran, one with 31 failed (start_strain_check)
 
 
+SEAM_OPEN_MM = 10.0  # a fit ends with its seams shut (the M0 tee 0.0 mm; the worst fit on record, a jacket's covered
+# collar, 4.6: pattern_form); a side sewn back to front or a sleeve off its armhole stands centimetres open
+
+
 def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
     """The fitted start as a job would hand it to ZOZO: moved off the body to the solver's standoff (cloth._clear_exact,
     as cloth.build does), then cloth_job.preflight's reads. lifts: the job gives over-stretched vertices a local limit
@@ -37,10 +41,17 @@ def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
     gone = sorted(set(Bp["pieces"]) - set(names))
     X = np.asarray(res["A"], float)
     gap = 1000 * np.linalg.norm(X[sew[:, 0]] - X[sew[:, 1]], axis=1) if len(sew) else np.zeros(1)
-    out.append(row("start_sewn", "FAIL" if unsewn or gone else "PASS",
+    wide = {}
+    for k, d in zip(np.asarray(M["sew_seam"]).tolist(), gap):
+        if not d <= SEAM_OPEN_MM:  # (nan too)
+            wide[k] = max(wide.get(k, 0.0), float(d))
+    apart = [f"{Bp['seams'][k][0]} || {Bp['seams'][k][1]} stands {d:.0f} mm open" for k, d in sorted(wide.items())]
+    out.append(row("start_sewn", "FAIL" if unsewn or gone or apart else "PASS",
                     {"seams": len(Bp["seams"]) - len(unsewn), "pieces": len(names), "gap_p95_mm": round(float(np.percentile(gap, 95)), 1),
-                     "gap_max_mm": round(float(gap.max()), 1)}, "every piece and every seam in the mesh",
-                    "; ".join([f"no piece {n} in the mesh" for n in gone] + [f"no threads for {u}" for u in unsewn])))
+                     "gap_max_mm": round(float(gap.max()), 1)},
+                    f"every piece and seam in the mesh, no seam over {SEAM_OPEN_MM:.0f} mm open",
+                    "; ".join([f"no piece {n} in the mesh" for n in gone] + [f"no threads for {u}" for u in unsewn]
+                              + apart)))
     if not np.isfinite(X).all():
         return out + [row("start_finite", "FAIL", "vertices that are not numbers", "a start", "the fit failed")]
     zz = dict(g.get("zozo") or {})

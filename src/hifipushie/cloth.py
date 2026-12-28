@@ -420,7 +420,10 @@ def pieces(g: dict, meas_mm: dict) -> dict:
         # The garment's own alter ops still apply after it)
         from . import cloth_check as _cc
         tl_ = []
-        out = _cc.auto_true(out, seams, g.get("truing_corners") or (), tl_)
+        # (a dropped piece's seams are still listed here: they go with it below)
+        live_ = [s_ for s_ in seams if all(e_.split(":")[0] in out for sd_ in s_
+                                           for e_ in ([sd_] if isinstance(sd_, str) else sd_))]
+        out = _cc.auto_true(out, live_, g.get("truing_corners") or (), tl_)
         if tl_:
             draft_info = dict(draft_info, trued=tl_)
     out = pattern.apply(out, walk_ops + list(g.get("alter") or []))

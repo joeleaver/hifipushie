@@ -9,9 +9,10 @@ before any solver runs, under that fit's own keys (res["gate_keys"]). Rows: {"id
   WARN          measured, off its band, but it can be built and simulated: advice, never blocks
   SIM           only the settled garment shows it: judged there, beside the reference
   INFO          a fact with no target
-Row families: pattern_gate_flat.py (complete, details, closed, seams, truing, girth_*), pattern_gate_start.py
-(start_*), and `reading_rows` here (the checklist's items for this kind). The drafting tools' own flat gate
-(draft_own_gate) is another thing: it checks a FreeSewing draft against its step-1 declarations and writes no record.
+Row families: pattern_gate_flat.py (complete, details, closed, seams, truing, girth_*), pattern_gate_lengths.py
+(body_length, sleeve_end, shoulder_width, target:*), pattern_gate_start.py (start_*), and `reading_rows` here (the
+checklist's items for this kind). The drafting tools' own flat gate (draft_own_gate) is another thing: it checks a
+FreeSewing draft against its step-1 declarations and writes no record.
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ import numpy as np
 
 from . import cloth_check as cc
 from .pattern_gate_flat import flat_rows, row
+from .pattern_gate_lengths import LENGTHS
 from .pattern_gate_start import start_rows
 
 
@@ -32,7 +34,8 @@ from .pattern_gate_start import start_rows
 
 def reading_rows(kind: str, design: dict | None, g: dict, targets: dict | None) -> list:
     """The checklist's items for this kind. A choice the pattern makes (collar, cuff, closure, what it is worn over,
-    cloth) is compared with the reference reading, UNMEASURED without one; the rest shows only on the settled garment."""
+    cloth) is compared with the reference reading, UNMEASURED without one. The lengths have their own rows
+    (pattern_gate_lengths.py). The rest shows only on the settled garment."""
     from .design_targets import CHECKLIST_PATH
     chosen = {d: i["choice"] for d, i in ((design or {}).get("details") or {}).items()}
     fab = g.get("fabric")
@@ -42,6 +45,8 @@ def reading_rows(kind: str, design: dict | None, g: dict, targets: dict | None) 
         if "*" not in it["kinds"] and kind not in it["kinds"]:
             continue
         i, m = it["id"], it.get("measure")
+        if i in LENGTHS and (i != "back_length" or ((targets or {}).get(i) or {}).get("visible")):
+            continue
         if m not in ("detail_choice", "over", "fabric", "placket_finish", "button_count", "has_belt"):
             out.append(row(i, "SIM", None, None, "judged on the settled garment beside the reference"))
             continue
@@ -61,18 +66,23 @@ def reading_rows(kind: str, design: dict | None, g: dict, targets: dict | None) 
 # ------------------------------------------------------------------ the record
 
 
-def _check_keys(res: dict, Bp: dict, g: dict) -> dict:
-    """The fit's gate keys, after making sure they are this pattern's and this body's: a record written for anything
+def _check_keys(res: dict, Bp: dict, g: dict, name: str) -> dict:
+    """The fit's gate keys, once they are shown to be this garment's, pattern's and body's: a record written for anything
     else would let an unmeasured pattern through."""
+    from . import cloth
     keys = res.get("gate_keys") or {}
     if not keys.get("pattern") or not keys.get("body"):
         raise ValueError("pattern_gate: this fit has no pattern keys (a garment drafted from no pattern has nothing to gate)")
+    if keys.get("name") != name:  # (it would be judged by another garment's sheet and references)
+        raise ValueError(f"pattern_gate: this fit is {keys.get('name')}, not {name}: no record written")
     if cc.pattern_hash(Bp) != keys["pattern"]:
         raise ValueError(f"pattern_gate: the pieces measured ({cc.pattern_hash(Bp)}) are not the ones the solver's job is "
                          f"keyed on ({keys['pattern']}): fit the garment again, no record written")
     b = res["body"]
-    # (over another garment, or padded by a support, the fit's body is not the source the key was made from)
-    plain = res.get("under") is None and res.get("form_under") is None and not g.get("support")
+    # (over another garment, or padded by a support, its own or its design table's, as cloth._build reads it: the fit's
+    # body is not the source the key was made from)
+    table = cloth.designs().get((g.get("pattern") or {}).get("from") or "") or {}
+    plain = res.get("under") is None and res.get("form_under") is None and not g.get("support", table.get("support"))
     if plain and hasattr(b, "_faces") and cc.body_hash({"V": b.V, "F": b._faces}) != keys["body"]:
         raise ValueError("pattern_gate: this fit's body is not the one its keys name: fit the garment again, no record written")
     return keys
@@ -84,7 +94,8 @@ def pattern_gate(model: str, garment: str, spec: dict | None = None, waive: dict
     ("status": PASS | PASS_WAIVED | FAIL; "rows"; cloth_check.blocking(record) names what blocks). No sim, no render.
     waive: {row id: reason} for a FAIL / UNMEASURED row accepted by name. res: pattern_form.on_form's result when you
     already have it (fitting takes minutes). refs: a reference reading, {"targets": {garment: {item: {"value",
-    "visible"}}}} or its file. lifts: see start_rows."""
+    "visible"}}}} or its file. lifts: see start_rows; a record that holds only because of
+    it ("needs_lift") opens the solver only for a job that carries releaseIdx."""
     from . import cloth, garment_design, pattern_form, store
     waive = dict(waive or {})
     for k, v in waive.items():
@@ -99,17 +110,20 @@ def pattern_gate(model: str, garment: str, spec: dict | None = None, waive: dict
         refs = json.loads(Path(refs).read_text())
     res = res if res is not None else pattern_form.on_form(model, garment, spec)
     Bp = res.get("pieces_full") or res["pieces"]
-    keys = _check_keys(res, Bp, g)
+    keys = _check_keys(res, Bp, g, f"{model}:{garment}")
     knit = cloth.strain_limit_of({k: v for k, v in g.items() if k != "zozo"}) > pattern_form.KNIT_LIMIT
-    rows = flat_rows(Bp, res["body"], kind, design, knit, g) + start_rows(res, g, lifts)
-    rows += reading_rows(kind, design, g, ((refs or {}).get("targets") or {}).get(garment))
+    readings = ((refs or {}).get("targets") or {}).get(garment)
+    rows = flat_rows(Bp, res["body"], kind, design, knit, dict(g, design=sheet), readings) + start_rows(res, g, lifts)
+    rows += reading_rows(kind, design, g, readings)
     unknown = sorted(set(waive) - {r["id"] for r in rows})
     if unknown:
         raise ValueError(f"pattern_gate: no row named {', '.join(unknown)} to waive (rows: {', '.join(r['id'] for r in rows)})")
     old = cc.read_record(keys["pattern"], keys["body"]) or {}
     rec = {"version": cc.GATE_VERSION, "model": model, "garment": garment, "kind": kind, "pattern": keys["pattern"],
            "body": keys["body"], "time": time.strftime("%Y-%m-%d %H:%M:%S"), "status": cc.verdict(rows, waive), "rows": rows,
-           "waived": waive, "refs": bool(refs), "overrides": old.get("overrides", []),
+           "waived": waive, "refs": bool(refs),
+           "needs_lift": any(r["id"] == "start_stretch" and r["status"] == "WARN" for r in rows),
+           "overrides": old.get("overrides", []),
            "start": hashlib.sha1(np.round(np.asarray(res["A"], float), 5).tobytes()).hexdigest()[:20]}
     path = cc.write_record(rec)
     log(f"pattern gate {model}:{garment}: {rec['status']} ({path})")
