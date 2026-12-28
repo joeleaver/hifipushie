@@ -41,7 +41,7 @@ CLOSED_SEAL_V = (0.5,)  # its rows drawn toward the seam (base_surface.SEAL_V's)
 VERSION = 15  # bump when the one mesh's built field changes (store's build key, base_surface.surface's key; old paths keep theirs)
 DIMORPHISM = 0.8  # as headfit's: under a seed's individuality MakeHuman's own difference reads as neither sex
 ANCHORS = 48  # skin vertices a loose piece (eye, teeth, tongue) follows
-HEAD_KEYS = ("toward", "dimorphism", "features", "follow_body", "like", "neck", "attach", "size")  # head keys handled
+HEAD_KEYS = ("toward", "dimorphism", "features", "follow_body", "like", "neck", "attach", "size", "neck_lift")  # head keys handled
 # here (the rest are base_gnm_head.gnm_head's)
 # (headbody, 2026-10-12) base.head.attach "native": GNM's head UNTOUCHED, at GNM's own size (metres; x base.head.size),
 # down to the seam ring (the asset's stitch, GNM's neck ring 13); the BODY is fitted to it (stature, neck). See `native`.
@@ -185,6 +185,7 @@ SEAT_RINGS = (0, 9)  # the bib's rings the head is seated by: the shoulder slope
 # neck's column: a head whose neck is thicker than the body's must not ride up or down for it)
 SEAT_REACH = 0.04    # m: bib points further than this from the body's surface do not count
 
+NECK_LIFT_MAX = 0.04  # m: base.head.neck_lift (onemesh_native.neck_lift)
 BIB_FULL, BIB_NONE = 10.0, 1.0  # the body takes GNM's bib whole from this ring up (to the seam ring), not at all from this ring down
 FOLLOW_REACH = 0.17   # m over the body's surface from the seam ring (x stature / 1.7): the vertices that may move
 FOLLOW_ITERS = 80

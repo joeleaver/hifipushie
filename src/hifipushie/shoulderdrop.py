@@ -59,21 +59,41 @@ def drop(P: np.ndarray, faces: list, J: dict, bones: dict, weights: tuple, fixed
 
 
 def lower(spec: dict, deg: float) -> dict:
-    """A copy of a one-mesh human's spec with shoulder_drop set to `deg`, and whatever arm joints the spec itself pins
-    (arms posed by hand: Garrett) moved with the shoulders: pinned joints overrule the template's, so the key alone
-    would leave them, and the skin warped to them, where they were."""
+    """`proportion` for the shoulders alone."""
+    return proportion(spec, shoulder_drop=deg)
+
+
+def proportion(spec: dict, shoulder_drop: float | None = None, neck_lift: float | None = None) -> dict:
+    """A copy of a one-mesh human's spec with base.style.human.shoulder_drop (degrees) and / or base.head.neck_lift
+    (metres) set, and the limb joints the spec itself pins (arms posed by hand: Garrett) carried along: pinned joints
+    overrule the template's, so the keys alone would leave them, and the skin warped to them, where they were. An
+    arm moves whole, its shoulder ONTO the template's (a pinned shoulder 13 mm over its body, left from an earlier
+    body, was a hump beside Garrett's neck); a leg joint by its own joint's move; a joint of the spec's own (a
+    sleeve's end) with the pinned joint nearest it."""
     import copy
 
     from . import onemesh, onemesh_head
     if not onemesh.applies(spec.get("base")):
         raise ValueError('shoulder_drop: only the one human mesh has it (base.body.source "human")')
     out = copy.deepcopy(spec)
-    st = out["base"].setdefault("style", {}).setdefault("human", {})
-    st["shoulder_drop"] = float(deg)
+    if shoulder_drop is not None:
+        out["base"].setdefault("style", {}).setdefault("human", {})["shoulder_drop"] = float(shoulder_drop)
+    if neck_lift is not None:
+        out["base"].setdefault("head", {})["neck_lift"] = float(neck_lift)
     a, b = (onemesh_head.template(s["base"])["J"] for s in (spec, out))
-    for n, j in (out.get("joints") or {}).items():
-        side = n[-2:]
-        if side in (".L", ".R") and n.startswith(ARM) and "pos" in j:
-            d = b["shoulder" + side] - a["shoulder" + side]
-            j["pos"] = [round(float(x), 4) for x in np.asarray(j["pos"], float) + d]
+    pins = {n: np.asarray(j["pos"], float) for n, j in (spec.get("joints") or {}).items()
+            if n.endswith((".L", ".R")) and "pos" in j}
+    move = {}
+    for n, p in pins.items():
+        sh = "shoulder" + n[-2:]
+        if n.startswith(ARM):
+            move[n] = b[sh] - pins.get(sh, a[sh])
+        elif n in a:
+            move[n] = b[n] - a[n]
+    known = [n for n in move if n in a]
+    for n in set(pins) - set(move):
+        near = min((k for k in known if k[-2:] == n[-2:]), key=lambda k: float(np.linalg.norm(pins[k] - pins[n])), default=None)
+        move[n] = move[near] if near else np.zeros(3)
+    for n, d in move.items():
+        out["joints"][n]["pos"] = [round(float(x), 4) for x in pins[n] + d]
     return out

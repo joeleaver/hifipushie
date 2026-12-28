@@ -8,7 +8,7 @@ import numpy as np
 
 from . import onemesh
 from .onemesh import _reference, asset, body_params
-from .onemesh_native import _native_desc, _neck_field, _neck_follow, neck_fade
+from .onemesh_native import _native_desc, _neck_field, _neck_follow, _stretched, neck_fade
 
 def hook(V, J, head: dict, R, eye_mid, s: float, mid):
     """Called by base_gnm_head.gnm_head just before it places the head (GNM's frame): everything it made of GNM's template
@@ -226,6 +226,8 @@ def template(base: dict) -> dict:
         if seal_v is not None:
             seal_field["v"] = list(seal_v)
     nat = hd["bound"].get("native")
+    pit_row = int(np.searchsorted(mh_rows, onemesh.SUPRASTERNALE))
+    pit = V[pit_row].copy()  # the body's OWN pit of the throat: laid on the bib, its vertex slides up the skin (Garrett: 11 mm)
     if nat:  # (headbody) the body's neck and shoulders meet GNM's ring; the head's vertices are not touched
         nb = len(mh_rows) + len(br)
         rest = np.r_[V[:nb], bd["B"][gid[hrow]]]
@@ -233,7 +235,7 @@ def template(base: dict) -> dict:
         reach = onemesh.NATIVE_REACH * float(P[:, 2].max()) / 1.7
         freach = onemesh.FOLLOW_REACH * float(P[:, 2].max()) / 1.7
         V[:nb] += _neck_field(rest, faces, nb, V[nb:] - rest[nb:], ring, reach)  # (a start; then laid on the bib)
-        V[:nb] = _neck_follow(rest, V, faces, nb, ring, freach, np.asarray(ht["gnm_world"], float))
+        V[:nb] = _neck_follow(rest, V, faces, nb, ring, freach, _stretched(np.asarray(ht["gnm_world"], float), nat.get("lift", 0.0)))
     V, fid, faces, loop_rows = _with_loops(V, fid, faces, gid[hrow], len(mh_rows) + len(br))
     if len(loop_rows) and ht.get("loop_offsets") is not None:  # (faceslide.py) the sliders on the loops' vertices
         V[loop_rows] += ht["loop_offsets"]
@@ -265,6 +267,7 @@ def template(base: dict) -> dict:
         V, _, _, carry_fn, _ = retopo_warp._skeleton_warp(V, Jb, {"joints": {k: {"pos": v} for k, v in J2.items()}}, [], girth=girth)
         mv = lambda X: carry_fn(np.atleast_2d(np.asarray(X, float)))[0]  # noqa: E731
         mvh = mv
+        pit = mv(pit)[0]
         if nat:  # (headbody) the head RIDES the styled body, rigid (the pivot's move); the body's neck meets it again
             nb = len(mh_rows) + len(br)
             tr = mv(nat["pivot"])[0] - np.asarray(nat["pivot"], float)
@@ -274,9 +277,10 @@ def template(base: dict) -> dict:
             restw[:nb] = mv(rest[:nb])
             restw[nb:len(rest)] = mv(rest[nb:])
             V[nb:] = V0[nb:] + tr
-            V[:nb] = _neck_follow(restw, V, faces, nb, ring, freach, np.asarray(ht["gnm_world"], float) + tr)
+            V[:nb] = _neck_follow(restw, V, faces, nb, ring, freach,
+                                     _stretched(np.asarray(ht["gnm_world"], float), nat.get("lift", 0.0)) + tr)
         dz = float(V[:, 2].min())
-        V = V - [0, 0, dz]
+        V, pit = V - [0, 0, dz], pit - [0, 0, dz]
         Jb = {k: np.asarray(v, float) - [0, 0, dz] for k, v in J2.items()}
         if nat:
             Jb["head"] = mvh(head_j)[0] - [0, 0, dz]
@@ -294,7 +298,7 @@ def template(base: dict) -> dict:
                                          np.arange(len(V)) >= len(mh_rows) + len(br), down)
     out = {"name": "human", "P": V, "L": np.array([v for f in faces for v in f]), "S": np.array([len(f) for f in faces]),
            "J": Jb, "bones": bones, "rig": mb["rig"], "chin_z": chin_z, "face": face, "styled": bool(bs),
-           "fid": fid, "head_rows": hrow, "loop_rows": loop_rows, "seal_field": seal_field, "n_body": len(mh_rows) + len(br), "n_mh": len(mh_rows),
+           "fid": fid, "head_rows": hrow, "loop_rows": loop_rows, "seal_field": seal_field, "n_body": len(mh_rows) + len(br), "n_mh": len(mh_rows), "pit": pit,
            # the chin: the head's own landmark (clothes stay under it), and the body's vertex the old path measures at
            "chin_lm": chin_lm, "chin_mh": chin_mh_}
     onemesh._CACHE[key] = out

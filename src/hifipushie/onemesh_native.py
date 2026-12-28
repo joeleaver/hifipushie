@@ -163,6 +163,28 @@ def native_size(base: dict) -> dict:
             "neck_sd": float(neck * ((1 - sex) * w[0][1] + sex * w[1][1]))}
 
 
+def neck_lift(base: dict) -> float:
+    """base.head.neck_lift (m, 0 .. NECK_LIFT_MAX; native heads): the head seated this much higher over the shoulders than
+    its own neck base puts it. The neck it is given is in the bib (`_stretched`): the head stays GNM's."""
+    v = (base.get("head") or {}).get("neck_lift", 0.0)
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0.0 <= v <= onemesh.NECK_LIFT_MAX:
+        raise ValueError(f"base.head.neck_lift: metres, 0 .. {onemesh.NECK_LIFT_MAX} (got {v!r})")
+    return float(v)
+
+
+def _stretched(bibV: np.ndarray, lift: float) -> np.ndarray:
+    """GNM's vertices as `_neck_follow` reads them under a lifted head: the bib's rings go down again, all of the lift at
+    ring 0 (the clavicle line lies where the unlifted head had it), none from ring BIB_FULL up. Laid on the bib as
+    it stands, the body's neck base would ride up with the head and the neck be no longer."""
+    if not lift:
+        return bibV
+    lev = _bib()["lev"].astype(float)
+    t = np.clip(lev / onemesh.BIB_FULL, 0, 1)
+    out = np.asarray(bibV, float).copy()
+    out[:len(lev), 2] -= np.where(lev >= 0, lift * (1 - t * t * (3 - 2 * t)), 0.0)
+    return out
+
+
 def _native_desc(base: dict, hd: dict, params: dict) -> dict:
     """head_desc for attach "native": the head's scale is GNM's (x size), the body's height is solved so the top of
     the head stands at the stated stature, and hd["bound"]["native"] carries the placement."""
@@ -194,8 +216,10 @@ def _native_desc(base: dict, hd: dict, params: dict) -> dict:
     Vid = size * ((g["template_vertex_positions"] + np.tensordot(ci, g["vertex_identity_basis"], 1)).astype(float) @ onemesh._RG.T)
     Jid = size * ((g["template_joint_positions"][1] + np.tensordot(ci, g["joint_identity_basis"][:, 1], 1)).astype(float) @ onemesh._RG.T)
 
+    lift_ = neck_lift(base)
+
     def seat(p):
-        return _seat(p, Vid, Jid)
+        return _seat(p, Vid, Jid) + [0.0, 0.0, lift_]
 
     def pivot_height(p):  # the head joint's height over the soles on the body as it will stand (a style's longer legs lift it)
         sp_ = seat(p)
@@ -214,6 +238,7 @@ def _native_desc(base: dict, hd: dict, params: dict) -> dict:
     hd["subdivide"] = 0
     hd["bound"] = {"body": fit, "toward": 1.0,
                    "native": {"pivot": [round(float(x), 7) for x in piv], "size": size, "stature": round(stature, 6),
+                              **({"lift": lift_} if lift_ else {}),
                               "own": round(float(k), 6), "own_pivot": [round(float(x), 7) for x in piv0]}}
     return hd
 

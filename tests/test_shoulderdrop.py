@@ -64,7 +64,7 @@ def test_a_model_without_the_key_keeps_its_cache_key():
 
 def test_pinned_arm_joints_come_down_with_the_shoulders(pair):
     a, b = pair
-    pins = {n: {"pos": [float(x) + 0.01 for x in a["J"][n]], "r": 0.01} for n in ("shoulder.L", "elbow.L", "finger1_0.L", "knee.L")}
+    pins = {n: {"pos": [float(x) + 0.01 * (n != "shoulder.L") for x in a["J"][n]], "r": 0.01} for n in ("shoulder.L", "elbow.L", "finger1_0.L", "knee.L")}
     spec = {"base": _base(), "joints": pins}
     out = shoulderdrop.lower(spec, 18.0)
     d = b["J"]["shoulder.L"] - a["J"]["shoulder.L"]
