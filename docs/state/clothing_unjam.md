@@ -19,14 +19,16 @@ NEXT: run bin/suite, land; then the blind repeat: one agent, only the MCP, a tee
   solver reads it, in double AND float (settle_scan, row start_unsure: a pair 1e-9 m off an edge passed the scene check and
   stopped a shirt's sim). On the 7 stored real fits (3 tees, 4 shirts) every one now passes the start gate; largest move 9-30 mm.
 - Open: a tee sleeve with biceps_ease 0.12 or 0.20 comes out of the FIT tangled (505 and 1502 crossings): on_form, not the start.
-- The guide's shirt through the tool (m2_review_shirt, 2026-12-28; pictures unjam_m2/bandfix/m2_review_shirt_shirt_*.png): settled;
+- The guide's shirt through the tool (m2_review_shirt, 2026-12-28; pictures unjam_m2/fix2/m2_review_shirt_shirt_*.png): settled;
   body 710 mm (asked 710), sleeve 505 (502), stretch p99 under 4 %, 0.02 mm a frame. It reads as a shirt with real cuffs.
 - CUFFS (C547): a made piece closed round a limb is BUILT for the start (settle_band: rolled from its flat pattern, lapped on its
   button, the sleeve brought to it), not repaired. The crumpling had two causes besides the fit: Simon's slit was sewn shut while the
   button lapped the cuff (now a closure of kind "lap"), and 33 mm of ease where that arm needs 45 (cuffEase 0.2 -> 0.3).
-  Folds p95, L / R: start 48 / 73 -> 18 / 21 degrees, settled 66 / 81 -> 31 / 39; edges within 5 % of the pattern.
-- Open on that shirt: one crease (up to 69 degrees) in each cuff opposite its button, in from the sleeve seam: the sim makes it, the
-  start has none; the cuff starts 20-24 mm up the arm from the fit and the sleeve bunches in a ledge above it; skin shows at some
+  Folds p95, L / R: start 48 / 73 -> 18 / 16 degrees, settled 66 / 81 -> 34 / 35; edges start within 2.4 % of the pattern.
+  dress_build's answer now gives each settled cuff's folds beside its start's. A french cuff can't be drafted yet (ClosureError:
+  no fastenings), so the guide offers only barrel; cuffEase 0.4 fails the flat seams row, 0.35 passes.
+- Open on that shirt: one crease (67 and 57 degrees) in each cuff opposite its button, in from the sleeve seam: the sim makes it, the
+  start has none; the cuff starts 24 mm up the arm from the fit and the sleeve bunches in a ledge above it; skin shows at some
   seams, 3-5.6 mm at the shoulder point and up to 4 at the cuff: more than the solver's 2 mm stitch gap, so not only unwelded.
 - settle_band is for any closed made piece; only cuffs have been through a sim. A collar band is tested on made-up cones only.
 - A job is keyed on the content of the code it comes from (dress_job.FIT_CODE, BUILD_CODE): editing those files starts new builds.

@@ -35,7 +35,8 @@ def band_row(nm: str, b: dict) -> dict:
     return row(f"start_band_{nm}", "PASS" if ok else "FAIL", {k: v for k, v in b.items() if k != "why"},
                f"a smooth band at its pattern's lengths: folds under {sb.FOLD_DEG:.0f} deg (p95), edges within {sb.LENGTH_PCT:.0f} %",
                "" if ok else "a stiff piece rests as it starts, so it would stay crumpled: " + (why or "it came out folded or stretched")
-               + (". Give it more room round (a shirt cuff: pattern.options.cuffEase)" if "to go round" in why else ""))
+               + (". Give it more room round (a shirt cuff: pattern.options.cuffEase)" if "to go round" in why else
+                  ". Make it less tall or a little roomier (a shirt cuff: pattern.options.cuffLength, cuffEase)" if "of height" in why else ""))
 
 
 def start_rows(res: dict, g: dict, lifts: bool = False) -> list:

@@ -15,7 +15,8 @@ other. So the band is not repaired but made again, from its own flat pattern:
 - IT LAPS AS IT IS BUTTONED. Past the button the over end lies LAYER outside the under end.
 - IT RESTS ON THE LIMB: lowered, whole, onto the limb's upper side.
 - The fit says only where it is: how far along the limb, and which way round. A band too short for the limb there slides
-  along it to the nearest place it goes round smooth; there is none: it is left as fitted and its report says why.
+  along it to the nearest place it goes round smooth (of those within NEAR of it, the one truest to its
+  lengths); there is none: it is left as fitted and its report says why.
 
 The cloth sewn to it then follows: moved with its sewn edge, the move fading out over REACH, and brought back to its own
 pattern lengths with the band held (settle_open's step, which pulls crossings out too)."""
@@ -35,6 +36,8 @@ SEATS = 40         # moves tried to seat a band clear of the limb
 # What a band is: folds within what a 1 cm mesh makes of a smooth turn round a wrist (~20 deg an edge), edges at the pattern's
 # lengths. The crumpled cuffs of 2026-12-28 read 48-73 deg with edges 30 % off (and settled worse, 66-81).
 FOLD_DEG, LENGTH_PCT = 30.0, 5.0
+# (the first place that passed may only just: a cuff started 4.93 % off. One this true ends the search; else look NEAR on)
+TRUE_PCT, NEAR = LENGTH_PCT / 2, 0.008
 LOWER = 0.03       # m: how far a band is lowered at most
 REACH = 0.30       # m of pattern over which the sewn cloth follows: a sleeve pushed up 2 cm gives way along its whole length
 SWEEP_ROUNDS = 12
@@ -303,8 +306,10 @@ def ring(M: dict, X: np.ndarray, body, gap: float, b: dict) -> tuple[np.ndarray 
     tapers = sorted(np.linspace(-most, most, 9), key=abs) if most > 0 else [0.0]
     a0, foot = limb_axis(X[v], strip.about()[1]), sew_x.mean(0)
     lapped = LAYER * 2 * np.pi * (max(strip.lap, 0.0) / 2 + BLEND / 2) / girth    # (what the over end's wider way round takes)
-    need, found = np.inf, []
+    need, roomy, found, first = np.inf, False, [], np.inf
     for by in sorted(np.arange(-SLIDE, SLIDE + 1e-9, SLIDE_STEP), key=abs):
+        if abs(by) > first + NEAR + 1e-9:
+            break
         if (limb := _limb(body, foot + by * a0, a0, heights)) is None:
             continue
         a, o = limb
@@ -323,9 +328,9 @@ def ring(M: dict, X: np.ndarray, body, gap: float, b: dict) -> tuple[np.ndarray 
                 if around <= abs(over - under) * wide:
                     break
             else:
-                need = min(need, around + (1 - wide) * girth)
+                need = min(need, girth + around / wide - abs(over - under))
                 continue
-            best = None
+            roomy, best = True, None
             for way in (1, -1):
                 r = _Ring(reach, (o, x, y, a), R, s, over, under, way, mid)
                 for turn in np.arange(0, 1, 1 / 72):
@@ -338,16 +343,21 @@ def ring(M: dict, X: np.ndarray, body, gap: float, b: dict) -> tuple[np.ndarray 
             Y[v], clear = _seat(Y, v, b["faces"], body, gap)
             if clear >= gap:
                 r = reads(M, Y, b)
-                found.append((r["length_off_pct"], Y, by, taper, a, best[0]))
+                found.append((not smooth(r), r["length_off_pct"], Y, by, taper, a, best[0]))
                 if smooth(r):
-                    break
-        if found and smooth(reads(M, found[-1][1], b)):
+                    first = min(first, abs(by))
+                    if r["length_off_pct"] <= TRUE_PCT:
+                        break
+        if found and not found[-1][0] and found[-1][1] <= TRUE_PCT:
             break
     if not found:
-        return None, {"built": False, "why": "no limb it clears was found inside it" if not np.isfinite(need) else
-                      f"it is {1000 * girth:.0f} mm round when fastened; to go round the limb there it needs {1000 * need:.0f} mm at least"}
-    # (the first place that takes it smooth; where it clears the limb only creased round a corner of it, the least so)
-    _, Y, by, taper, a, off = found[-1] if smooth(reads(M, found[-1][1], b)) else min(found, key=lambda f: f[0])
+        round_ = f"it is {1000 * girth:.0f} mm round when fastened"
+        return None, {"built": False, "why":
+                      f"{round_}, long enough for the limb there, but it can't stand clear of it: the limb changes too much over the "
+                      f"band's {1000 * tall:.0f} mm of height" if roomy else "no limb it clears was found inside it" if not np.isfinite(need) else
+                      f"{round_}; to go round the limb there it needs {np.ceil(1000 * need):.0f} mm at least"}
+    # (a smooth one before one that clears the limb only creased round a corner of it, then the truest to its lengths)
+    *_, Y, by, taper, a, off = min(found, key=lambda f: f[:2])
     down = np.array([0.0, 0.0, -1.0]) + a[2] * a             # it rests on the limb's upper side, keeping its place along it
     lo, hi = 0.0, LOWER
     if np.linalg.norm(down) > 0.2:

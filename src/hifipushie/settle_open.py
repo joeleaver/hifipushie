@@ -25,6 +25,7 @@ LOOK = 5        # sweeps between two looks at where cloth crosses cloth
 JOIN = 0.0005   # m: sewn ends this near each other are one point
 MOST = 1500     # spots: past this the fit didn't come out (a sleeve that never settled: 1502 crossings), nothing to open
 STEP = 0.0005   # m: the most a vertex moves in one sweep
+STILL = 0.0001  # m: a round that moves nothing further than this and opens nothing is the last
 
 
 def crushed(X: np.ndarray, M: dict, stitch_gap: float = 0.002) -> np.ndarray:
@@ -84,7 +85,7 @@ def relax(M: dict, X: np.ndarray, body, gap: float, stitch_gap: float = 0.002, m
     L[stiff] = np.linalg.norm(X[E[stiff, 0]] - X[E[stiff, 1]], axis=1)
     lo, hi = np.where(stiff, 1.0, SHORT) * L, np.where(stiff, 1.0, LONG) * L
     join, bV, bT = _joined(M, X), np.asarray(body.V, float), np.asarray(body.T, np.int64)
-    best, Y, free = X, X.copy(), np.zeros(len(X), bool)
+    best, Y, free, seen = X, X.copy(), np.zeros(len(X), bool), near
     for r in range(ROUNDS):
         seed = np.zeros(len(X), bool)
         seed[near[:, 0]] = True
@@ -98,11 +99,16 @@ def relax(M: dict, X: np.ndarray, body, gap: float, stitch_gap: float = 0.002, m
         free |= (_rings(seed, E, join) & loose) | (_rings(own, E, join) & ~loose)
         # (cloth sewn to a stiff piece that stays keeps its seam: moved alone it opened a cuff's by 8 mm)
         free &= ~np.isin(join, join[~loose & ~free])
-        Y = _lengths(Y, F, E, lo, hi, free, near, join, bV, bT, gap, crossed)
+        # (every pair found so far is kept apart: with only the last look's, a vertex by a held band went to and fro
+        # between two faces for all the rounds)
+        seen = np.unique(np.r_[seen, near], axis=0)
+        was, Y = Y, _lengths(Y, F, E, lo, hi, free, seen, join, bV, bT, gap, crossed)
         near, E_, T_ = look(Y)
         rep["rounds"] = r + 1
         if (left := _count(near, E_, T_)) < rep["left"]:
             best, rep["left"] = Y.copy(), left
+        elif np.linalg.norm(Y - was, axis=1).max() < STILL:
+            break
         if not left:
             break
     by = np.linalg.norm(best - X, axis=1)

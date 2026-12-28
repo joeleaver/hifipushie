@@ -133,7 +133,9 @@ def test_a_slit_may_stay_open_only_where_a_fastened_cuff_laps_it(shirt):
     laps = [c for c in shirt["closures"] if c["kind"] == "lap"]
     assert {c["name"] for c in laps} == {"placket.L", "placket.R"}
     for left in ([c for c in shirt["closures"] if c not in laps],                             # nobody says it laps
-                 [c for c in shirt["closures"] if not c["over"].startswith("cuff")]):         # the cuff has no button
+                 [c for c in shirt["closures"] if not c["over"].startswith("cuff")],          # the cuff has no button
+                 [dict(c, state="open", closed=[False] * len(c["closed"])) if c["over"].startswith("cuff") else c
+                  for c in shirt["closures"]]):                                              # it is worn undone
         r = flat.closed_row(dict(shirt, closures=left))
         assert r["status"] == "FAIL" and "sleeve.L: cuffLeftCusp" in r["why"], r
 

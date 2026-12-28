@@ -213,11 +213,13 @@ def _vent(pc: dict, ix: list) -> bool:
     return all(any("vent" in k or "hem" in k or "wrist" in k for k in e) for e in ends) and any("vent" in k for e in ends for k in e)
 
 
-def _lapped(Bp: dict) -> dict:
+def _lapped(Bp: dict, held_only: bool = True) -> dict:
     """{piece: outline indices} of the slit edges a closure of kind "lap" lays over each other: only where the slit opens
-    into the seam of a band that is itself fastened (its button holds the slit; nothing else would)."""
+    into the seam of a band that is itself fastened (its button holds the slit; nothing else would).
+    held_only=False: every such slit, held or not."""
     pcs, out = Bp["pieces"], {}
-    bands = {c["over"] for c in Bp.get("closures") or [] if c.get("kind") != "lap" and c.get("over") == c.get("under")}
+    bands = {c["over"] for c in Bp.get("closures") or [] if c.get("kind") != "lap" and c.get("over") == c.get("under")
+             and any(c.get("closed") or [])}
     ends = lambda sd: {(nm, int(i)) for _, nm, ix, _ in cc._side(pcs, sd) for i in ix}
     held = set()
     for a, b in Bp["seams"]:
@@ -226,7 +228,7 @@ def _lapped(Bp: dict) -> dict:
                 held |= ends(sd)
     for c in Bp.get("closures") or []:
         edges = [ends(sd) for sd in c.get("seam") or []] if c.get("kind") == "lap" else []
-        if len(edges) == 2 and all(e & held for e in edges):
+        if len(edges) == 2 and (not held_only or all(e & held for e in edges)):
             for nm, i in edges[0] | edges[1]:
                 out.setdefault(nm, set()).add(i)
     return out
@@ -235,7 +237,7 @@ def _lapped(Bp: dict) -> dict:
 def closed_row(Bp: dict, design: dict | None = None) -> dict:
     """Every seam that should be there: no body or sleeve piece has an edge left over that is not a finished one
     (`_finished`) or a slit lapped by the band below it (`_lapped`), and every band's ends are joined."""
-    pcs, bad, lapped = Bp["pieces"], [], _lapped(Bp)
+    pcs, bad, lapped, slit = Bp["pieces"], [], _lapped(Bp), _lapped(Bp, held_only=False)
     # (a fastening joins like to like, front to front, a cuff to itself; a pocket stitched on a front closes nothing)
     fast = {n for s in Bp.get("stitches") or [] for side in s for n in _names(side)
             if len({_role(m, pcs.get(m)) for sd in s for m in _names(sd)}) == 1}
@@ -250,7 +252,8 @@ def closed_row(Bp: dict, design: dict | None = None) -> dict:
         for ix in free_runs(Bp, nm):
             if not set(ix) <= vents and not set(ix) <= lapped.get(nm, set()) and not _finished(pc, ix, front(nm) and (nm in fast or worn_open), not arms, bare_neck):
                 mm = 1000 * float(np.linalg.norm(np.diff(np.asarray(pc["P"], float)[ix], axis=0), axis=1).sum())
-                bad.append(f"{nm}: {cc._pname(pc, ix[0])} to {cc._pname(pc, ix[-1])} ({mm:.0f} mm) is not sewn")
+                bad.append(f"{nm}: {cc._pname(pc, ix[0])} to {cc._pname(pc, ix[-1])} ({mm:.0f} mm) is not sewn"
+                           + (", and no fastened band holds this slit's edges over each other" if set(ix) & slit.get(nm, set()) else ""))
     folded = {f.get("piece") for f in Bp.get("folds") or [] if f.get("line") == "fold" and float(f.get("angle", 180)) >= 359}
     split = worn_open or any(front(nm) and nm in fast for nm in torso)
     for nm, pc in pcs.items():  # a band runs all the way round; a cuff buttons, a neck or hem band stops at a split front

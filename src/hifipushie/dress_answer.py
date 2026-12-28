@@ -85,6 +85,7 @@ def _pieces_options(r: dict, simon: bool) -> str:
     """The options that move the pieces a start row names, with their ranges."""
     ours = r.get("ours") if isinstance(r.get("ours"), dict) else {}
     named = " ".join(ours.get("pieces") or []) if isinstance(ours.get("pieces"), list) else ""
+    named += r["id"].removeprefix("start_band_") if r["id"].startswith("start_band_") else ""
     if not simon:
         body = "targets.body_length, targets.chest_ease"
         sleeve = 'design.ops [{"op": "sleeve", "length": metres, "biceps_ease": fraction}] (a centimetre longer or shorter)'

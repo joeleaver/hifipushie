@@ -4,7 +4,7 @@
     readings(facts, sheet) -> [str] traps met before that these numbers look like, each worded as a reading
 
 A drape is the dict dress_job pickles (`pack`): X (settled, or the fitted start), Vprev (six frames earlier), rest, F,
-piece, names, wraps, sew, stitch, made, bodyV, bodyT, at (the body's landmarks), mm (its tape), rows (the gate's).
+piece, names, wraps, sew, stitch, made, bodyV, bodyT, uv, closures, at (the body's landmarks), mm (its tape), rows (the gate's).
 """
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ def pack(res: dict, X, rest, rows: list, Vprev=None) -> dict:
             "rest": np.asarray(rest, float), "F": np.asarray(M["F"], np.int64), "piece": np.asarray(M["piece"], np.int64),
             "names": list(M["names"]), "wraps": {n: pcs[n]["wrap"].get("to", "torso") for n in M["names"]},
             "sew": np.asarray(M["sew"], np.int64).reshape(-1, 2), "stitch": np.asarray(M["stitch"], np.int64).reshape(-1, 2),
+            "uv": np.asarray(M["uv"], float), "closures": M.get("closures") or [],
             "made": list(cloth.made_pieces(M, cloth.interfacing(res["pieces"], M))),
             "bodyV": np.asarray(body.V, float), "bodyT": np.asarray(body.T, np.int64),
             "at": {k: np.asarray(v, float) for k, v in body.at.items()}, "mm": dict(body.m["mm"]), "rows": rows}
@@ -130,6 +131,18 @@ def sleeve_past_wrist(d: dict) -> float | None:
     return round(float(np.mean(out))) if out else None
 
 
+def bands(d: dict) -> dict:
+    """{stiff band closed round a limb (a cuff): how sharply it bends between neighbouring faces now and as it started}. A
+    band can keep its lengths and still be creased, so stretch says nothing of it."""
+    from . import settle_band
+    if not d.get("closures"):
+        return {}
+    began = {r["id"]: r["ours"] for r in d["rows"] if isinstance(r.get("ours"), dict)}
+    keep = lambda r: {"p95_deg": r["fold_p95_deg"], "max_deg": r["fold_max_deg"]} if r else None
+    return {b["piece"]: dict(keep(settle_band.reads(d, d["X"], b)), start=keep(began.get(f"start_band_{b['piece']}")))
+            for b in settle_band.bands(d, d["made"])}
+
+
 def moving(d: dict) -> float | None:
     """mm a frame the liveliest twentieth of the cloth still moved when the sim ended."""
     if d.get("Vprev") is None:
@@ -142,7 +155,8 @@ def drape_facts(d: dict) -> dict:
     return {"asked": {k: {"built": rows[k]["ours"], "asked": rows[k]["target"]} for k in ASKED if k in rows and rows[k]["ours"]},
             "girths": {k[6:]: dict(r["ours"], asked=r["target"]) for k, r in rows.items()
                        if k.startswith("girth_") and isinstance(r["ours"], dict)},
-            "stretch_pct": stretch(d), "made": d["made"], "seams": seam_gaps(d), "neckline_mm": neckline(d), "width_mm": widths(d),
+            "stretch_pct": stretch(d), "made": d["made"], "bands": bands(d), "seams": seam_gaps(d),
+            "neckline_mm": neckline(d), "width_mm": widths(d),
             "past_wrist_mm": sleeve_past_wrist(d), "moving_mm": moving(d)}
 
 
@@ -185,6 +199,10 @@ def lines(f: dict, before: dict | None = None) -> list:
     out.append("stretch, worst 1 % of each piece: " + _pairs(soft, s0, " %"))
     if hard:
         out.append("  stiff pieces against their fitted shape: " + _pairs(hard, s0, " %"))
+    for k, v in (f.get("bands") or {}).items():
+        was, at0 = (b.get("bands") or {}).get(k) or {}, v.get("start")
+        out.append(f"  {k} bends {_num(v['p95_deg'], was.get('p95_deg'))} degrees from face to face (worst 5 %), its sharpest crease "
+                   f"{_num(v['max_deg'], was.get('max_deg'))}" + (f"; it started at {at0['p95_deg']} and {at0['max_deg']}" if at0 else ""))
     if f["seams"]:
         out.append("seam gaps: " + _pairs({"most under": f["seams"]["p95_mm"], "widest": f["seams"]["max_mm"]},
                                           {"most under": (b.get("seams") or {}).get("p95_mm"),
@@ -215,6 +233,10 @@ def readings(f: dict, kind: str = "") -> list:
         if flare > HIP_FLARE_MM:
             out.append(f"the cut is {flare:.0f} mm wider round the hips than the waist: such a cut stood out as fins at the "
                        "side hems before. If you see them, give the waist more ease or the hips less")
+    from .settle_band import FOLD_DEG
+    if creased := [k for k, v in (f.get("bands") or {}).items() if v["p95_deg"] > FOLD_DEG]:
+        out.append(f"{', '.join(creased)}: a smooth band bends under {FOLD_DEG:.0f} degrees from face to face, so the sim creased "
+                   "it: look at it close (dress_look with a focus)")
     past = f["past_wrist_mm"]
     if past is not None:
         if kind == "shirt" and past < CUFF_PAST_MM:
