@@ -2,8 +2,8 @@
 method, docs/notes/gnm_atlas.md "THE ARTIST BLOCK-IN METHOD"; Joe, 2026-10-10: "this method should be our default for
 all modeling humans going forward").
 
-The model is the artist: start from a base head of the right KIND (the person's body, GNM's sampler class mean for
-the sex, an age-dependent GNM base share), look at it beside the pictures the way a sculptor does (eye-registered
+The model is the artist: start from a base head of the right KIND (the person's body, Google's photo
+fit of the pictures or else GNM's sampler class mean for the sex, an age-dependent GNM base share), look at it beside the pictures the way a sculptor does (eye-registered
 photo | clay under the photo's own light | overlay | outline difference | squint), name the single biggest difference
 in masses and planes, take ONE small whole-face step, keep it only if the whole face reads closer and the target
 table didn't lose an item. Every step is a new model (revert = step again from an earlier one); one log per block-in.

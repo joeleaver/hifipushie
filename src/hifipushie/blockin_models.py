@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import blockin
+from . import blockin, earfold, googlefit
 from .blockin import data, default_gnm_base, identity, set_identity
 from .blockin_expression import fit_expression, view_base
 
@@ -70,10 +70,11 @@ def _next_name(name: str) -> str:
 
 def start(name: str, refs, sex=None, age: float | None = None, body: dict | None = None, gnm_base: float | None = None,
           ethnicity: str | dict | None = None, cameras: str = "keep", replace: bool = False, expression: bool = False,
-          attach: str = "native", carry: bool = False) -> dict:
+          attach: str = "native", carry: bool = False, start_from: str | None = None) -> dict:
     """The block-in's first model: the person's body (from the refs model, `body` merged over it), the head's local
-    layers off, identity = GNM's sampler class mean for the sex (and ethnicity, if named); the references' fitted
-    cameras (refs = a model with fitted references, or a views list: cameras fitted on this head).
+    layers off, the identity Google's photo fit finds in the pictures (else GNM's sampler class mean for the sex, and
+    ethnicity if named); the references' fitted cameras (refs = a model with fitted references, or a views list:
+    cameras fitted on this head).
     attach="native" (THE DEFAULT, nativedefault 2026-10-12): the head is GNM's OWN: the true base (gnm_base 1,
     dimorphism 0, eyes 1, no head style sliders), GNM's eyeball / mouth / teeth / tongue, at GNM's own size on the
     body (base.head.attach "native": onemesh); and NOTHING OF OURS on its surface: the refs model's sculpt `strokes`,
@@ -83,10 +84,21 @@ def start(name: str, refs, sex=None, age: float | None = None, body: dict | None
     cameras="keep": the refs model's cameras; when its head stood elsewhere or at another size (a body-carried head
     under a native start) they are CARRIED onto the new head by the two heads' similarity (same view, same yaw);
     "refit" refits them on this head (camera only). expression=True fits each detector view's expression on the start
-    head (see expression_step: on a class mean it may soak up identity; usually later)."""
+    head (see expression_step: on a class mean it may soak up identity; usually later).
+    start_from=None (THE DEFAULT; Joe, 2026-12-28): "google" where it can run (googlefit.why_not, a face found), else
+    "mean", and entry["start"]["why_mean"] says why. "google": the identity Google's photo fit finds in these pictures
+    (googlefit), at the class mean's size: the solve's prior is then centred on it and reads Google's points; cameras
+    always refitted, a known lens held; refused where it cannot run. "mean": the class mean."""
     from . import humans, store
     if (store.HOME / name / "spec.json").exists() and not replace:
         raise ValueError(f"{name} exists: choose a new name (block-in models are new models) or replace=True")
+    if start_from not in (None, "mean", "google"):
+        raise ValueError('block-in start: start = "google" (Google\'s photo fit of these pictures: the default) or "mean" (GNM\'s class mean)')
+    google = start_from == "google"
+    if google and attach != "native":
+        raise ValueError('block-in start: Google\'s fit is an identity of GNM\'s own head: attach="native" only')
+    if google:
+        googlefit._need()
     if attach not in ("native", "body"):
         raise ValueError('block-in start: attach = "native" (GNM\'s own head at its own size: the default) or "body" (the old '
                          "body-carried head)")
@@ -136,6 +148,23 @@ def start(name: str, refs, sex=None, age: float | None = None, body: dict | None
     D = data()
     blend = class_blend(ethnicity, male)
     c = blend["c"]
+    gfit, why_mean = None, ""
+    if start_from is None:
+        why_mean = googlefit.why_not(views, attach)
+        google = not why_mean
+    if google:
+        views = with_sizes(views)
+        try:
+            gfit = googlefit.start_identity(views, c)
+        except googlefit.NoFace:
+            if start_from is not None:
+                raise
+            google, why_mean = False, "Google's network finds no face in any of these pictures"
+    if google:
+        c, fold = earfold.unfold(gfit.pop("c"))
+        if fold is not None:
+            gfit["ears"] = fold["say"]
+        blend = {"weights": None, "source": "GIVEN", "say": "Google's photo fit of these pictures"}
     set_identity(sp, c)
     dropped = []
     if attach == "native":
@@ -195,8 +224,8 @@ def start(name: str, refs, sex=None, age: float | None = None, body: dict | None
         sp["skin"]["eyes"].pop("iris_size", None)
     rj = {"views": views, "cameras": cams}
     cam_note = "kept"
-    if cams is None or cameras == "refit":
-        rj["cameras"] = fit_cameras(sp["base"], views)
+    if cams is None or cameras == "refit" or google:
+        rj["cameras"] = fit_cameras(sp["base"], views, hold_lens=google)
         cam_note = "refit"
     elif src_base is not None and _placement(src_base) != _placement(sp["base"]):
         # the refs model's head stood elsewhere / at another size (a body-carried head under a native start: Tess's is
@@ -204,7 +233,7 @@ def start(name: str, refs, sex=None, age: float | None = None, body: dict | None
         rj["cameras"], cc = carry_cameras(src_base, sp["base"], cams)
         cam_note = f"carried onto the new head (x{cc['scale']:.3f}, moved {1000 * cc['shift']:.0f} mm)"
     rj["blockin"] = {"root": name, "boxes": _boxes(sp["base"], rj), "attach": attach, "placement": list(_placement(sp["base"])),
-                     **({"cam_carried": True} if cam_note != "kept" else {})}
+                     **({"cam_carried": True} if cam_note != "kept" and not google else {}), **({"start": "google"} if google else {})}
     if expression:
         rj["expressions"] = [fit_expression(sp["base"], v, c)["expression"] if abs(float(v.get("yaw", 0))) < 70 else {}
                              for v, c in zip(rj["views"], rj["cameras"])]
@@ -216,12 +245,12 @@ def start(name: str, refs, sex=None, age: float | None = None, body: dict | None
     if carry and sp.get("strokes"):
         left.append(f"strokes ({len(sp['strokes'])}: carry=True)")
     rj.setdefault("blockin", {})["fallback"] = {k_: v_ for k_, v_ in blend.items() if k_ != "c"}
-    _save(name, sp, f"block_in_start: {'male' if male else 'female'} class mean ({blend['say']}), "
+    _save(name, sp, f"block_in_start: {'male' if male else 'female'} " + ("" if google else "class mean ") + f"({blend['say']}), "
           f"age {a:g}, " + ("GNM native" if attach == "native" else f"gnm_base {hd['gnm_base']:.2f}"), rj)
     entry = {"round": 0, "to": name, "start": {"refs": refs if isinstance(refs, str) else f"{len(views)} views",
              "sex": "male" if male else "female", "age": a, "gnm_base": hd["gnm_base"], "ethnicity": ethnicity,
              "fallback": {k_: v_ for k_, v_ in blend.items() if k_ != "c"},
-             "attach": attach, "dropped": dropped, "left": left, "carry": bool(carry),
+             **({"google": gfit} if google else {}), **({"why_mean": why_mean} if why_mean else {}), "attach": attach, "dropped": dropped, "left": left, "carry": bool(carry),
              "cameras": cam_note if cam_note != "kept" else "kept"},
              "c_norm": round(float(np.linalg.norm(c)), 3), "time": time.strftime("%Y-%m-%d %H:%M:%S")}
     _log_path(rj, name).write_text(json.dumps([entry], indent=1))
@@ -410,10 +439,18 @@ def fork(src: str, name: str, replace: bool = False) -> dict:
     return entry
 
 
-def fit_cameras(base: dict, views: list, rj: dict | None = None) -> list:
+def fit_cameras(base: dict, views: list, rj: dict | None = None, hold_lens: bool = False) -> list:
     """Each picture's camera fitted on this head, the head held (humanfit_map's camera-only fit); with rj, each view's
-    camera on the head as that picture shows it (its fitted expression)."""
-    from . import humanfit_map
+    camera on the head as that picture shows it (its fitted expression). hold_lens: a KNOWN lens is held (googlefit.LENS_SD
+    in place of FIT_LENS_SD; a view without one keeps that), always so for a block-in started from Google's fit."""
+    from . import face_ruler_camera, humanfit_map
+    if hold_lens or (rj and (rj.get("blockin") or {}).get("start") == "google"):
+        out = []
+        for i, v in enumerate(views):
+            sd = googlefit.LENS_SD if face_ruler_camera.lens_known(v) else blockin.FIT_LENS_SD
+            out += humanfit_map.fit(view_base(base, rj, i) if rj else base, [v], free=(),
+                                    cam_prior={"lens_sd": sd, "pitch_sd": blockin.FIT_PITCH_SD})[1]["cameras"]
+        return out
     # (solvecams) the detector's points cannot tell the camera's PITCH or its LENS / distance (known heads: pitch 4.6 deg
     # rms, distance -78 .. +94 %): both under a prior here (level; the view's lens); the joint solve refines them
     cp = {"lens_sd": blockin.FIT_LENS_SD, "pitch_sd": blockin.FIT_PITCH_SD}

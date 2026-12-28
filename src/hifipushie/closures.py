@@ -16,7 +16,7 @@ A closure is a lap held by fastenings, not a seam: the `over` piece runs `band` 
                                                   other as far as the band they are gathered into laps on its button
                                                   (a sleeve's slit at its cuff). Sewn edge to edge instead, the slit
                                                   holds the band's two ends at one point while its button laps them:
-                                                  no band has that shape, and the cuff crumples (C547)
+                                                  no band has that shape, and the cuff crumples (C557)
    "size": m (button diameter, default 0.011), "lift": m (default 0.0008),
    "gap": m (a piece closed on itself worn OPEN: how far its ends stand apart, a collar's stand at the throat),
    "state": "closed" | "open" | {"open_above": mark of `over`} | {"open_top": n} (the n highest fastenings undone:

@@ -61,7 +61,7 @@
    {"name": "collar", "kind": "buttons", "over": "stand", "under": "stand", "at": [["buttonhole", "button"]]}
   ],
   "_doc_collar": "the stand is buttoned: a made band constructed closed 1.2 mm off the neck (cloth.place HUG_CLEAR). collarEase 0.115 over the tape's neck (taken at the narrowest, 2 cm up) is 13 mm over the neck's BASE, where the stand sits: a finger's room. collarStandWidth 0.055 (20 mm) because the standard body's neck is 35 mm from trapezius to jaw: the default 30 mm stand was pushed 7 mm off the chin and its fall could not turn (15 deg); collarWidth 2.0 keeps the fall 44 mm",
-  "_doc_cuff": "cuffEase 0.30: buttoned, the cuff is 50 mm (2 in) round over a thin wrist (144 mm). Shirt guides give 1-2 in, Proper Cloth 1.75. Simon's 0.2 leaves 33 mm: over its own depth that arm needs 188 mm, 3.5 mm clear of the skin, and the cuff has 177, so no smooth cuff goes round it (C547)",
+  "_doc_cuff": "cuffEase 0.30: buttoned, the cuff is 50 mm (2 in) round over a thin wrist (144 mm). Shirt guides give 1-2 in, Proper Cloth 1.75. Simon's 0.2 leaves 33 mm: over its own depth that arm needs 188 mm, 3.5 mm clear of the skin, and the cuff has 177, so no smooth cuff goes round it (C557)",
   "options": {"collarGap": 0, "collarWidth": 2.0, "collarEase": 0.115, "collarStandWidth": 0.055, "extraTopButton": false, "cuffEase": 0.30},
   "tacks": [{"piece": "collar", "point": "leftTopEdge"}, {"piece": "collar", "point": "rightTopEdge"}],
   "folds": [

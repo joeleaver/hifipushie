@@ -68,7 +68,7 @@ def require_solved(name: str, hand_first: bool = False) -> None:
     if bi is None or hand_first or "last_dc" in bi or "cam_done" in bi:
         return
     raise ValueError(f"block_in_step: REFUSED on {name}: no joint solve yet. Run block_in_solve(\"{name}\") first, 3-4 calls "
-                     "until |dc| < 2: hand moves on the class mean get redone by it. hand_first=True overrides, for "
+                     "until |dc| < 2: hand moves on the start head get redone by it. hand_first=True overrides, for "
                      "pictures the solve can't read.")
 
 

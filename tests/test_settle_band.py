@@ -1,4 +1,4 @@
-"""settle_band: a stiff piece that closes round a limb starts as the smooth band it is, at its pattern's lengths (C547)."""
+"""settle_band: a stiff piece that closes round a limb starts as the smooth band it is, at its pattern's lengths (C557)."""
 import json
 import re
 import types

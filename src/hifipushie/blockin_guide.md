@@ -38,7 +38,7 @@ driving manual: what you see -> the GNM control), `likeness` (the feature checkl
 
 1. **Start from a base of the right kind**: `block_in_start(name, refs=[{"image": path, "size": [w, h], "yaw": 0},
    ...], sex=..., age=..., body={...})`: refs are the pictures, sex / age / body you state (nothing reads a body from
-   pictures), the identity = GNM's class mean for the sex (an ethnicity class only if you know it), on a GNM-NATIVE head (GNM's own
+   pictures), the identity = Google's photo fit of these pictures (GNM's class mean for the sex where it can't run: the reply says so), on a GNM-NATIVE head (GNM's own
    base, eyeball, mouth, at its own size, the body fitted to it). Nothing of ours is on its surface; the reply lists
    what was dropped and what was left. Never start from a previous fit: it carries that fit's mistakes.
 2. **Measure first**: `face_ruler(name)` reads the millimetre measures off the pictures (skin outlines and iris
@@ -127,5 +127,5 @@ wrong is explained, not chased.
 | Hand moves before the joint solve | `block_in_solve` from the start head first |
 | Moving a measure on a row inside its error | Leave it; it is the population's guess (INFERRED) |
 | Chasing the detector's chin rows when a side view exists | They read 2-4 mm off by construction: judge the chin on the blends |
-| Starting from a previous fit | `block_in_start` from the class mean |
+| Starting from a previous fit | A new `block_in_start` from the pictures |
 | Asking for tilted views to fix the jaw | A true 45 deg 3/4 and a true 90 deg side are what help |
