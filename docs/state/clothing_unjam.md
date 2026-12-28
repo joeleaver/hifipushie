@@ -1,8 +1,24 @@
 # STATE: clothing unjam (plan: docs/proposals/clothing_unjam.md)
 
-STATE (2026-12-28): M0 run; both starts drape a tee on Garrett that reads as a real T-shirt, raw. Waiting for Joe's pick.
-NEXT: Joe picks start A or B from the sheet -> M1, the shirt body without its collar, beside the 28 Oct shirt.
+STATE (2026-12-28): M0 done, Joe picked start B (the fitted start; A dropped). M1 run: a collarless shirt body on Garrett,
+two sims of two used. It reads as a real shirt; two blind judges split 1-1 against the 28 Oct shirt's body, both "slight",
+each choosing the shirt shown second: no worse, not clearly better. Waiting for Joe's verdict on the sheet.
+NEXT: Joe accepts -> M2 (blind repeat: build and look as tools); Joe says worse -> tees and knits only (the kill rule).
 
+## M1 (workspace/unjam_shirt; scripts, jobs, renders: /mnt/data/hifipushie/unjam_m1/)
+- Route: pattern_form.on_form (88-167 s) -> pattern_gate -> settle_start.clear -> one ZOZO settle, 144 frames (102-108 s).
+- Sim 1: fins at both side hems, 459 mm wide against 385 below. CAUSE = the cut, not the cloth: the back piece ran 480 mm at
+  the waist to 558 at the hip. waistEase 0.3, hipsEase 0.12 (521 -> 527) removed them: 377 mm. October's shirt has the same.
+- Soft pieces' stretch p99 under 1 % (October up to 3 %); seam gaps p95 1.7 mm (2.6).
+- Faults left, worst first: CUFFS ragged and flared, stretched up to 2x (p99 1.5-1.6): stiff parts, to be modelled, not
+  simulated; ARMHOLES fold over the sleeve at the shoulder point; a small square step where the side seam meets the hem curve;
+  sleeves bland, few elbow folds; neckline stands wide (no collar holds it). Seams show as slits (raw, not welded).
+- The fit is touchy: a sleeve 20 mm shorter tangled the armpit (27 crossings). Kept 522 mm (wrist + 2 cm, as October's).
+- No reference photo of this shirt exists: seven gate rows are waived by name for that, the collar for M1's scope.
+- settle_start: clearing the body had put the front lap 1.3 mm the wrong way round; it now keeps order by signed gap. Known
+  gap: over a slit inside the under piece (a dart) a few vertices can start touching; start_crushed flags it.
+
+## M0
 - Engine from today's main, on the desktop's own GPU: the saved October tee job repeats in 59 s, mean 0.5 mm from October's
   result (p95 2.8, max 14); start nudged up to 1 mm: mean 2.1 mm (p95 7.8, max 19). Stable enough; the back moves most.
 - Tee on Garrett (workspace/unjam_tee, trial t5's pattern), 144 frames, 1 cm mesh. A = cloth.build's own route (cloth.place);
