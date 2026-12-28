@@ -56,5 +56,5 @@ arm-forward key; then the overhead back crease.
 docs/notes/codified.md C546-C554.
 - NECK + SHOULDERS: Joe asked for Garrett's shoulders 18 deg lower, then the neck first. base.head.neck_lift + shoulderdrop.proportion
   (reseats pinned joints): 15 mm on br_garrett_n15 = ANSUR's mean, hump gone, slope 20 deg by the tape with NO drop, poses as clean as
-  before; + 18 deg (br_garrett_n15d18) = 28, bottle shoulders. gc_garrett NOT changed: Joe picks. Then his clothes are refitted.
-  Tess's neck is 27 mm short (-2.4 sd; the old report read a slid vertex): not touched. NEXT: Joe's pick; land before saving it.
+  before; + 18 deg (br_garrett_n15d18) = 28, bottle shoulders. Joe picked NECK FIX ONLY: saved with body_rig/scripts/apply_garrett.py --save once landed; then clothes refitted.
+  Tess's neck is 27 mm short (-2.4 sd; the old report read a slid vertex): not touched. NEXT: land, then save it.

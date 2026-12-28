@@ -4,7 +4,8 @@ Read guide(topic="block_in") first: the loop, the stage-0 description and the se
 
 1. **Start from a base of the right kind**: `block_in_start(name, refs, sex=...)`. The person's body (MakeHuman's
    age / weight / height from the `age` / `body` arguments), the identity =
-   GNM's sampler CLASS MEAN for the sex (and an ethnicity class only if you know it), on a **GNM-NATIVE head**: GNM's true base (`gnm_base` 1, `dimorphism` 0, `eyes` 1, no head style sliders), GNM's
+   Google's PHOTO FIT of the pictures (where it can't run, and the reply says so: GNM's sampler CLASS MEAN for the sex, an
+   ethnicity class only if you know it), on a **GNM-NATIVE head**: GNM's true base (`gnm_base` 1, `dimorphism` 0, `eyes` 1, no head style sliders), GNM's
    own eyeball / mouth / teeth / tongue, at GNM's own size with the body fitted to it (`base.head.attach: "native"`,
    guide topic human_shape). **Nothing of ours is on its surface**: the head's local layers are off (sliders, warp, folds,
    pose, shape) and the refs model's sculpt `strokes`, `skin.folds` and painted wrinkle relief (`skin.wrinkles`) are
@@ -102,6 +103,7 @@ Read guide(topic="block_in") first: the loop, the stage-0 description and the se
      `detector="anchors"` = the 68 differential anchors only. `dense="on"` adds our own dense landmark network (a pilot trained on our
      renders): on real faces it is a COARSE read (1.4-2.8 mm after its own placement, lids 2.1, chin 2.3: its sigmas
      say so now); it helps pose, large turns and a head with few outlines, it does not read fine features.
+     `dense="google"` reads Google's landmark network instead (the default on a head started from Google's photo fit).
    - THE NOSE'S WIDTH is read from its WINGS (default): from a front or shallow 3/4 picture (under 25 deg)
      each ala's outer edge is an occluding contour of the model; the picture's steepest fall in brightness going outward
      from it (the groove's shadow beside the wing) is read against it, one read a side, its bias measured at the truth on

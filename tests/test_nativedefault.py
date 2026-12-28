@@ -59,7 +59,7 @@ def test_start_is_native_and_carries_nothing_of_ours():
     _rm(a, b, c, r)
     try:
         src = _dressed_ref(r)
-        e = blockin_models.start(a, r, sex="female")
+        e = blockin_models.start(a, r, sex="female", start_from="mean")
         sp = store.load(a)
         h = sp["base"]["head"]
         assert h["attach"] == "native" and h["gnm_base"] == 1.0 and h["dimorphism"] == 0.0 and h["eyes"] == 1.0
@@ -78,15 +78,15 @@ def test_start_is_native_and_carries_nothing_of_ours():
         assert blockin_models.cameras_fit(sp["base"], {**rj, "cameras": blockin_models._refs(r)["cameras"]})["stale"]   # the old ones do not fit it
         assert np.allclose(bi.identity(sp), bi.data()["m_f"], atol=1e-4)
         # the old behaviour, by an explicit argument each
-        blockin_models.start(b, r, sex="female", carry=True)
+        blockin_models.start(b, r, sex="female", start_from="mean", carry=True)
         sb = store.load(b)
         assert len(sb["strokes"]) == 2 and sb["skin"]["folds"] and sb["skin"]["wrinkles"]["glabella"] == 1.4
-        e = blockin_models.start(c, r, sex="female", attach="body")
+        e = blockin_models.start(c, r, sex="female", start_from="mean", attach="body")
         hc = store.load(c)["base"]
         assert "attach" not in hc["head"] and hc["head"]["gnm_base"] == bi.default_gnm_base(22.0)
         assert hc["style"]["human"]["head_size"] == 0.95 and e["start"]["cameras"] == "kept"
         with pytest.raises(ValueError, match="means nothing on a GNM-native head"):
-            blockin_models.start("nd_test_x", r, sex="female", gnm_base=0.5)
+            blockin_models.start("nd_test_x", r, sex="female", start_from="mean", gnm_base=0.5)
     finally:
         _rm(a, b, c, r, "nd_test_x")
 
@@ -99,7 +99,7 @@ def test_native_head_refuses_dead_steps_and_stale_cameras():
     a, b, c, d = "nd_test_r0", "nd_test_r1", "nd_test_r2", "nd_test_r3"
     _rm(a, b, c, d)
     try:
-        blockin_models.start(a, REF, sex="female")
+        blockin_models.start(a, REF, sex="female", start_from="mean")
         for k, v, why in (("head_scale", 1.05, "GNM's own size"), ("gnm_base", 0.5, "true base"), ("dimorphism", 0.8, "MakeHuman"),
                           ("eye_size", 1.05, "own eyeball")):
             with pytest.raises(ValueError, match="REFUSED on a GNM-native head") as ei:
@@ -107,7 +107,7 @@ def test_native_head_refuses_dead_steps_and_stale_cameras():
             assert why in str(ei.value), (k, str(ei.value))
         assert not (store.HOME / b / "spec.json").exists()
         # the old path still takes them
-        blockin_models.start(b, REF, sex="female", attach="body")
+        blockin_models.start(b, REF, sex="female", start_from="mean", attach="body")
         blockin_steps.step(b, {"dimorphism": 0.5}, out=c)
         assert store.load(c)["base"]["head"]["dimorphism"] == 0.5
         # switched by an edit: stale cameras, measured
@@ -203,7 +203,7 @@ def test_solve_has_a_neck_prior_and_says_so():
     a, b, c, d = "nd_test_s0", "nd_test_s1", "nd_test_s2", "nd_test_s3"
     _rm(a, b, c, d)
     try:
-        blockin_models.start(a, REF, sex="female")
+        blockin_models.start(a, REF, sex="female", start_from="mean")
         ns = onemesh_native.native_size(store.load(a)["base"])
         so = blockin_steps.solve_step(a, out=b, rounds=2)["solve"]
         assert any(x.startswith("CAMERAS: carried") for x in so["notes"])

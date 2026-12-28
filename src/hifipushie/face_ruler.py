@@ -379,6 +379,7 @@ PHOTO_CAM_DIST_DENSE = 40.0
 # distance held this tightly (log x 100 ~ %) round the start's, WITH the dense landmarks too: familynative's phone
 # pictures went to 0.65 x / 1.6 x / 3 x their EXIF distance under PHOTO_CAM_DIST_DENSE, worth 3-4 mm of jaw width
 PHOTO_CAM_DIST_LENS = 7.0
+PHOTO_CAM_DIST_HELD = 2.0    # ... and this when the start's cameras stood at the lens itself (a Google start: googlefit.LENS_SD)
 MP_DROPS_ANCHORS = False    # see reference_views
 LENS_PINS = False           # True: a view with a known lens has its focal length PINNED and its scale freedom moves the camera's
 #                             distance (cam_moved(lens=True)): distance = focal x head size / pixels. BUILT, and OFF: on a scanned head

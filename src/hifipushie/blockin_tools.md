@@ -24,13 +24,20 @@ block_in_step: `"gnm:<control>": amount` (identity controls) or `"sculpt:<zone>"
 
 ### `block_in_start`
 block_in_start(name, refs, sex=None, age=None, body=None, ethnicity=None, cameras="keep",
-replace=False, save=None, expression=False, carry=False): the block-in's first model.
+replace=False, save=None, expression=False, carry=False, start=None): the block-in's first model.
+- start: default = "google" where it can run, else "mean" (the reply says so and why: not installed, a view without its
+  picture, no face found). "mean": GNM's class mean. "google": the identity Google's GNM photo fit finds in these
+  pictures, at the class mean's head size, ears that cross themselves opened; block_in_solve is then centred on it and reads Google's 729 points by itself,
+  and a known lens (lens_mm / EXIF) is held. The cameras are always refitted. A start, not a result: Google's chin and
+  cheeks are its weak places, so solve and look as from the mean. Needs an install ($HIFIPUSHIE_GOOGLE_GNM; naming
+  "google" yourself refuses and says what is missing) and pictures stored upright (one whose EXIF turns it is refused: every reader would see it turned); any sizes, the face at least a quarter of the widest picture's width (a picture with no face found is
+  named and left out); about 2 minutes the first time, then cached.
 - refs: the pictures: a views list [{"image": path, "size": [w, h], "yaw": deg, "lens_mm": mm}, ...] (yaw 0 = front,
   check_references reads the set first; lens_mm when known; "points" for a profile, which the detector can't read),
   with age / sex / body for a new body, cameras fitted on the new head. Or a one-mesh human whose pictures are
   already fitted: its body is taken (body = keys merged over it, e.g. {"weight": 0.3}).
 - body: base.body keys (weight, muscle, height). Nothing reads a body from pictures: state it.
-- sex: "male" | "female" | 0..1 (default the body's): the base is that sex's class mean in GNM's semantic sampler.
+- sex: "male" | "female" | 0..1 (default the body's): whose class mean (GNM's semantic sampler) the start's size, or the whole start, comes from.
 - The head is GNM's own: true base, its eyeball / mouth / teeth, its own size (x the stature's allometry:
   `base.head.size`), the body fitted (stature exact, the neck base laid on GNM's). Head keys with no meaning there
   are dropped and named (`base.style.human.head_size`, `base.head.scale` ...).
@@ -39,9 +46,10 @@ replace=False, save=None, expression=False, carry=False): the block-in's first m
   strokes once rode unseen on every head started from it). True keeps them. The reply's DROPPED line names every
   key removed, its LEFT line what stayed of the refs model's dressing (skin tone / zones / paint layers / micro relief).
 - age: overrides the body's age.
-- ethnicity: one of GNM's sampler classes (middle_eastern, asian, white, black) for that class mean; omit it unless
-  you know it (eth0..2 steps can move along the contrasts later).
-- cameras: "keep" the refs model's fitted cameras; when its head stood at another size or place (a body-carried
+- ethnicity: one of GNM's sampler classes (middle_eastern, asian, white, black) for that class mean; from the photo fit it sets
+  only the head's size (the reply says so); omit it unless you know it (eth0..2 steps can move along the contrasts later).
+- cameras: from the photo fit always refitted (a profile the detector can't read then needs its "points"). From the mean:
+  "keep" the refs model's fitted cameras; when its head stood at another size or place (a body-carried
   head under a native start: one was 0.85 of GNM's size) they are CARRIED by the two heads' similarity (each view
   and its yaw kept; the reply says "carried ... x1.21"). "refit" refits them on the new head by its landmarks
   (camera only). Either way the first block_in_solve lays them on the head (its cameras="refit", by itself).
