@@ -19,6 +19,8 @@ sliders such a bundle sets, under `base.style.human`:
   body (through the base's own skeleton warp: joints move, girths scale, everything bound to them follows):
     legs, arms, torso  x length;  shoulders, hips: x breadth;  hands, feet: x size
     limbs          x thickness of arms and legs;  waist, chest: x girth of the torso's two halves
+  shoulder_drop    degrees both collar bones turn down from MakeHuman's high, level shoulders (shoulderdrop.py): the arms
+                   keep their angle, the head and neck stay
   NOT sliders yet, tried and failed (round 0): `neck` thickness (the base's girth on the neck -> head bone squeezes the
   HEAD: it needs a head-space op between the stitch and the jaw); `face_flat` past 0.25 (pressing toward a plane
   collapses lids and lips: an anime face wants its features projected onto a smooth proxy, and its own eye part).
@@ -35,12 +37,14 @@ RANGES = {"head_size": (0.8, 1.8), "cranium": (0.9, 1.35), "eye_spacing": (-0.12
           "cheeks": (-0.6, 0.8), "mouth": (0.55, 1.3), "mouth_height": (-0.12, 0.12), "exaggerate": (0.0, 1.8),
           "legs": (0.6, 1.35), "arms": (0.7, 1.25), "torso": (0.75, 1.2), "shoulders": (0.7, 1.35), "hips": (0.7, 1.3),
           "hands": (0.7, 1.5), "feet": (0.7, 1.6), "limbs": (0.6, 1.5), "waist": (0.7, 1.4),
-          "chest": (0.75, 1.35)}
-NEUTRAL = {k: (0.0 if k in ("eye_spacing", "eye_height", "face_flat", "nose", "jaw", "chin", "cheeks", "mouth_height") else 1.0)
+          "chest": (0.75, 1.35), "shoulder_drop": (0.0, 20.0)}
+NEUTRAL = {k: (0.0 if k in ("eye_spacing", "eye_height", "face_flat", "nose", "jaw", "chin", "cheeks", "mouth_height",
+                      "shoulder_drop") else 1.0)
            for k in RANGES}
 HEAD = ("head_size", "cranium", "eye_spacing", "eye_height", "face_flat", "nose", "nose_width", "jaw", "chin", "cheeks",
         "mouth", "mouth_height")
 BODY = ("legs", "arms", "torso", "shoulders", "hips", "hands", "feet", "limbs", "waist", "chest")
+POSTURE = ("shoulder_drop",)  # (after BODY's warp and the head's seat, by shoulderdrop.py)
 
 
 def sliders(base: dict) -> tuple:

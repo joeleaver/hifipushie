@@ -147,7 +147,7 @@ def head_template(base: dict) -> dict:
 
 def _tkey(base: dict) -> str:
     from . import humanstyle
-    return json.dumps([head_desc(base), humanstyle.active(base, humanstyle.BODY)], sort_keys=True, default=float)
+    return json.dumps([head_desc(base), humanstyle.active(base, humanstyle.BODY + humanstyle.POSTURE)], sort_keys=True, default=float)
 
 
 def template(base: dict) -> dict:
@@ -287,6 +287,11 @@ def template(base: dict) -> dict:
         chin_lm = float(mvh(ht["lm68"][8])[0][2] - dz)
         chin_mh_ = float(mvh(P[__import__("hifipushie").headfit.table()["lm68"][8]])[0][2] - dz) if not nat else chin_lm
         onemesh._CACHE[("style_carry", key[1])] = (carry_fn, dz)
+    down = humanstyle.active(base, humanstyle.POSTURE).get("shoulder_drop")
+    if down:
+        from . import onemesh_report, shoulderdrop
+        V, Jb, bones = shoulderdrop.drop(V, faces, Jb, bones, onemesh_report.weights({"fid": fid}),
+                                         np.arange(len(V)) >= len(mh_rows) + len(br), down)
     out = {"name": "human", "P": V, "L": np.array([v for f in faces for v in f]), "S": np.array([len(f) for f in faces]),
            "J": Jb, "bones": bones, "rig": mb["rig"], "chin_z": chin_z, "face": face, "styled": bool(bs),
            "fid": fid, "head_rows": hrow, "loop_rows": loop_rows, "seal_field": seal_field, "n_body": len(mh_rows) + len(br), "n_mh": len(mh_rows),
