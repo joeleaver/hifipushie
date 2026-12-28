@@ -54,7 +54,7 @@ arm-forward key; then the overhead back crease.
 
 ## History
 docs/notes/codified.md C546-C554.
-- SHOULDERS (Joe: lower Garrett's 18 deg): base.style.human.shoulder_drop, set by shoulderdrop.lower; test copies br_garrett10 / 18;
-  gc_garrett NOT changed yet. Found on the way (Joe asked about the necks): a 5 mm hump beside Garrett's neck, made by his
-  arms being lowered by hand (skeleton warp), not by the head join; his neck is 22 mm short, lost in seating the head
-  (top over pit 294, own body 316, ANSUR 319 +- 12); Tess 285 against 300 +- 11, no hump.
+- NECK + SHOULDERS: Joe asked for Garrett's shoulders 18 deg lower, then the neck first. base.head.neck_lift + shoulderdrop.proportion
+  (reseats pinned joints): 15 mm on br_garrett_n15 = ANSUR's mean, hump gone, slope 20 deg by the tape with NO drop, poses as clean as
+  before; + 18 deg (br_garrett_n15d18) = 28, bottle shoulders. gc_garrett NOT changed: Joe picks. Then his clothes are refitted.
+  Tess's neck is 27 mm short (-2.4 sd; the old report read a slid vertex): not touched. NEXT: Joe's pick; land before saving it.
