@@ -152,6 +152,27 @@ def test_both_hips_share_the_middle_of_the_body():
     assert (cf.side_share(bones[:1], P + "LeftUpLeg", V) == 1).all()  # no other side to share with
 
 
+def test_a_move_stops_at_the_other_leg():
+    """The left hip's target on a body with two legs: nothing of it past the middle (a leg raised alone)."""
+    bones, V, F, *_ = leg()
+    i = [b["name"] for b in bones].index(P + "LeftUpLeg")
+    up = np.clip((V[:, 2] - bones[i]["head"][2]) / 0.12 + 1, 0, 1)  # the hips' skin over the top of the thigh
+    J, W = np.tile([bones[i]["parent"], i], (len(V), 1)), np.c_[up, 1 - up]
+    V = V - [0.06, 0, 0]  # the leg's inner side reaches past the body's middle
+    bones = [dict(b, head=np.asarray(b["head"]) - [0.06, 0, 0]) for b in bones]
+    hip = next(b for b in bones if b["name"] == P + "LeftUpLeg")
+    bones.append({"name": P + "RightUpLeg", "head": hip["head"] * [-1, 1, 1], "parent": hip["parent"]})
+    k = next(k for k in co.keys(bones, person=True) if k["name"] == "corr_LeftUpLeg_flex90")
+    D = np.linalg.norm(co.solve(bones, V, F, J, W, [k])[k["name"]], axis=1)
+    past = V[:, 0] <= -cf.MIDLINE + 1e-9
+    assert D.max() > 0.005 and (V[:, 0] < 0).any()
+    mid = np.abs(V[:, 0]) < 0.002
+    one = [b for b in bones if b["name"] != P + "RightUpLeg"]
+    alone = np.linalg.norm(co.solve(one, V, F, J, W, [k])[k["name"]], axis=1)
+    assert np.all(D[past] == 0) and np.allclose(D[mid], alone[mid] * cf.side_share(bones, k["joint"], V)[mid], atol=1e-6)
+    assert mid.any() and alone[mid].max() > 0.001
+
+
 class _Ex:
     """What asset_export_rig._correctives reads of an export, for one leg."""
 
@@ -170,10 +191,11 @@ class _Ex:
 PERSON = {"body": {"source": "makehuman"}}
 
 
-def _export(monkeypatch, parts, origin, base=PERSON):
+def _export(monkeypatch, parts, origin, whole=None):
     from hifipushie import asset_export_rig as er
     monkeypatch.setattr(er, "head_body_meshes", lambda *a: None)
-    ex = _Ex(parts, origin, base)
+    ex = _Ex(parts, origin, PERSON)
+    ex.whole_skin.update(whole or {})
     er._correctives(ex)
     return ex
 
@@ -218,8 +240,21 @@ def test_a_skin_split_over_atlases_is_solved_whole(monkeypatch):
         ids[f"body~{i}"], f = np.unique(F[m], return_inverse=True)
         v = ids[f"body~{i}"]
         parts[f"body~{i}"] = (V[v], f.reshape(-1, 3), J[v], W[v])
+    v, f, j, w = parts["body~0"]  # (slabs need not have as many weight columns)
+    parts["body~0"] = v, f, np.pad(j, ((0, 0), (0, 2))), np.pad(w, ((0, 0), (0, 2)))
     ex = _export(monkeypatch, parts, {n: "body" for n in ids})
     for n, v in ids.items():
         for name, (D, *_) in whole.parts["body"]["shapes"].items():
             got = ex.parts[n].get("shapes", {}).get(name)
             assert np.abs((got[0] if got else 0) - D[v]).max() < 1e-3, (n, name)
+
+
+def test_the_covered_skin_is_solved_too(monkeypatch):
+    """Faces dropped under a garment still count: the skin left bends as the whole skin does."""
+    bones, V, F, J, W, k, turns = _bent()
+    whole = _export(monkeypatch, {"bones": bones, "body": (V, F, J, W)}, {})
+    seen = F[V[F][:, :, 2].mean(1) < 0.5]
+    ex = _export(monkeypatch, {"bones": bones, "body": (V, seen, J, W)}, {}, {"body": F.reshape(-1)})
+    at = np.unique(seen)
+    for name, (D, *_) in whole.parts["body"]["shapes"].items():
+        assert np.abs(ex.parts["body"]["shapes"][name][0][at] - D[at]).max() < 1e-3, name

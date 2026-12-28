@@ -18,7 +18,7 @@ from . import rig, rig_bend, rig_twist
 
 # {motion: (joint, axis, sign, key angles, the region's radius x the length of FILL_SEGMENT's bone, the turns' smoothing
 # length x that radius)}. "palm": the axis across the hand (index -> little finger knuckle); "hinge": the rest bend's
-# own. A shorter smoothing keeps a bony point (elbow 0.2, knee 0.3); 0.45 rounds (shoulder, wrist, hip).
+# own. A shorter smoothing keeps a bony point (elbow, knee: with `corner`); 0.45 rounds (shoulder, wrist, hip).
 FILL = {
     "Arm_raise": ("Arm", (0.0, 1.0, 0.0), -1.0, (45.0, 90.0, 125.0), 0.75, 0.45),
     "Hand_flex": ("Hand", "palm", 1.0, (60.0,), 0.40, 0.45),
@@ -30,9 +30,10 @@ FILL = {
 FILL_SEGMENT = {"Arm": ("Arm", "ForeArm"), "Hand": ("ForeArm", "Hand"), "UpLeg": ("UpLeg", "Leg"),
                 "Leg": ("Leg", "Foot"), "ForeArm": ("ForeArm", "Hand")}
 WORN_REACH = (0.06, 0.12)  # m off the skin: a worn part takes the skin's whole fill move under [0], none past [1]
-CORNER = 1.2    # outside a hinge the skin stretches by this x what a full corner takes,
+CORNER = 3.0    # outside a hinge the skin is asked to stretch by this x what a full corner takes (it gives about a
+#                 third of it: the skin at the limb's sides, which does not stretch, holds it back),
 CORNER_DEG = 110.0  # (of a bend no sharper than this)
-CORNER_LEN = 1.3    # spread over this x the limb's radius each way along it,
+CORNER_LEN = 1.8    # spread over this x the limb's radius each way along it,
 CORNER_TURN = 0.4   # and turns within this x the radius
 MIDLINE = 0.04  # m each side of the body's middle over which a left and a right move share the skin
 HOLD = 40.0     # the hold at the region's rim, in units of 1 / radius^2 of vertex area
@@ -93,9 +94,11 @@ def corner(V: np.ndarray, M: np.ndarray, pivot: np.ndarray, up: np.ndarray, down
            deg: float, radius: float) -> tuple:
     """(turns, stretch, along) for `fill`: the skin over a bent knee or elbow, pulled long over the bone's end. up, down:
     unit directions of the parent's and the joint's segment at rest. A tube of radius r bent by t needs
-    r (2 tan(t/2) - t) more skin outside for a full corner: CORNER of it is given at the outermost line, none at the
+    r (2 tan(t/2) - t) more skin outside for a full corner: CORNER x that is asked for at the outermost line, none at the
     limb's sides, and the turns M there go from the parent's to the joint's within CORNER_TURN x r."""
     from .correctives import _rot
+    if np.linalg.norm(up + down) < 1e-6:  # a limb folded back on itself at rest has no outside
+        return M, None, None
     u = (up + down) / np.linalg.norm(up + down)
     out = up - _rot(axis, deg) @ down
     out = out - (out @ u) * u

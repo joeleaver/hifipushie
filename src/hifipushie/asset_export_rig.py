@@ -149,7 +149,7 @@ def _correctives(ex):
                 ex.rigged["bones"], girth=ex.rig_bend.limb_girth(ex.rigged["bones"], ex.skin_at[pn], Jp, Wp))
             ex.corr_keys += [k for k in kp_ if k["name"] not in seen_]
             seen_ |= {k["name"] for k in kp_}
-            D = cormod.solve(ex.rigged["bones"], ex.skin_at[pn], Fp, Jp, Wp, kp_, ex.log if pn == "body" else [], skin=moves_)
+            D = cormod.solve(ex.rigged["bones"], ex.skin_at[pn], Fp, Jp, Wp, kp_, ex.log if pn in ("body", *skins_[:1]) else [], skin=moves_)
             D = {k: v for k, v in D.items() if np.abs(v).max() > cormod.EPS}
             if not D:
                 continue
