@@ -13,8 +13,8 @@ the MCP, a tee and a shirt body.
   waivers; with four reasoned ones settled in 130 s, 65 s of it the sim. Body 646 mm (asked 646), sleeve 180 (180), shoulder 472
   (482 +- 30), stretch p99 1.3-3.6 %, seam gaps under 1.2 mm, 0.07 mm a frame at the end. The fit + gate peak was 1.12 GB.
 - Seen in the picture: a wearable tee, but its band STANDS like a mock collar, 20 mm off the neck at the sides, and the back
-  hangs clear of the seat. The guide's tee now widens the neckline 15 mm and drops the front 30 mm; that build was started
-  (smoke/run_b.log, m2_smoke_b_*.png) and its result was NOT read.
+  hangs clear of the seat. The guide's tee now widens the neckline 15 mm and drops the front 30 mm: settled
+  (m2_smoke, 2026-12-28; pictures unjam_m2/fix/m2_smoke_tee_*.png), 646 / 180 mm as asked, neckband 26 mm out at the sides, 84 spots opened.
 - The FIT itself leaves cloth through cloth (a sleeve through itself or its cuff, 33-275 spots); giving cloth its lengths back alone
   left 3 of 5 tees refused at the start. The start now pulls crossings out along their contours (settle_untangle) and is read as the
   solver reads it, in double AND float (settle_scan, row start_unsure: a pair 1e-9 m off an edge passed the scene check and
