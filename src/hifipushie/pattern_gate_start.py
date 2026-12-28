@@ -29,9 +29,9 @@ SEAM_OPEN_MM = 10.0  # a fit ends with its seams shut (the M0 tee 0.0 mm; the wo
 
 
 def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
-    """The fitted start as a job would hand it to ZOZO: moved off the body with its laps kept apart
-    (settle_start.clear, the settle's own step), then cloth_job.preflight's reads. lifts: the job gives over-stretched vertices a local limit
-    (in.npz releaseIdx, as M0's settle did)."""
+    """The fitted start as a job would hand it to ZOZO (settle_start.start, the settle's own step: off the body, crushed
+    cloth opened, laps in order), then cloth_job.preflight's reads. lifts: the job gives over-stretched vertices a local
+    limit (in.npz releaseIdx, as M0's settle did)."""
     from . import cloth, cloth_job, cloth_workflow, cloth_zozo, folds, settle_start
     M, Bp, body = res["mesh"], res["pieces"], res["body"]
     F, piece, names = np.asarray(M["F"], np.int64), np.asarray(M["piece"]), list(M["names"])
@@ -43,6 +43,9 @@ def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
               if i not in virt and i not in set(np.asarray(M["sew_seam"]).tolist())]
     gone = sorted(set(Bp["pieces"]) - set(names))
     X = np.asarray(res["A"], float)
+    finite = bool(np.isfinite(X).all())
+    if finite:
+        X, laps, opened = settle_start.start(res, g)
     gap = 1000 * np.linalg.norm(X[sew[:, 0]] - X[sew[:, 1]], axis=1) if len(sew) else np.zeros(1)
     wide = {}
     for k, d in zip(np.asarray(M["sew_seam"]).tolist(), gap):
@@ -55,12 +58,14 @@ def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
                     f"every piece and seam in the mesh, no seam over {SEAM_OPEN_MM:.0f} mm open",
                     "; ".join([f"no piece {n} in the mesh" for n in gone] + [f"no threads for {u}" for u in unsewn]
                               + apart)))
-    if not np.isfinite(X).all():
+    if not finite:
         return out + [row("start_finite", "FAIL", "vertices that are not numbers", "a start", "the fit failed")]
     zz = dict(g.get("zozo") or {})
     bV, bT = np.asarray(body.V, float), np.asarray(body.T, np.int64)
     made = cloth.made_pieces(M, cloth.interfacing(Bp, M))
-    X, laps = settle_start.clear(M, X, body, g, made)
+    out.append(row("start_opened", "INFO", {"spots": opened["spots"], "left": opened["left"], "vertices": opened["moved"],
+                                            "most_mm": opened["moved_mm"]}, None,
+                   "cloth the fit crushed or pushed through cloth was opened before the sim" if opened["spots"] else ""))
     lim = cloth.strain_limit_of(g)
     arrays = dict(X=X, F=F, uv=np.asarray(M["uv"], float), piece=piece, sew=sew,
                   stitch=np.asarray(M["stitch"], np.int64).reshape(-1, 2), bodyV=bV, bodyT=bT)
@@ -101,6 +106,11 @@ def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
                     "no cloth through cloth",
                     "cloth passes through cloth away from any seam" if tangled else
                     "only where edges are sewn together: the M0 tee ran with 2" if at_seam else ""))
+    exempt, E, T = settle_start.unsure(M, X, g, made)
+    out.append(row("start_unsure", "FAIL" if len(E) else "PASS",
+                    {"pairs": len(E), "crossing": exempt, "pieces": sorted({names[piece[v]] for v in np.r_[E.ravel(), T.ravel()]})},
+                    "no edge within 0.1 um of piercing a triangle",
+                    "the solver's two scans of the start can read such a pair differently, and it then stops at frame 0" if len(E) else ""))
     st = pf["strain"]
     capped, over = int(st.get("capped", 0)), 100 * float(st.get("over_frac", 0.0))
     ours = {"over_limit_pct": round(over, 1), "limit_pct": round(100 * lim), "doubled": capped,

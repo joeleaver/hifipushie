@@ -383,7 +383,7 @@ def write_record(rec: dict) -> _Path:
 
 # What can't be built can't be waived: no words make the solver start on it or the seams close (dress_build, 2026-12-28).
 NOT_WAIVABLE = ("complete", "closed", "start_sewn", "start_finite", "start_body", "start_crushed", "start_crossing",
-                "start_stretch")
+                "start_unsure", "start_stretch")
 
 
 def cannot_waive(r: dict) -> bool:

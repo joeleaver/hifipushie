@@ -4,7 +4,7 @@
 
 res is pattern_form.on_form's result, already through the pattern gate with lifts=True. The job is one stage: FRAMES
 of gravity on the posed body, seams sewn, the cloth colliding with itself. No pins, holds or carried pieces: the body's
-contact is the only support. The start is the fit moved off the body with its laps kept in order (settle_start.clear);
+contact is the only support. The start is the fit moved off the body with its laps kept in order (settle_start.start);
 the rest is the flat pattern, made pieces (interfaced ones) resting as they start. ZOZO cannot start a face past its
 strain limit, and a fit starts some there: those vertices get a local limit (in.npz releaseIdx) from which they contract
 to the flat rest. cloth_job.require_pattern_gate opens the solver only on the gate's own record.
@@ -40,7 +40,7 @@ def write_job(folder: Path, res: dict, g: dict, label: str) -> dict:
     F, names = np.asarray(M["F"], np.int64), list(M["names"])
     stiff = cloth.interfacing(Bp, M)
     made = cloth.made_pieces(M, stiff)
-    X, _ = settle_start.clear(M, np.asarray(res["A"], float), body, g, made)
+    X, _, _ = settle_start.start(res, g)
     rest, is_made = flat_rest(res, X, g)
     lim = cloth.strain_limit_of(g)
     over = (cloth_zozo._start_stretch(rest, X, F) > 1.0 + lim) & ~is_made[F].all(1)

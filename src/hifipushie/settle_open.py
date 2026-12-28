@@ -27,27 +27,33 @@ MOST = 1500     # spots: past this the fit didn't come out (a sleeve that never 
 STEP = 0.0005   # m: the most a vertex moves in one sweep
 
 
-def spots(X: np.ndarray, M: dict, stitch_gap: float = 0.002, laps=()) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """((k, 2) vertex and face of one piece nearer than WANT and facing alike, as cloth_job.start_self_check reads the
-    parted start; edges and triangles of every crossing away from a pressed fold and from the `laps` (piece pairs))."""
-    from . import cloth, cloth_job, cloth_zozo, folds
+def crushed(X: np.ndarray, M: dict, stitch_gap: float = 0.002) -> np.ndarray:
+    """(k, 2) vertex and face of one piece nearer than WANT and facing alike, as cloth_job.start_self_check reads the
+    parted start."""
+    from . import cloth_job, cloth_zozo, folds
     F, piece = np.asarray(M["F"], np.int64), np.asarray(M["piece"])
     sew, st = (np.asarray(M[k], np.int64).reshape(-1, 2) for k in ("sew", "stitch"))
     none = np.zeros(len(X), bool)
     parted, _, _ = cloth_zozo.part_stitches(X, F, np.r_[sew, st], none, gap=stitch_gap, fixed=none)
     arrays = dict(X=parted, F=F, uv=np.asarray(M["uv"], float), piece=piece, sew=sew, stitch=st)
-    fold = none
     if M.get("folds"):
         arrays["fold"] = folds.weights(M)
-        fold = np.asarray(arrays["fold"]) > 0
-    near = np.array([p[1:3] for p in cloth_job.start_self_check(arrays, gap=WANT)["pairs"]], np.int64).reshape(-1, 2)
+    return np.array([p[1:3] for p in cloth_job.start_self_check(arrays, gap=WANT)["pairs"]], np.int64).reshape(-1, 2)
+
+
+def crossings(X: np.ndarray, M: dict, laps=()) -> tuple[np.ndarray, np.ndarray]:
+    """Edges (k, 2) and triangles (k, 3) of every crossing away from a pressed fold and from the `laps` (piece pairs)."""
+    from . import cloth, folds
+    F, piece = np.asarray(M["F"], np.int64), np.asarray(M["piece"])
+    sew, st = (np.asarray(M[k], np.int64).reshape(-1, 2) for k in ("sew", "stitch"))
+    fold = np.asarray(folds.weights(M)) > 0 if M.get("folds") else np.zeros(len(X), bool)
     E, T = cloth._crossing_hits(X, {**M, "F": F, "sew": sew, "stitch": st})
     E, T = np.asarray(E, np.int64).reshape(-1, 2), np.asarray(T, np.int64).reshape(-1, 3)
     a, b = piece[E[:, 0]], piece[T[:, 0]]
     use = ~((a == b) & (fold[E].any(1) | fold[T].any(1)))
     for i, j in laps:
         use &= ~(((a == i) & (b == j)) | ((a == j) & (b == i)))
-    return near, E[use], T[use]
+    return E[use], T[use]
 
 
 def relax(M: dict, X: np.ndarray, body, gap: float, stitch_gap: float = 0.002, made=()) -> tuple[np.ndarray, dict]:
@@ -58,7 +64,15 @@ def relax(M: dict, X: np.ndarray, body, gap: float, stitch_gap: float = 0.002, m
     loose = ~np.isin(piece, [names.index(n) for n in made])
     laps = [(names.index(c["over"]), names.index(c["under"])) for c in M.get("closures") or []
             if c.get("over") != c.get("under") and c.get("over") in names and c.get("under") in names]
-    look = lambda Y: _movable(spots(Y, M, stitch_gap, laps), loose, piece)
+
+    def crossed(Y):  # (what relax may work on: every crossing but one between two different stiff pieces)
+        e, t = crossings(Y, M, laps)
+        k = loose[e[:, 0]] | loose[t[:, 0]] | (piece[e[:, 0]] == piece[t[:, 0]])
+        return e[k], t[k]
+
+    def look(Y):
+        n = crushed(Y, M, stitch_gap)
+        return n[loose[n[:, 0]]], *crossed(Y)
     near, E_, T_ = look(X)
     found = _count(near, E_, T_)
     rep = {"spots": found, "left": found, "moved_mm": 0.0, "moved": 0, "rounds": 0}
@@ -82,7 +96,7 @@ def relax(M: dict, X: np.ndarray, body, gap: float, stitch_gap: float = 0.002, m
         seed[E_.ravel()] = True
         seed[T_.ravel()] = True
         free |= (_rings(seed, E, join) & loose) | (_rings(own, E, join) & ~loose)
-        Y = _lengths(Y, F, E, lo, hi, free, near, join, bV, bT, gap, look)
+        Y = _lengths(Y, F, E, lo, hi, free, near, join, bV, bT, gap, crossed)
         near, E_, T_ = look(Y)
         rep["rounds"] = r + 1
         if (left := _count(near, E_, T_)) < rep["left"]:
@@ -92,13 +106,6 @@ def relax(M: dict, X: np.ndarray, body, gap: float, stitch_gap: float = 0.002, m
     by = np.linalg.norm(best - X, axis=1)
     rep.update(moved_mm=round(1000 * float(by.max()), 2), moved=int((by > 1e-6).sum()))
     return best, rep
-
-
-def _movable(found, loose, piece):
-    """What relax may work on: crushed soft cloth; every crossing but one between two different stiff pieces."""
-    near, E, T = found
-    k = loose[E[:, 0]] | loose[T[:, 0]] | (piece[E[:, 0]] == piece[T[:, 0]])
-    return near[loose[near[:, 0]]], E[k], T[k]
 
 
 def _count(near, E, T) -> int:
@@ -134,7 +141,7 @@ def _rings(seed: np.ndarray, E: np.ndarray, join: np.ndarray) -> np.ndarray:
     return on[join]
 
 
-def _lengths(X, F, E, lo, hi, free, near, join, bV, bT, gap, look):
+def _lengths(X, F, E, lo, hi, free, near, join, bV, bT, gap, crossed):
     """SWEEPS rounds of: every edge at a free vertex toward lo..hi, each near pair apart, crossing cloth pulled out,
     sewn ends together; the body's standoff after every tenth."""
     from . import cloth, settle_untangle
@@ -147,7 +154,7 @@ def _lengths(X, F, E, lo, hi, free, near, join, bV, bT, gap, look):
     pv, pd = np.zeros(0, np.int64), np.zeros((0, 3))
     for s in range(SWEEPS):
         if s % LOOK == 0:
-            _, E_, T_ = look(X)
+            E_, T_ = crossed(X)
             pv, pd = settle_untangle.pull(X, E_, T_, F, free)
         d = X[E[:, 1]] - X[E[:, 0]]
         l = np.maximum(np.linalg.norm(d, axis=1), 1e-9)

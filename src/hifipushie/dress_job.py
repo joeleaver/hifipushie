@@ -265,7 +265,7 @@ def _stages(model, garment, key, root, d) -> None:
             rec = pattern_gate.pattern_gate(model, garment, spec, waive=waive, res=res, lifts=True, log=print)
         except ValueError as e:  # (a waiver naming no row, a fit that isn't this garment's)
             raise Refused(str(e)) from e
-        X, _ = settle_start.clear(res["mesh"], res["A"], res["body"], g, cloth.made_pieces(res["mesh"], cloth.interfacing(res["pieces"], res["mesh"])))
+        X, _, _ = settle_start.start(res, g)
         rest, _ = dress_settle.flat_rest(res, X, g)
         _dump(d / "start.pkl", dress_facts.pack(res, X, rest, rec["rows"]))
         if stopped(rec["rows"], "the fitted start"):
