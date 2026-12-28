@@ -148,16 +148,20 @@ def at_size(c, mean) -> np.ndarray:
 
 def start_identity(views: list, mean) -> dict:
     """{"c": the (170,) identity to start from, "size": what Google's fit made of the head's size against the class
-    mean's (taken out), "miss_px", "focals"}. views as block_in_start's, with "size"."""
+    mean's (taken out), "miss_px" (None = a picture its network read nothing in), "focals"}. views as block_in_start's, with "size"."""
     from . import humanfit_map
     pics = [v.get("image") for v in views]
     if not all(pics):
         raise ValueError('block_in_start(start="google"): every view needs its picture ("image")')
     foc = [humanfit_map.lens_prior(v)[0] for v in views]
+    read = [x is not None for x in landmarks(pics)]
+    if not any(read):
+        raise ValueError('block_in_start(start="google"): Google\'s network finds no face in any of these pictures; start="mean" needs no fit')
     r = fit(pics, foc)
     c0 = r["identity"][:170]
     c = at_size(c0, mean)
-    return {"c": c, "size": float(_size_dir() @ (c0 - np.asarray(mean, float))), "miss_px": [round(float(x), 2) for x in r["miss_px"]], "focals": foc}
+    return {"c": c, "size": float(_size_dir() @ (c0 - np.asarray(mean, float))), "focals": foc,
+            "miss_px": [round(float(x), 2) if ok else None for x, ok in zip(r["miss_px"], read)]}
 
 
 # ---- its points as the joint solve's dense reads ----------------------------------------------------------------------
@@ -178,7 +182,8 @@ def _set(idx: tuple) -> dict:
 
 def landmarks(images: list) -> list:
     """Per picture {"xy": (L, 2) px, "sigma_mm": (L,), "set"}: what a point is trusted to at the head, SIG_MM by region
-    over the root of the network's own weight (its least sure points go past face_ruler.DENSE_MAX_MM and are left out)."""
+    over the root of the network's own weight (its least sure points go past face_ruler.DENSE_MAX_MM and are left out).
+    None for a picture in which the network has no point it trusts."""
     _, lm, _ = _landmark_files(images)
     with np.load(lm) as z:
         idx, P, W = z["idx"].astype(int), np.asarray(z["points"], float), np.asarray(z["weights"], float)
@@ -186,7 +191,6 @@ def landmarks(images: list) -> list:
     base = np.array([SIG_MM.get(r, SIG_OTHER) for r in S["region"]])
     out = []
     for xy, w in zip(P, W):
-        top = float(w.max())
-        rel = np.maximum(w / top, 1e-6) if top > 0 else np.full(len(w), 1e-6)
-        out.append({"xy": xy, "sigma_mm": base / np.sqrt(rel), "set": S})
+        top = float(np.nan_to_num(w).max())
+        out.append({"xy": xy, "sigma_mm": base / np.sqrt(np.maximum(np.nan_to_num(w) / top, 1e-6)), "set": S} if top > 0 else None)
     return out

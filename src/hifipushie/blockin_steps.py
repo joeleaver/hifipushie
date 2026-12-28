@@ -326,10 +326,12 @@ def solve_step(src: str, out: str | None = None, share: float = 1.0, rounds: int
     # (readmix) A KNOWN LENS holds its view's distance, dense or not: the prior is on the whole move since block_in_start,
     # whose fit stood at that lens
     lens_notes = []
-    hold_pc = face_ruler.PHOTO_CAM_DIST_HELD if b0.get("start") == "google" else face_ruler.PHOTO_CAM_DIST_LENS
     kinds0 = b0.get("kinds") or [face_ruler_compare.kind_of(v.get("yaw", 0)) for v in rj0["views"]]
     for v_, kk in zip(rj0["views"], kinds0):
         lm_ = face_ruler_camera.lens_known(v_)
+        # (views of one kind share a prior: the firm hold only where every one of them stood at a known lens)
+        held = b0.get("start") == "google" and all(face_ruler_camera.lens_known(o_) for o_, ok_ in zip(rj0["views"], kinds0) if ok_ == kk)
+        hold_pc = face_ruler.PHOTO_CAM_DIST_HELD if held else face_ruler.PHOTO_CAM_DIST_LENS
         if lm_ and kk in cam_sd and len(cam_sd[kk]) > 6 and cam_sd[kk][6] > hold_pc:
             cam_sd[kk] = tuple(cam_sd[kk][:6]) + (hold_pc,)
             lens_notes.append(f"LENS: {str(v_.get('image', kk)).split('/')[-1]} was taken through a known {lm_:.0f} mm lens (35 mm equivalent): its camera's "

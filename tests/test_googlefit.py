@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from hifipushie import assets, blockin, blockin_models, blockin_steps, denselm, face_ruler, face_ruler_camera, face_ruler_compare, googlefit, humanfit_map, store
+from hifipushie import assets, blockin, blockin_models, blockin_steps, denselm, face_ruler, face_ruler_camera, face_ruler_compare
+from hifipushie import googlefit, googlefit_worker, humanfit_map, store
 
 try:
     assets.pack("gnm")
@@ -183,3 +184,62 @@ def test_the_solve_reads_googles_points_by_itself(tmp_path, monkeypatch, start, 
     assert (got["chin"].get("dense_regions") == googlefit.REGIONS) == (want == "points") and got["chin"]["size"] is True
     held = face_ruler.PHOTO_CAM_DIST_HELD if start else face_ruler.PHOTO_CAM_DIST_LENS
     assert got["cam_sd"]["front"][6] == held and got["cam_sd"]["profile"][6] > 7.0     # (no lens known there)
+    rj["views"].append({"image": img, "yaw": 0})                       # a second front without a lens shares that prior
+    rj["cameras"].append({})
+    with pytest.raises(_Reached):
+        blockin_steps.solve_step("m", dense=dense)
+    assert got["cam_sd"]["front"][6] == face_ruler.PHOTO_CAM_DIST_LENS
+
+
+def test_pictures_of_different_sizes_go_on_one_canvas():
+    a, b = np.full((4, 6, 3), 7, np.uint8), np.full((8, 3, 3), 9, np.uint8)
+    a[3, 5] = 1
+    out, own = googlefit_worker.common_canvas([a, b])
+    assert [p.shape for p in out] == [(8, 6, 3)] * 2 and own.tolist() == [[6, 4], [3, 8]]
+    assert (out[0][:4, :6] == a).all() and (out[1][:8, :3] == b).all()       # every pixel where it was
+
+
+@need_gnm
+def test_a_picture_without_a_face_is_named(home, monkeypatch):
+    mean = np.asarray(blockin.data()["m_m"], float)
+    v = [{"image": p, "size": [64, 48]} for p in _pics(home)]
+    fake = _fake([], np.r_[mean, np.zeros(83)])
+
+    def worker(stage, job, outs, blind=(1,)):
+        fake(stage, job, outs)
+        if stage == "lm":
+            z = dict(np.load(job["lm"]))
+            z["weights"][list(blind)] = 0.0
+            np.savez(job["lm"], **z)
+    monkeypatch.setattr(googlefit, "_worker", worker)
+    r = googlefit.landmarks([x["image"] for x in v])
+    assert r[0] is not None and r[1] is None
+    assert googlefit.start_identity(v, mean)["miss_px"] == [1.0, None]
+    monkeypatch.setattr(googlefit, "_worker", lambda *a: worker(*a, blind=(0, 1)))
+    Image.new("RGB", (64, 48), (1, 2, 3)).save(v[0]["image"])
+    with pytest.raises(ValueError, match="no face in any"):
+        googlefit.start_identity(v, mean)
+
+
+@need_gnm
+def test_a_google_start_is_recorded_and_stays_with_its_forks(home, monkeypatch):
+    mean = np.asarray(blockin.data()["m_m"], float)
+    monkeypatch.setattr(googlefit, "_worker", _fake([], np.r_[mean + 0.3, np.zeros(83)]))
+    held = []
+
+    def cams(base, views, rj=None, hold_lens=False):
+        held.append(hold_lens)
+        return [{} for _ in views]
+    monkeypatch.setattr(blockin_models, "fit_cameras", cams)
+    monkeypatch.setattr(blockin_models, "with_anchor_points", lambda v: v)
+    monkeypatch.setattr(blockin_models, "_boxes", lambda base, rj: [[0, 0, 1, 1] for _ in rj["views"]])
+    v = [{"image": p, "yaw": y} for p, y in zip(_pics(home), (0, 45))]
+    e = blockin_models.start("gf_g", v, sex="male", start_from="google")
+    b = blockin_models._refs("gf_g")["blockin"]
+    assert b["start"] == "google" and b["root"] == "gf_g" and "cam_carried" not in b and e["start"]["google"]["miss_px"] == [1.0, 1.0]
+    assert np.allclose(blockin.identity(store.load("gf_g")), googlefit.at_size(mean + 0.3, mean), atol=1e-4)
+    blockin_models.fork("gf_g", "gf_f")
+    assert blockin_models._refs("gf_f")["blockin"]["start"] == "google"
+    blockin_models.start("gf_m", v, sex="male")                       # the default: no trace of it
+    assert "start" not in blockin_models._refs("gf_m")["blockin"] and np.allclose(blockin.identity(store.load("gf_m")), mean, atol=1e-4)
+    assert held == [True, False]

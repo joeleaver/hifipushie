@@ -205,7 +205,8 @@ def reference_views(name: str, hair: bool = True, lids: bool = False, lips: bool
             try:
                 pred = dense[vi] if isinstance(dense, list) else dense_predict(head, view)      # (a list = one reading per view, made already)
                 if pred is None:
-                    notes.append(f"{view['name']}: dense landmarks asked for, but no trained network is set up")
+                    notes.append(f"{view['name']}: " + ("Google's network finds no face in this picture: none of its points are read here"
+                                 if isinstance(dense, list) else "dense landmarks asked for, but no trained network is set up"))
                 else:
                     view["dense"] = pred
                     extras.append(lambda h, vw, pred=pred: _dense_obs(h, vw, pred))

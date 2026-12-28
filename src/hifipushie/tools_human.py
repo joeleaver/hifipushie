@@ -236,7 +236,7 @@ def block_in_start(name: str, refs: str | list[dict], sex: str | float | None = 
            + f", age {s['age']:g}, "
            f"{head}, cameras {s['cameras']}, |c| {e['c_norm']:.2f}\n")
     if g:
-        txt += (f"GOOGLE'S FIT: its points missed by {', '.join(f'{x:g}' for x in g['miss_px'])} px (median, per picture); its head size "
+        txt += (f"GOOGLE'S FIT: its points missed by {', '.join('NO FACE FOUND' if x is None else f'{x:g}' for x in g['miss_px'])} px (median, per picture); its head size "
                 f"({100 * g['size']:+.1f} % against the class mean's) taken out: no picture reads size. A START, not a likeness: "
                 "it is weakest at the chin and cheeks. next: block_in_solve, which corrects it and reads Google's points\n")
     txt += ("DROPPED from the refs model (not GNM's, not this person's read): " + "; ".join(s["dropped"]) + "\n" if s["dropped"]
@@ -482,7 +482,7 @@ def block_in_solve(name: str, out: str | None = None, share: float = 1.0, seen: 
     warn = ""
     if so["n"].get("outline", 0) < 120:
         warn += (f"WARNING: a weak solve: {so['n'].get('outline', 0)} outline reads (it wants ~150+ over 2-3 views). The anchors "
-                 "and the prior carry it: expect the class mean's face where nothing was read.\n")
+                 "and the prior carry it: expect the start head's face where nothing was read.\n")
     for x in so.get("notes") or []:          # a VIEW without an outline (the total above hid a hair-covered front picture)
         if x.startswith(("NO OUTLINE:", "STRONG PERSPECTIVE:", "INFERRED (the camera's distance")):
             warn += "WARNING: " + x + "\n"

@@ -13,38 +13,50 @@ import json
 import pickle
 import sys
 
-import jax
-import numpy as np
-from gnm.prediction import gnm_loader
-from gnm.prediction.fitter import collection as C
-from gnm.prediction.fitter import parameters as Pm
-from gnm.prediction.fitter.processors import pipeline
-from gnm.shape import gnm_numpy
+import numpy as np      # (Google's own modules are imported in the stages: common_canvas is tested without them)
+
+
+def common_canvas(pics: list) -> tuple:
+    """(the pictures on canvases of one size, their own (n, 2) width x height): its reader takes one size only. Added
+    on the right and below, so every pixel keeps its coordinates."""
+    own = np.array([[p.shape[1], p.shape[0]] for p in pics])
+    w, h = own.max(0)
+    return [np.pad(p, ((0, h - p.shape[0]), (0, w - p.shape[1]), (0, 0)), mode="edge") for p in pics], own
 
 
 def _run(processors, obs, par):
+    from gnm.prediction.fitter.processors import pipeline
     return pipeline.ProcessorPipeline(processors=tuple(processors)).process(obs, par)
 
 
 def _gnm(job):
+    from gnm.prediction import gnm_loader
+    from gnm.shape import gnm_numpy
     g = gnm_numpy.GNM.from_custom_file(job["models"] + "/gnm_head.npz")
     gnm_loader.register_fitter_vertex_groups(g)
     return g
 
 
 def lm(job):
+    import jax
+    from gnm.prediction.fitter import collection as C
+    from gnm.prediction.fitter import parameters as Pm
     from gnm.prediction.fitter.processors import box, image_io, intrinsics, landmark_weights, landmarks as lp
     from gnm.prediction.fitter.scenarios import collection_builder, scenario
     from gnm.prediction.predictors import landmarks
     from gnm.prediction.predictors.detectors import iterative_detector
     from PIL import Image
     net = landmarks.LandmarkModel.from_custom_dir(job["models"] + "/glr_large")
-    pics = [np.asarray(Image.open(f).convert("RGB")) for f in job["images"]]
+    pics, own = common_canvas([np.asarray(Image.open(f).convert("RGB")) for f in job["images"]])
     b = collection_builder.CollectionBuilder.from_scenario(
         scenario.Scenario.SINGLE_PERSON_IMAGES, gnm_np=_gnm(job), image_processor=image_io.ImageProcessor.from_images(pics))
     obs, par = _run((b.processors[0], box.IndependentImageBoxProcessor(detector=iterative_detector.IterativeDetector(model=net)),
-                     lp.DenseLandmarksProcessor(model=net), *b.processors[1:], landmark_weights.OutOfFrameWeightsProcessor(),
-                     intrinsics.IntrinsicsFromImageSizeProcessor(focal_scale=1.0)), C.Collection(), Pm.FittingParameters())
+                     lp.DenseLandmarksProcessor(model=net), *b.processors[1:]), C.Collection(), Pm.FittingParameters())
+    # each picture's own size, not its canvas': where a point is out of frame, and where the picture's centre is
+    size = par.camera.image_size
+    own_ = np.broadcast_to(own.reshape(1, len(pics), 1, 2).astype(np.float32), np.asarray(size.value).shape)
+    par = par.replace(camera=dataclasses.replace(par.camera, image_size=size.update(jax.numpy.asarray(own_))))
+    obs, par = _run((landmark_weights.OutOfFrameWeightsProcessor(), intrinsics.IntrinsicsFromImageSizeProcessor(focal_scale=1.0)), obs, par)
     obs = obs.replace(image=C.Collection().image)       # (the pictures themselves are not needed again)
     with open(job["pkl"], "wb") as f:
         pickle.dump(jax.tree_util.tree_map(np.asarray, (obs, par)), f)
@@ -54,6 +66,8 @@ def lm(job):
 
 
 def fit(job):
+    import jax
+    from gnm.prediction.fitter import parameters as Pm
     from gnm.prediction.fitter import first_order_fitter, forward
     from gnm.prediction.fitter.losses import face_losses
     from gnm.prediction.fitter.processors import pnp_initializer
