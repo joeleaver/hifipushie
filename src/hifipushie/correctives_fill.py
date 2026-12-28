@@ -24,10 +24,10 @@ FILL = {
     "Hand_flex": ("Hand", "palm", 1.0, (60.0,), 0.40, 0.45),
     "Hand_extend": ("Hand", "palm", -1.0, (60.0,), 0.40, 0.45),
     "UpLeg_flex": ("UpLeg", (1.0, 0.0, 0.0), -1.0, (90.0,), 0.55, 0.45),
-    "Leg_flex": ("Leg", "hinge", 1.0, (130.0,), 0.40, 0.08),
+    "Leg_flex": ("Leg", "hinge", 1.0, (90.0, 130.0), 0.40, 0.08),
     "ForeArm_flex": ("ForeArm", "hinge", 1.0, (60.0, 100.0, 135.0), 0.45, 0.20),
 }
-# {motion: angles} at which a person keeps correctives.MOTIONS' own key below the fill's: the filled knee lost 12 blind
+# {motion: angles} at which correctives.MOTIONS' own key takes the fill's place (where the rig has its bend helper): the filled knee lost 12 blind
 # pairs of 12 at 90 deg (its joint thins, a gap opens behind it) and wins past it, where the old one folds through itself.
 KEPT = {"Leg_flex": (90.0,)}
 FILL_SEGMENT = {"Arm": ("Arm", "ForeArm"), "Hand": ("ForeArm", "Hand"), "UpLeg": ("UpLeg", "Leg"),

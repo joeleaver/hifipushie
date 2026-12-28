@@ -155,12 +155,21 @@ def test_the_outside_of_a_bent_knee_is_a_kneecap(monkeypatch):
     assert deep[1] > 1.25 * pointed[1] and deep[0] > 0.9 * hose[0], (deep, pointed, hose)
 
 
+def test_a_knee_without_a_bend_helper_has_both_keys(monkeypatch):
+    """rig.bend off: correctives' own 90 deg key can't be made, so the fill's stays (or 130 would drive from 0)."""
+    monkeypatch.setattr(rig_bend, "arc_frames", lambda *a: [])
+    ks = [k for k in co.keys(leg()[0], person=True) if k["motion"] == "Leg_flex"]
+    assert [k["deg"] for k in ks] == [90, 130] and all(k["fill"] > 0 for k in ks) and ks[1]["prev"] == ks[0]["name"]
+
+
 def test_a_worn_part_takes_the_kept_key_from_the_skin():
     """The 90 deg knee key isn't a fill, but a trouser leg still reads the skin's own move, or the two would part."""
     bones, V, F, J, W, *_ = _bent()
     ks = [k for k in co.keys(bones, person=True) if k["motion"] == "Leg_flex"]
     skin, own = cf.moves(bones, V, F, J, W, ks), co.solve(bones, V, F, J, W, ks)
     same = co.solve(bones, V, F, J, W, ks, skin=skin)
+    still = {n: m if n == "at" else 0 * m for n, m in skin.items()}  # a skin that doesn't move: nor does what's worn
+    assert all(np.abs(d).max() < 1e-9 for d in co.solve(bones, V, F, J, W, ks, skin=still).values())
     for k in ks:
         assert np.abs(own[k["name"]]).max() > 0.005 and np.allclose(same[k["name"]], own[k["name"]], atol=1e-4), k["name"]
 

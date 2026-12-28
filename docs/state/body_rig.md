@@ -7,7 +7,7 @@
 - Blind reviews, shuffled pairs, old | new: Tess and Garrett, whole pose set 24 of 30 for the new (knees lost); knees, elbows,
   seat again after the knee was rebuilt (C547) 11 of 16. Six other builds 12 of 21: every clear win (11) is
   the new one's, its 9 losses are slight and 5 of them were the pointed knee.
-- Knees after that, 9 builds: past 90 deg with a kneecap face (C553) 15 of 17 for the new; at 90 deg 0 of 12, so a person
+- Knees after that: 130 deg, 9 builds, with a kneecap face (C553) 15 of 17 for the new; at 90 deg, 8 builds, 0 of 12, so a person
   keeps the OLD key there (C554, `correctives_fill.KEPT`). 110 (their blend) looked at on three bodies: no seam.
 - Overhead shoulders are the big win (torn before, on every build). Knees and elbows are small wins, near ties.
 

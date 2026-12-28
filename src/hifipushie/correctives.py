@@ -18,8 +18,8 @@ json's rig.correctives): the joint's local rotation from rest as swing (about an
 twist; w = clamp(swing_deg * dot(swing_axis, key_axis) / key_deg, 0, 1) for the first key of a motion; with two keys
 k1 < k2 the first rises 0 -> 1 over 0..k1 and falls 1 -> 0 over k1..k2 while the second rises (a piecewise-linear
 pose driver). Each key is solved alone from the rest: at a key angle only that key is on.
-A PERSON's keys are the FILL's (correctives_fill.py, 2026-12-28: shoulder overhead, wrist, hip, knee and elbow); the
-arc target below stays for creatures and stub limbs.
+A PERSON's keys are the FILL's (correctives_fill.py, 2026-12-28: shoulder overhead, wrist, hip, elbow, deep-bent knee);
+the arc target below stays for creatures, stub limbs and a person's knee at 90 degrees (correctives_fill.KEPT).
 Worn parts (briefs, socks) take the skin's rest-frame move at the nearest point of the skin's surface.
 """
 from __future__ import annotations
@@ -74,8 +74,8 @@ def keys(bones: list[dict], motions: dict | None = None, girth: dict | None = No
     """Every corrective this rig gets: [{name, joint, side, axis (unit, world rest), deg, prev (name of the lower
     key of the same motion or None), frame (rig_bend.arc_frames row)}]. girth: rig_bend.limb_girth of the skin the weights
     were painted on (the same frames `_arc_bend` used: a stub's zone is sized by it); STUB_ONLY motions need it.
-    person: a human body (hand-made weights): its limbs take the FILL motions (correctives_fill.FILL) instead, but for the
-    KEPT keys below them."""
+    person: a human body (hand-made weights): its limbs take the FILL motions (correctives_fill.FILL) instead, but for its
+    KEPT keys."""
     names = [b["name"] for b in bones]
     frames = {(f["joint"], f["side"]): f for f in rig_bend.arc_frames(bones, girth)}
     out = correctives_fill.fill_keys(bones) if person else []
@@ -86,8 +86,6 @@ def keys(bones: list[dict], motions: dict | None = None, girth: dict | None = No
             if full not in names or (jn, sg) not in frames or \
                     (mo, side) in filled and mo not in correctives_fill.KEPT:
                 continue
-            fills = [k for k in out if (k["motion"], k["side"]) == (mo, side)]
-            degs_ = correctives_fill.KEPT[mo] if fills else degs
             f = frames[(jn, sg)]
             if mo in STUB_ONLY and not f["stub"]:
                 continue
@@ -108,14 +106,16 @@ def keys(bones: list[dict], motions: dict | None = None, girth: dict | None = No
                     a = a * np.array([1.0, -1.0, -1.0])
                 a = a / np.linalg.norm(a)
             prev = None
-            for d in degs_:
+            for d in correctives_fill.KEPT[mo] if (mo, side) in filled else degs:
                 nm = f"corr_{side}{jn}_{mo.split('_')[1]}{int(round(d))}"
                 row = {"name": nm, "joint": full, "side": side, "axis": a, "deg": float(d), "prev": prev, "frame": f,
                        "motion": mo}
-                out.insert(next(i for i, k in enumerate(out) if k is fills[0]) if fills else len(out), row)
+                at = [i for i, k in enumerate(out) if k["name"] == nm]
+                if at:  # (a KEPT one, in the fill's place)
+                    out[at[0]] = {**row, "prev": out[at[0]]["prev"]}
+                else:
+                    out.append(row)
                 prev = nm
-            if fills:
-                fills[0]["prev"] = prev
     return out
 
 
@@ -224,7 +224,7 @@ def _weld(V, F, tol=1e-6):
 
 def solve(bones: list[dict], V: np.ndarray, F: np.ndarray, J: np.ndarray, W: np.ndarray,
           ks: list[dict] | None = None, log: list | None = None, skin: dict | None = None) -> dict:
-    """{name: rest-frame delta (n, 3)} for the skin mesh (V, F rest; J, W its final weights). skin: the FILL moves of
+    """{name: rest-frame delta (n, 3)} for the skin mesh (V, F rest; J, W its final weights). skin: the moves of
     the WHOLE skin (`correctives_fill.moves`), for a part worn over it (or the skin itself with its covered faces dropped): it
     takes them where it lies instead of solving its own, so the layers stay in order."""
     log = log if log is not None else []
@@ -252,7 +252,8 @@ def solve(bones: list[dict], V: np.ndarray, F: np.ndarray, J: np.ndarray, W: np.
                             correctives_fill.worn_target(skin, k["name"], Vw, P0))
             out[k["name"]] = _rest_delta(Mv, T, P0)[inv]
             mv = np.linalg.norm(T - P0, axis=1)
-            log.append(f"corrective {k['name']} (fill): {int(sel.sum())} vertices, {int(held.sum())} laid on the "
+            how = "fill" if k.get("fill") else "kept"
+            log.append(f"corrective {k['name']} ({how}): {int(sel.sum())} vertices, {int(held.sum())} laid on the "
                        f"contact plane, move max {mv.max() * 1e3:.1f} mm")
             continue
         d = Vw - f["pivot"]
