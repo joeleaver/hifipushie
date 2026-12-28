@@ -73,6 +73,7 @@ The running MCP server has the code from when it started. Tooling repros: `uv ru
 OpenBLAS is capped at 4 threads in `__init__.py`.
 
 ## Threads (state page -> history)
+- Clothing unjam (CURRENT garment direction): docs/state/clothing_unjam.md
 - Tess export: docs/state/tess_export.md -> game_ready.md "## r<N>"
 - Garrett export: docs/state/garrett_export.md -> game_ready.md "## Garrett, session <N>"
 - Tess hair cards: docs/state/tess_hair.md -> hair.md "hair-cards round <N>"
@@ -92,7 +93,7 @@ OpenBLAS is capped at 4 threads in `__init__.py`.
 - Chain garment: docs/state/collar_outline.md -> codified.md C259-C264
 - Garment steps: docs/state/garment_steps.md
 - Test suite: docs/state/test_suite.md
-- Drape first: docs/state/drape_first.md
+- Drape first (PARKED): docs/state/drape_first.md
 - Organic: docs/state/organic_passes.md
 - Disk: docs/state/disk.md
 - No state page: grep docs/notes/<thread>.md.
