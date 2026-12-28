@@ -160,7 +160,7 @@ def text(model: str, garment: str, st: dict, rec: dict, key: str, waive: dict | 
                                              "fails the same way, report the text above"])
     if stage == "superseded":
         return head + f"stopped before its sim, because another design of this garment was asked for since.\nnext: {again} starts it again"
-    out = [head + f"{SAYS.get(stage, stage)}" + (f", {st.get('seconds', cj.elapsed(st))} s in all, {st.get('sim_seconds')} s of it the sim"
+    out = [head + f"{SAYS.get(stage, stage)}" + (f", {st.get('seconds', cj.elapsed(st))} s in all, {st.get('sim_seconds')} s of it the sim and its wait for the machine"
                                                if stage == "done" else f" ({cj.elapsed(st)} s so far)") + f"; {_sims(rec, key)}"]
     if stage != "done":
         out += [f"  {st['note']}"] if st.get("note") else []

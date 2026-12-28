@@ -4,7 +4,8 @@ STATE (2026-12-28): M0 done, Joe picked start B (the fitted start; A dropped). M
 two sims of two used. It reads as a real shirt; two blind judges split 1-1 against the 28 Oct shirt's body, both "slight",
 each choosing the shirt shown second: no worse, not clearly better. Waiting for Joe's verdict on the sheet.
 Joe then said: keep the plan's order, the blind repeat first, the collar third. M2's tools are built (branch unjam-m2).
-NEXT: read M2's second tee (below), run bin/suite, land; then the blind repeat: one agent, only the MCP, a tee and a shirt body.
+NEXT: the cuffs (below: crumpled by the fit, a stiff piece keeps it), run bin/suite, land; then the blind repeat: one agent, only
+the MCP, a tee and a shirt body.
 
 ## M2 tools: dress_build, dress_look (guide(topic="tee"); proof: /mnt/data/hifipushie/unjam_m2/smoke/)
 - Flow: dress_job (job, key, record) -> flat gate -> fit -> start gate -> dress_settle -> dress_facts -> dress_answer; dress_look.
@@ -14,10 +15,16 @@ NEXT: read M2's second tee (below), run bin/suite, land; then the blind repeat: 
 - Seen in the picture: a wearable tee, but its band STANDS like a mock collar, 20 mm off the neck at the sides, and the back
   hangs clear of the seat. The guide's tee now widens the neckline 15 mm and drops the front 30 mm; that build was started
   (smoke/run_b.log, m2_smoke_b_*.png) and its result was NOT read.
-- The first run was refused at its start (cloth crushed on itself at the underarm, hem crossing itself after clearing).
-  settle_open now gives squeezed cloth its lengths back: 4 of 4 such fits came clean; the M0 tee's 4 crushed spots too.
+- The FIT itself leaves cloth through cloth (a sleeve through itself or its cuff, 33-275 spots); giving cloth its lengths back alone
+  left 3 of 5 tees refused at the start. The start now pulls crossings out along their contours (settle_untangle) and is read as the
+  solver reads it, in double AND float (settle_scan, row start_unsure: a pair 1e-9 m off an edge passed the scene check and
+  stopped a shirt's sim). On the 7 stored real fits (3 tees, 4 shirts) every one now passes the start gate; largest move 9-30 mm.
 - Open: a tee sleeve with biceps_ease 0.12 or 0.20 comes out of the FIT tangled (505 and 1502 crossings): on_form, not the start.
-- Not run: a shirt body through the tool, any second body past the flat gate, a real failed sim, export of a settled garment.
+- The guide's shirt through the tool (m2_review_shirt, 2026-12-28; pictures unjam_m2/fix/m2_review_shirt_shirt_*.png): settled; body
+  710 mm (asked 710), sleeve 505 (502), stretch p99 under 5 %, 299 spots opened, 0.05 mm a frame. The body reads as a shirt; the
+  CUFFS are crumpled: the fit gives them folds of 35 degrees (p95), opening the crossings 48-73, and a made piece rests as it starts.
+- A job is keyed on the content of the code it comes from (dress_job.FIT_CODE, BUILD_CODE): editing those files starts new builds.
+- Not run: any second body past the flat gate, export of a settled garment (there is none yet: the tools say so).
 
 ## M1 (workspace/unjam_shirt; scripts, jobs, renders: /mnt/data/hifipushie/unjam_m1/)
 - Route: pattern_form.on_form (88-167 s) -> pattern_gate -> settle_start.clear -> one ZOZO settle, 144 frames (102-108 s).
