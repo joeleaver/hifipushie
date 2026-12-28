@@ -136,3 +136,31 @@ def test_a_build_run_again_under_the_same_key_is_drawn_again(garment):
     put("a", "drape.pkl", _drape(drop=0.05), "done", "finished")
     server.dress_look("m", "tee")
     assert len(shots) == 2 * n
+
+
+def test_a_sewn_seam_is_drawn_closed_and_a_burst_one_is_drawn_open(garment, monkeypatch):
+    d = _drape()
+    n = d["names"].index("sleeve.L")
+    a = int(np.flatnonzero(d["piece"] == n)[0])
+    d["X"][1] = d["X"][a] + [0.004, 0, 0]      # (sewn, the solver's gap apart)
+    d["X"][2] = d["X"][a + 1] + [0.020, 0, 0]  # (sewn, but burst)
+    d["sew"] = np.array([[1, a], [2, a + 1]])
+    was, drawn = d["X"].copy(), []
+    real = cloth.render
+    monkeypatch.setattr(cloth, "render", lambda objs, *k, **kw: (drawn.append(objs[1]["V"].copy()), real(objs, *k, **kw))[1])
+    garment("k1", "drape.pkl", d, "done")
+    _look()
+    V = drawn[0]
+    assert np.allclose(V[1], V[a]) and np.allclose(V[1], (was[1] + was[a]) / 2)
+    assert np.allclose(V[[2, a + 1]], was[[2, a + 1]])
+    rest = np.setdiff1d(np.arange(len(V)), [1, a])
+    assert np.allclose(V[rest], was[rest])
+
+
+def test_a_burst_stitch_is_not_closed_through_its_neighbours():
+    x = np.array([[0, 0, 0], [0.007, 0, 0], [0.014, 0, 0], [0.5, 0, 0], [0.504, 0, 0]])
+    d = {"X": x, "sew": [[0, 1], [1, 2], [0, 2], [3, 4]]}  # (three pieces meet: two stitches held, the third burst)
+    V = dress_look.closed(d)
+    assert np.allclose(V[:3], x[:3])
+    assert np.allclose(V[3:], [[0.502, 0, 0]] * 2)
+    assert np.allclose(dress_look.closed({"X": x}), x)
