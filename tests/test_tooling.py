@@ -714,6 +714,30 @@ def test_start_self_check_catches_a_crushed_sheet_not_a_fold():
 
 
 
+def test_start_self_check_knows_a_pleat_sewn_through_its_cuff():
+    """A pleat's two sides are sewn to the same cuff vertex, not to each other: they meet at 0 mm and that is the
+    pleat, not a crush (October's shirt ran from such pairs). Without the cuff the same meeting is a crush."""
+    import numpy as np
+    from hifipushie import cloth_job
+    n = 7  # a strip of 7 columns x 3 rows, 10 mm apart; columns 4.. slid back so column 4 lands on column 2
+    g = np.stack(np.meshgrid(np.arange(n), np.arange(3), indexing="ij"), -1).reshape(-1, 2) * 0.01
+    F = [t for i in range(n - 1) for j in range(2)
+         for t in ((i * 3 + j, i * 3 + 3 + j, i * 3 + 4 + j), (i * 3 + j, i * 3 + 4 + j, i * 3 + 1 + j))]
+    X = np.c_[g, np.zeros(len(g))]
+    far = g[:, 0] > 0.035
+    X[far, 0] -= 0.02
+    X[far, 2] = 0.002 * g[far, 1] / 0.01  # touching along the sewn row only
+    X[9:12, 2] = 0.01  # the pleat's own fold stands up between
+    cuff = np.array([[0.02, -0.01, 0], [0.03, -0.01, 0], [0.02, 0.0, 0.0]])
+    a = dict(X=np.r_[X, cuff], F=np.array(F + [(21, 22, 23)]), piece=np.r_[np.zeros(21, int), np.ones(3, int)],
+             uv=np.r_[g, cuff[:, :2]], fold=np.zeros(24))
+    sewn = np.array([[6, 23], [12, 23]])  # column 2 and column 4, row 0, both to the cuff's vertex
+    loose = {(p[1]) for p in cloth_job.start_self_check(a)["pairs"]}
+    assert 12 in loose or 6 in loose
+    held = {(p[1]) for p in cloth_job.start_self_check(dict(a, sew=sewn))["pairs"]}
+    assert not held & {6, 12}, held
+
+
 def test_start_self_check_lets_a_tube_close_on_its_own_seam():
     """A one-piece tube (a knit sleeve) placed with its seam closed: each sewn edge vertex sits ON the faces at its
     partner's side, 0 mm off, facing the same way. The seam closing is not a crush (dress-tess s30 / s31 ran with

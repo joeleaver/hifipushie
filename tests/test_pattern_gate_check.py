@@ -285,7 +285,7 @@ def test_a_flat_start_passes():
     assert {r["status"] for r in rows.values()} == {"PASS"}, rows
 
 
-@pytest.mark.parametrize("mm, status", [(0.1, "FAIL"), (0.7, "WARN"), (3.0, "PASS")])
+@pytest.mark.parametrize("mm, status", [(0.02, "FAIL"), (0.1, "WARN"), (0.7, "WARN"), (3.0, "PASS")])
 def test_crushed_cloth_is_graded_by_distance(mm, status):
     res = _sheets()
     X, n = res["A"], 11

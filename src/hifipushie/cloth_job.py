@@ -634,10 +634,13 @@ def start_self_check(arrays: dict, gap: float = 1e-3, crush: float = 0.25) -> di
     # every one a sleeve vertex against a face one ring from its own sew partner, ~235 mm away in the pattern)
     sw_ = [np.asarray(arrays[k], int).reshape(-1, 2) for k in ("sew", "stitch") if k in arrays]
     sw_ = np.concatenate(sw_) if sw_ else np.zeros((0, 2), int)
+    # (everything sewn to one point is one point: a pleat's two sides meet only through the cuff vertex they are both
+    # sewn to. The October shirt ran 144 frames from such pairs at 0.0 mm; a fitted shirt's cuff pleats read 16)
     mate = {}
     for a_, b_ in sw_:
-        mate.setdefault(int(a_), set()).add(int(b_))
-        mate.setdefault(int(b_), set()).add(int(a_))
+        both = mate.get(int(a_), {int(a_)}) | mate.get(int(b_), {int(b_)})
+        for v_ in both:
+            mate[v_] = both
     ring = {}
     if mate:
         for t in F:
@@ -648,7 +651,7 @@ def start_self_check(arrays: dict, gap: float = 1e-3, crush: float = 0.25) -> di
     def across_own_seam(v, f):
         near_ = set()
         for u in ring.get(v, {v}):
-            for m_ in mate.get(u, ()):
+            for m_ in mate.get(u, set()) - {u}:
                 near_ |= ring.get(m_, {m_})
         return bool(near_ & set(map(int, F[f])))
 
