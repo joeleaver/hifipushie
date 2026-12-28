@@ -35,6 +35,8 @@ CORNER = 3.0    # outside a hinge the skin is asked to stretch by this x what a 
 CORNER_DEG = 110.0  # (of a bend no sharper than this)
 CORNER_LEN = 1.8    # spread over this x the limb's radius each way along it,
 CORNER_TURN = 0.4   # and turns within this x the radius
+CAP = {"Leg": 0.75}  # a knee turns twice, half each time, this x the radius above and below the joint: the kneecap's flat
+#                      face lies between (one turn made a point of it on every build); an elbow is a point
 MIDLINE = 0.04  # m each side of the body's middle over which a left and a right move share the skin
 HOLD = 40.0     # the hold at the region's rim, in units of 1 / radius^2 of vertex area
 OPEN = 0.35     # inside this x the radius nothing holds the skin
@@ -97,11 +99,11 @@ def fill(V: np.ndarray, F: np.ndarray, P0: np.ndarray, M: np.ndarray, dist: np.n
 
 
 def corner(V: np.ndarray, M: np.ndarray, pivot: np.ndarray, up: np.ndarray, down: np.ndarray, axis: np.ndarray,
-           deg: float, radius: float) -> tuple:
+           deg: float, radius: float, cap: float = 0.0) -> tuple:
     """(turns, stretch, along) for `fill`: the skin over a bent knee or elbow, pulled long over the bone's end. up, down:
     unit directions of the parent's and the joint's segment at rest. A tube of radius r bent by t needs
     r (2 tan(t/2) - t) more skin outside for a full corner: CORNER x that is asked for at the outermost line, none at the
-    limb's sides, and the turns M there go from the parent's to the joint's within CORNER_TURN x r."""
+    limb's sides, and the turns M there go from the parent's to the joint's within CORNER_TURN x r (cap: CAP)."""
     from .correctives import _rot
     if np.linalg.norm(up + down) < 1e-6:  # a limb folded back on itself at rest has no outside
         return M, None, None
@@ -118,7 +120,7 @@ def corner(V: np.ndarray, M: np.ndarray, pivot: np.ndarray, up: np.ndarray, down
     side = np.clip((o - mid) / r, 0, 1)
     a = np.radians(min(deg, CORNER_DEG))
     s = CORNER * (2 * np.tan(a / 2) - a) / CORNER_LEN * side * (1 - rig_bend._sstep(np.abs(t) / (CORNER_LEN * r)))
-    part = rig_bend._sstep((t / (CORNER_TURN * r) + 1) / 2)
+    part = sum(rig_bend._sstep(((t + c * r) / (CORNER_TURN * r) + 1) / 2) for c in (cap, -cap)) / 2
     R = np.stack([_rot(axis, deg * x) for x in part])
     return M + np.sqrt(side)[:, None, None] * (R - M), s, u
 
@@ -198,7 +200,8 @@ def target(bones, k, V, F, P0, Mv):
     if k["hinge"]:
         up, dn = piv - np.asarray(bones[bones[i]["parent"]]["head"], float), _child_dir(bones, i)
         up = up / np.linalg.norm(up)
-        turns, stretch, along = corner(V, turns, piv, up, dn, k["axis"], k["deg"], k["fill"])
+        turns, stretch, along = corner(V, turns, piv, up, dn, k["axis"], k["deg"], k["fill"],
+                                        CAP.get(k["motion"].split("_")[0], 0.0))
     T, sel = fill(V, F, P0, turns, dist, k["fill"], k["spread"], stretch, along)
     held = np.zeros(len(V), bool)
     if k["hinge"]:
