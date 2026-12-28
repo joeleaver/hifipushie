@@ -92,7 +92,8 @@ def pattern_gate(model: str, garment: str, spec: dict | None = None, waive: dict
                  refs: dict | str | Path | None = None, lifts: bool = False, log=print) -> dict:
     """Measure the garment's pattern and fitted start, write the record the solver path asks for, return it
     ("status": PASS | PASS_WAIVED | FAIL; "rows"; cloth_check.blocking(record) names what blocks). No sim, no render.
-    waive: {row id: reason} for a FAIL / UNMEASURED row accepted by name. res: pattern_form.on_form's result when you
+    waive: {row id: reason} for a FAIL / UNMEASURED row accepted by name; a row that can't be built stays FAIL
+    (cloth_check.cannot_waive). res: pattern_form.on_form's result when you
     already have it (fitting takes minutes). refs: a reference reading, {"targets": {garment: {item: {"value",
     "visible"}}}} or its file. lifts: see start_rows; a record that holds only because of
     it ("needs_lift") opens the solver only for a job that carries releaseIdx."""

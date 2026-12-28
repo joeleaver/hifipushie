@@ -52,7 +52,9 @@ JOBS = [
     ("give the character a beard", {"groom_hair", "hair_from_reference"}),
     ("tie the hair in a ponytail", {"tie_hair", "hair_from_reference"}),
     # clothes: a job that starts a garment gets the workflow's first step; a job inside it gets its own tool
-    ("make a shirt", {"garment_plan"}),
+    ("make a shirt", {"dress_build"}),
+    ("make a t-shirt for him", {"dress_build"}),
+    ("dress her in a plain tee", {"dress_build"}),
     ("dress the character in a cloak", {"garment_plan"}),
     ("measure the waist of the body", {"body_tape", "measure_human"}),
     ("look at the garment beside the reference", {"look_chain"}),
@@ -177,7 +179,7 @@ def test_making_a_thing_no_domain_names_is_the_modellers_job():
     for job in ("make a stylised owl from this picture", "build a wooden cart", "sculpt a dragon", "make a chair"):
         assert ranked(job)[:2] == ["put_model", "guide"], (job, ranked(job))
         assert server.find_tool(job).startswith("no domain makes this by name"), job
-    assert ranked("make a tree")[0] == "grow_plant" and ranked("make a shirt")[0] == "garment_plan"
+    assert ranked("make a tree")[0] == "grow_plant" and ranked("make a shirt")[0] == "dress_build" and ranked("sew a hoodie")[0] == "garment_plan"
     assert ranked("make an old man")[0] == "human" and ranked("make a head from photos of a person")[0] == "block_in_start"
     assert "put_model" not in ranked("make the character smile")[:1]  # ("make the ..." changes a thing, it makes none)
 
@@ -214,10 +216,18 @@ def test_one_stem_for_a_word_and_its_plural():
 
 
 def test_a_job_that_starts_a_workflow_still_gets_it_in_order():
-    for job in ("make a shirt", "dress the character in a cloak", "sew a jacket for him"):
+    for job in ("make a skirt", "dress the character in a cloak", "sew a jacket for him"):
         text, r = server.find_tool(job, 8), ranked(job, 8)
         assert text.startswith("Clothes: garment_plan"), (job, text[:80])
         assert r.index("garment_plan") < r.index("draft_pattern") < r.index("chain_garment"), (job, r)
+
+
+def test_a_tee_or_a_shirt_leads_to_the_one_step_tool_and_other_jobs_on_it_do_not():
+    for job in ("make a shirt", "make a tee", "design a T-shirt", "put a shirt on the character"):
+        text, r = server.find_tool(job, 8), ranked(job, 8)
+        assert text.startswith("A tee, or a shirt's body without its collar") and r[:3] == ["dress_build", "dress_look", "garment_plan"], (job, r)
+    assert ranked("export the shirt as a game asset")[0] != "dress_build"
+    assert server.find_tool("sew a jacket for him").startswith("Clothes: garment_plan")
 
 
 if __name__ == "__main__":

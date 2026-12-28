@@ -70,6 +70,21 @@ def pin_dressed_export(query: str, scores: dict) -> dict:
     return scores
 
 
+# A tee or a shirt is made in one step (dress_build), not by the clothes workflow's.
+DRESS_WORDS = {"tee", "tees", "tshirt", "tshirts", "shirt", "shirts"}
+DRESS = ("A tee, or a shirt's body without its collar (only these two, so far): dress_build -> dress_look "
+         '(guide(topic="dress")). A collar or any other garment: garment_plan and its steps.\n')
+
+
+def dress_first(query: str, order: list, steps: list) -> list | None:
+    """The answer's order with dress_build and dress_look ahead, for a job that starts a tee or a shirt: it names one, and
+    the clothes workflow's first step led (a job inside a garment, "export the shirt", leads with its own tool). Else None."""
+    import re
+    if order[:1] != steps[:1] or not DRESS_WORDS & set(re.findall(r"[a-z]+", query.lower())):
+        return None
+    return _once(["dress_build", "dress_look"] + order)
+
+
 def subjects(groups: dict, words) -> dict[str, set]:
     """Each domain's subject words as stems: a string is split and stemmed by `words`, a set is stems already."""
     return {g: (words(s["subject"]) if isinstance(s["subject"], str) else set(s["subject"]))

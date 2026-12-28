@@ -381,13 +381,32 @@ def write_record(rec: dict) -> _Path:
     return p
 
 
+# What can't be built can't be waived: no words make the solver start on it or the seams close (dress_build, 2026-12-28).
+NOT_WAIVABLE = ("complete", "closed", "start_sewn", "start_finite", "start_body", "start_crushed", "start_crossing",
+                "start_stretch")
+
+
+def cannot_waive(r: dict) -> bool:
+    """A FAIL no reason may accept: unsewn or missing pieces, a start the solver refuses, a girth the body does not fit
+    into (a girth that is only too big may be waived: a choice)."""
+    if r["status"] != "FAIL":
+        return False
+    if r["id"] in NOT_WAIVABLE or r["id"].startswith("start_lap_"):
+        return True
+    ours = r.get("ours")
+    return r["id"].startswith("girth_") and isinstance(ours, dict) and float(ours.get("ease_pct") or 0.0) < 0
+
+
+def _waived(r: dict, waive: dict) -> bool:
+    return bool(waive.get(r["id"])) and not cannot_waive(r)
+
+
 def verdict(rows: list, waive: dict | None = None) -> str:
     """PASS: no row FAIL / UNMEASURED; PASS_WAIVED: each such row waived by name with a reason; else FAIL."""
-    waive = waive or {}
     block = [r for r in rows if r["status"] in ("FAIL", "UNMEASURED")]
     if not block:
         return "PASS"
-    return "PASS_WAIVED" if all(waive.get(r["id"]) for r in block) else "FAIL"
+    return "PASS_WAIVED" if all(_waived(r, waive or {}) for r in block) else "FAIL"
 
 
 def passed(rec: dict | None) -> bool:
@@ -400,7 +419,7 @@ def blocking(rec: dict | None) -> list:
         return []
     w = rec.get("waived") or {}
     return [f"{r['status']} {r['id']}" for r in rec.get("rows", []) if r["status"] in ("FAIL", "UNMEASURED")
-            and not w.get(r["id"])]
+            and not _waived(r, w)]
 
 
 def _boundary_vertices(F) -> np.ndarray:
