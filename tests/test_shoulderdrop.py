@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from hifipushie import assets, humanstyle, onemesh_head
+from hifipushie import humanstyle, onemesh_head, shoulderdrop
 
 BODY = {"source": "human", "age": 40.0, "height": 1.75, "muscle": 0.5, "weight": 0.5}
 
@@ -60,3 +60,19 @@ def test_a_model_without_the_key_keeps_its_cache_key():
     assert onemesh_head._tkey(plain) == onemesh_head._tkey(_base(shoulder_drop=0.0))
     assert onemesh_head._tkey(plain) != onemesh_head._tkey(_base(shoulder_drop=10.0))
     assert humanstyle.sliders(_base(shoulder_drop=40.0))[1] == {"shoulder_drop": (40.0, 20.0)}
+
+
+def test_pinned_arm_joints_come_down_with_the_shoulders(pair):
+    a, b = pair
+    pins = {n: {"pos": [float(x) + 0.01 for x in a["J"][n]], "r": 0.01} for n in ("shoulder.L", "elbow.L", "finger1_0.L", "knee.L")}
+    spec = {"base": _base(), "joints": pins}
+    out = shoulderdrop.lower(spec, 18.0)
+    d = b["J"]["shoulder.L"] - a["J"]["shoulder.L"]
+    for n in pins:
+        want = np.asarray(pins[n]["pos"]) + (0 if n == "knee.L" else d)
+        assert np.allclose(out["joints"][n]["pos"], want, atol=1e-4)
+    assert "style" not in spec["base"]  # the spec given is left alone
+    back = shoulderdrop.lower(out, 0.0)
+    assert np.allclose(back["joints"]["elbow.L"]["pos"], pins["elbow.L"]["pos"], atol=2e-4)
+    with pytest.raises(ValueError):
+        shoulderdrop.lower({"base": {"body": {"source": "makehuman"}}}, 10.0)

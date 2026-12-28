@@ -20,7 +20,7 @@ sliders such a bundle sets, under `base.style.human`:
     legs, arms, torso  x length;  shoulders, hips: x breadth;  hands, feet: x size
     limbs          x thickness of arms and legs;  waist, chest: x girth of the torso's two halves
   shoulder_drop    degrees both collar bones turn down from MakeHuman's high, level shoulders (shoulderdrop.py): the arms
-                   keep their angle, the head and neck stay
+                   keep their angle, the head and neck stay. Set it with shoulderdrop.lower (moves pinned arm joints too)
   NOT sliders yet, tried and failed (round 0): `neck` thickness (the base's girth on the neck -> head bone squeezes the
   HEAD: it needs a head-space op between the stitch and the jaw); `face_flat` past 0.25 (pressing toward a plane
   collapses lids and lips: an anime face wants its features projected onto a smooth proxy, and its own eye part).
