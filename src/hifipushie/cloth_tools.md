@@ -8,10 +8,10 @@ share a colour); take every number and name from the tool's text answer, never r
 ## Tool reference
 
 ### `chain_garment`
-`chain_garment(name, garment, wear=None, opening=None, wait=50, rebuild=False, waive=None)`: THE start of every garment: to dress a character, to fit or drape clothes on a body. Reads the drafted pattern and the
+`chain_garment(name, garment, wear=None, opening=None, wait=50, rebuild=False, waive=None)`: THE start of every garment except a tee or a collarless shirt body (those: dress_build): to dress a character, to fit or drape clothes on a body. Reads the drafted pattern and the
 body, never a fit. Built straight into the garment record's style plan (step 2, T7): each closure's pairs are tied as step 2's
 `ties` say (which fastenings are done up: by number from the top, or a zip's share; never a named state, C391; any set,
-none included: ONE build for every garment, an edge neither sewn nor tied is free, C399), the plan's collar_points_apart its spread; give wear / opening only without a plan (a contradiction is refused). Stages: stiff parts first, in the order of what holds what (a band, a stand or a collar on the neckline, a fall on its band), as chains of their cut lengths, stiffness from the
+none included: ONE build for every garment made this way, an edge neither sewn nor tied is free, C399), the plan's collar_points_apart its spread; give wear / opening only without a plan (a contradiction is refused). Stages: stiff parts first, in the order of what holds what (a band, a stand or a collar on the neckline, a fall on its band), as chains of their cut lengths, stiffness from the
 pattern's interfacing, resting on the high points; cuffs as stiff rings on the limb's own section; the soft pieces wrapped on a
 garment-sized section and solved as a network with the body as a floor; surfaces filled between the chains; a band whose own closure is undone is
 opened before any soft cloth (its sewn front limited by its cut distance to the topmost tied front pair, by nothing when none is
@@ -80,7 +80,7 @@ draft that needs one more measurement; C381).
 
 ### `garment_plan`
 `garment_plan(name, garment, step, plan, look=True)`: steps 0, 1, 2 of the garment record (every
-refusal ends with that step's full form), for ANY garment. You are the intelligence: look at the picture, know the construction;
+refusal ends with that step's full form), for any garment but a tee or a collarless shirt body (those: dress_build). You are the intelligence: look at the picture, know the construction;
 the tool is the structure, the refusals and the look. step="read" (0): kind; views [{image, view, scale?}]; cloth {name:
 {fabric (a garment_kb fabric fills gsm / thickness / bending length) or the numbers + source, stiffness, colour [r,g,b] or
 {at: [[u, v]], view} (sampled), print {kind, repeat_mm, source}, grain}}; fit {view, landmarks {name: v | {at, from: how inferred}}, widths [{at (a landmark, or a garment height: 'hem'), garment [[u,v],[u,v]], body, body_from}] at that row, heights [{name, at: v, on: torso|leg|arm}]} (RATIOS on the picture, applied to the model; seen edges measured on the picture; landmarks = the points the landmark card draws, checked against each other; across and up-and-down scales agree, or scale_why). step="parts" (1): centre (u, the garment's centre line: X.L pieces / details / seams bring their X.R mirror),

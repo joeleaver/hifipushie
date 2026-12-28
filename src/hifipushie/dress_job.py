@@ -4,7 +4,8 @@
     python -m hifipushie.dress_job <model> <garment> <key>  the worker (under bin/capped)
 
 A job is keyed by content (`job_key`): the body, the garment's cloth entry without its colour, the waivers and
-store.BUILD_VERSION. The same inputs find the same job, running or finished; changed inputs start a new one. A job runs on
+store.BUILD_VERSION, and the code and data the result comes from (FIT_CODE, BUILD_CODE, by content). The same inputs find
+the same job, running or finished; changed inputs, or a changed tool, start a new one. A job runs on
 the spec it was asked with (input.json), not on whatever the model holds later.
 
 Stages: drafting (the flat rows, half a minute: a pattern that fails stops here, before the slow fit) -> fitting
@@ -31,10 +32,20 @@ import time
 from pathlib import Path
 
 from . import chain_jobs as cj
+from .dress_check import by_row
 
 RUNNING = ("queued", "drafting", "fitting", "checking", "settling", "reading")
 ENDS = ("done", "gate_failed", "refused", "superseded", "failed")
 KEEP_FITS = 3
+HERE = Path(__file__).parent
+# What a fit, and what a build beyond its fit, comes from: a fix to any of these must not be answered with the old cloth
+# (the start's repair changed what the solver got and BUILD_VERSION, which is the mesh's, stayed).
+FIT_CODE = ("pattern.py", "pattern_[!g]*.py", "garment_design.py", "garment_reads.py", "garment_pull.py", "garment_kb.json", "design_*.py",
+            "cloth.py", "cloth_made.py", "cloth_reference.py", "cloth_workflow.py", "folds.py", "bending.py", "freesewing*", "tailor.py",
+            "measure_defs.py")
+BUILD_CODE = ("settle_*.py", "dress_job.py", "dress_settle.py", "dress_facts.py", "pattern_gate*.py", "cloth_check.py", "cloth_checklist.json",
+              "cloth_job.py", "cloth_zozo.py")
+START_GRACE = 10.0  # s a job may be "queued" without a worker's number: ask() is just starting it
 CAPPED = "/mnt/data/hifipushie/bin/capped"
 SIM_CAP = "4G"   # ZOZO's own memory cap for one garment on one body (M0 / M1's settles ran in it)
 JOB_CAP = "5G"   # the worker with the solver inside it
@@ -53,15 +64,23 @@ def _sha(parts) -> str:
     return hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
+def _code(names: tuple) -> str:
+    """The files' content, read now: the worker starts from the disk, whatever this process loaded."""
+    h = hashlib.sha1()
+    for p in sorted({p for n in names for p in HERE.glob(n)}):
+        h.update(p.name.encode() + b"\0" + p.read_bytes())
+    return h.hexdigest()[:16]
+
+
 def fit_key(spec: dict, garment: str) -> str:
     """What the fit depends on: the model without its clothes, this garment without its colour, the build's code."""
     from . import store
     return _sha([{k: v for k, v in spec.items() if k != "cloth"},
-                 {k: v for k, v in spec["cloth"][garment].items() if k != "color"}, store.BUILD_VERSION])
+                 {k: v for k, v in spec["cloth"][garment].items() if k != "color"}, store.BUILD_VERSION, _code(FIT_CODE)])
 
 
 def job_key(spec: dict, garment: str, waive: dict | None = None) -> str:
-    return _sha([fit_key(spec, garment), waive or {}])
+    return _sha([fit_key(spec, garment), waive or {}, _code(BUILD_CODE)])
 
 
 # ------------------------------------------------------------------ the record
@@ -124,10 +143,24 @@ def previous(rec: dict, key: str) -> dict | None:
 # ------------------------------------------------------------------ asking for a job
 
 
-def live(d: Path) -> dict:
-    """The job's status; one whose worker died without a word reads as failed."""
+def born(pid) -> str | None:
+    """When the process started, in the machine's ticks since boot: a number used again by another process isn't it."""
+    try:
+        return Path(f"/proc/{int(pid)}/stat").read_text().rsplit(")", 1)[1].split()[19]
+    except (OSError, TypeError, ValueError, IndexError):
+        return None
+
+
+def _working(st: dict, grace: float) -> bool:
+    if st.get("pid") is None:
+        return cj.elapsed(st) < grace if st.get("t0") else False
+    return cj._alive(st["pid"]) and born(st["pid"]) == st.get("born")
+
+
+def live(d: Path, grace: float = START_GRACE) -> dict:
+    """The job's status; one whose worker died without a word, or never started, reads as failed."""
     st = cj.status(d)
-    if st.get("stage") in RUNNING and "pid" in st and not cj._alive(st["pid"]) and cj.status(d).get("stage") in RUNNING:
+    if st.get("stage") in RUNNING and not _working(st, grace) and (st := cj.status(d)).get("stage") in RUNNING:
         log = d / "worker.log"
         tail = log.read_text(errors="replace")[-300:].strip() if log.exists() else ""
         cj.write_status(d, stage="failed", error=f"the worker died while {st['stage']} ({tail or 'no output: killed, most likely for memory'})")
@@ -153,16 +186,32 @@ def ask(model: str, garment: str, spec: dict, waive: dict | None = None) -> tupl
         rec = _read_record(root)
         rec["current"] = key
         _write(root / "record.json", rec)
-        st = live(d)
+        st = live(d, grace=0.0)  # (nobody else is starting it: the lock is ours)
         if not st or st["stage"] == "superseded" or (st["stage"] == "failed" and st.get("told")):
             d.mkdir(parents=True, exist_ok=True)
             for f in ("status.json", "start.pkl", "drape.pkl"):
                 (d / f).unlink(missing_ok=True)
+            shutil.rmtree(d / "look", ignore_errors=True)
             _write(d / "input.json", {"spec": dict(spec, cloth={garment: spec["cloth"][garment]}), "waive": waive or {}})
             cj.write_status(d, stage="queued", key=key, t0=time.time())
-            cj.write_status(d, pid=spawn(d, model, garment, key))
+            try:
+                pid = spawn(d, model, garment, key)
+                cj.write_status(d, pid=pid, born=born(pid))
+            except OSError as e:
+                cj.write_status(d, stage="failed", at_stage="starting", error=f"no worker could be started: {type(e).__name__}: {e}")
             st = cj.status(d)
     return d, st
+
+
+def asked(d: Path) -> dict:
+    """What the job was asked with: {"spec", "waive"}."""
+    p = d / "input.json"
+    return json.loads(p.read_text()) if p.exists() else {"spec": {}, "waive": {}}
+
+
+def design_of(d: Path, garment: str) -> dict:
+    sheet = ((asked(d)["spec"].get("cloth") or {}).get(garment) or {}).get("design") or {}
+    return {"kind": sheet.get("kind"), "from": sheet.get("from")}
 
 
 def told(d: Path) -> None:
@@ -214,6 +263,7 @@ def run(model: str, garment: str, key: str) -> dict:
     """The worker's stages on the job's own input; writes status.json as it goes and returns it."""
     root = folder(model, garment)
     d = root / "jobs" / key
+    cj.write_status(d, pid=os.getpid(), born=born(os.getpid()))  # (its own word: the caller may have gone before writing it)
     try:
         _stages(model, garment, key, root, d)
     except Refused as e:
@@ -246,6 +296,7 @@ def _stages(model, garment, key, root, d) -> None:
     stage("drafting")
     with resources.heavy(f"dress {model}:{garment}: fit", log=say, kind="dress_fit", model=model):
         rows, tape = draft_rows(model, garment, spec, waive)
+        waive = by_row(waive, rows)
         _check_waive(waive, rows)
         cj.write_status(d, tape=tape)
         if stopped(rows, "the flat pattern"):

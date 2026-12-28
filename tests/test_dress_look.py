@@ -124,3 +124,15 @@ def test_a_sleeveless_garment_has_no_sleeve_to_show():
     d["wraps"] = {k: "torso" for k in d["wraps"]}
     with pytest.raises(ValueError, match="no sleeve"):
         dress_look.frame(d, "cuff")
+
+
+def test_a_build_run_again_under_the_same_key_is_drawn_again(garment):
+    put, shots = garment, garment.shots
+    put("a", "drape.pkl", _drape(), "done", "finished")
+    server.dress_look("m", "tee")
+    n = len(shots)
+    server.dress_look("m", "tee")
+    assert n and len(shots) == n  # (kept)
+    put("a", "drape.pkl", _drape(drop=0.05), "done", "finished")
+    server.dress_look("m", "tee")
+    assert len(shots) == 2 * n

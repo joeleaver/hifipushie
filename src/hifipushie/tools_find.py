@@ -58,7 +58,7 @@ with reference= beside every view; review_view one view per call."""
 
 # guide topics -> files; each domain file ends with "## Tool reference": a "### `tool`" section per tool
 GUIDE_TOPICS = {"": "guide.md", "texrepaint": "texrepaint_guide.md", "texture": "texrepaint_guide.md", "tools": "tools_guide.md", "features": "guide_features.md",
-                "feature_map": "guide_features.md", "hair": "hair_guide.md", "cloth": "cloth_guide.md", "tee": "dress_guide.md",
+                "feature_map": "guide_features.md", "hair": "hair_guide.md", "cloth": "cloth_guide.md", "tee": "dress_guide.md", "shirt": "dress_guide.md",
                 "skin": "skin_guide.md", "human": "human_guide.md", "humans": "human_guide.md",
                 "block_in": "blockin_guide.md", "blockin": "blockin_guide.md", "block-in": "blockin_guide.md",
                 "likeness": "likeness_guide.md", "terrain": "terrain_guide.md", "vegetation": "vegetation_guide.md",

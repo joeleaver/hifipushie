@@ -53,7 +53,7 @@ def reading_rows(kind: str, design: dict | None, g: dict, targets: dict | None) 
         ours = {"over": g.get("over") or "none", "fabric": fab}.get(m, chosen.get(i, "none"))
         ref = (targets or {}).get(i) or {}
         if m in ("button_count", "has_belt"):
-            out.append(row(i, "UNMEASURED", None, ref.get("value"), "nothing on main counts this on a pattern"))
+            out.append(row(i, "UNMEASURED", None, ref.get("value"), "not counted on a pattern: count them in the picture"))
         elif not ref.get("visible"):
             out.append(row(i, "UNMEASURED", ours, None, "the reference does not show it" if ref else
                             "no reference reading given (refs)"))

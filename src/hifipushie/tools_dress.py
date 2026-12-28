@@ -1,5 +1,5 @@
 """Tees and shirt bodies in one step: dress_build (design -> pattern -> check -> one sim) and dress_look (the drape on the
-body). The logic: dress_job.py (the job, the record), dress_settle.py (the sim), dress_facts.py, dress_answer.py,
+body). The logic: dress_check.py (what is refused), dress_job.py (the job, the record), dress_settle.py (the sim), dress_facts.py, dress_answer.py,
 dress_look.py. Every other garment goes by tools_cloth.py's steps."""
 from __future__ import annotations
 
@@ -10,64 +10,22 @@ from . import store
 from .mcp_app import mcp
 from .tool_common import _out, _spec_arg
 
-KINDS = ("tee", "shirt")
-ONLY = "dress_build makes tees and shirt bodies without a collar only, so far"
-OTHERS = 'any other garment starts at garment_plan (guide(topic="cloth"))'
-
-
-def _checked(name: str, garment: str, garment_spec: dict | None) -> tuple[dict, dict, dict]:
-    """(the model's spec, the same with garment_spec merged in, the resolved design); refuses what this route can't build,
-    before anything is saved."""
-    from . import design_schema, garment_design
-    spec = store.load(name)
-    if not spec.get("base"):
-        raise ValueError(f"{name} has no realistic body (base) to dress: {ONLY}, on a human body (call_tool(\"human\", ...))")
-    have = spec.get("cloth") or {}
-    if garment not in have and not garment_spec:
-        raise ValueError(f"no garment {garment!r} on {name} (have {', '.join(have) or 'none'}): give garment_spec={{\"design\": "
-                         "{\"kind\": \"tee\", ...}}; guide(topic=\"dress_build\") has a whole design for a tee and a shirt")
-    new = store.edit(spec, [{"op": "set", "kind": "cloth", "name": garment, "value": garment_spec}]) if garment_spec else spec
-    g = new["cloth"][garment]
-    sheet = g.get("design")
-    if not sheet:
-        raise ValueError(f"{garment} has no \"design\": dress_build drafts from a design sheet; {OTHERS}")
-    if sheet.get("kind") not in KINDS:
-        raise ValueError(f"{garment} is a {sheet.get('kind')}: {ONLY}; {OTHERS}")
-    if g.get("over") or sheet.get("over"):
-        raise ValueError(f"{garment} is worn over another garment: {ONLY}, next to the skin; {OTHERS}")
-    design_schema.check_sheet(sheet, f"{garment} design")  # (refuses options this design's own route would never read)
-    design = garment_design.resolve(sheet)
-    if design["problems"]:
-        raise ValueError(f"{garment}: this design can't be drafted: " + "; ".join(design["problems"]))
-    collar = design["details"].get("collar", {}).get("choice", "none")
-    if sheet["kind"] == "shirt" and collar != "none":
-        raise ValueError(f"{garment}: the shirt has a collar ({collar}): {ONLY}. Set design.details.collar \"none\"; the collar "
-                         "and its stand can't be added by this tool yet")
-    return spec, new, design
-
-
-def _reasons(waive) -> dict:
-    waive = _spec_arg(waive) or {}
-    if not isinstance(waive, dict) or not all(isinstance(v, str) and v.strip() and not v.strip().startswith("<") for v in waive.values()):
-        raise ValueError("waive: {row id: why you accept it}, each reason a sentence of your own")
-    return {str(k): v.strip() for k, v in waive.items()}
-
-
 @mcp.tool(structured_output=False)
 def dress_build(name: str, garment: str, garment_spec: dict | None = None, waive: dict | None = None, wait: float = 50.0):
     """MAKE A TEE or a SHIRT BODY and dress the character in it: one design in, the sewn garment settled on the body out.
     Tees and shirt bodies without a collar only, so far. garment_spec: {"design": {...}, "color", ...} saved on the model;
     each key you give replaces that whole key, null removes it. A JOB: pattern, its check, the fit on the body, one sim
     under gravity; call again with the same arguments to wait. A failing check stops it before the sim and says what to
-    change; waive={row id: why} accepts a row in your own words. Whole designs to start from: guide(topic="dress_build")."""
-    from . import dress_answer, dress_job
+    change; waive={row id: why} accepts a row in your own words. waive={"no_reference": why} accepts every
+    choice there is no picture to compare with. Whole designs to start from: guide(topic="tee")."""
+    from . import dress_answer, dress_check, dress_job
     if not 0 <= float(wait) <= 280:
         raise ValueError(f"wait {wait}: seconds, 0 .. 280; call again to go on waiting")
     garment_spec = _spec_arg(garment_spec)
     if garment_spec is not None and not isinstance(garment_spec, dict):
         raise ValueError('garment_spec is an object: {"design": {...}, "color": "#rrggbb"}')
-    reasons = _reasons(waive)
-    old, new, design = _checked(name, garment, garment_spec)
+    reasons = dress_check.reasons(_spec_arg(waive))
+    old, new, design = dress_check.checked(name, garment, garment_spec)
     if new != old:
         store.save(name, new, note=f"dress_build {garment}")
         new = store.load(name)  # (as every later call reads it: the job's key)
@@ -105,7 +63,8 @@ def dress_look(name: str, garment: str, views: list[str] | None = None, focus: s
     root = dress_job.folder(name, garment)
     rec = dress_job.record(root)
     key = rec["current"]
-    build = dress_answer.call(name, garment)
+    waived = dress_job.asked(root / "jobs" / key)["waive"] if key else {}
+    build = dress_answer.call(name, garment, **({"waive": waived} if waived else {}))  # (without them it is another build)
     if key is None:
         return f"{name}:{garment}: nothing built yet.\nnext: {build}"
     d = root / "jobs" / key
@@ -120,6 +79,9 @@ def dress_look(name: str, garment: str, views: list[str] | None = None, focus: s
         txt.append(f"the build is at the stage \"{stage}\": this is not a settled garment")
     if compare and not prev:
         txt.append("no earlier finished build to compare with")
+    if stage in ("gate_failed", "refused"):
+        txt.append(dress_answer.text(name, garment, st, rec, key, waived, dress_job.design_of(d, garment)))
+        return [_out(im, save), "\n".join(txt)]
     txt.append(f"next: judge it by eye against your reference; close views: focus={' | '.join(dl.FOCUS)}. A fault: change the design "
-               f"and dress_build again" if stage == "done" else f"next: {build}")
+               f"and dress_build again. {dress_answer.NO_EXPORT}" if stage == "done" else f"next: {build}")
     return [_out(im, save), "\n".join(txt)]

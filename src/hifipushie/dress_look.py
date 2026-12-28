@@ -5,7 +5,7 @@
 The camera is framed from the body's own landmarks, so a child and a giant fill the picture alike: the whole garment = from
 over the chin to under the hem, the arms in; a focus = a close box round a landmark, rendered again at full size, not a
 crop. Every row of one picture has the same frame (the box is the union of what the builds need), so two builds can be
-compared by eye. Rendered pictures are kept in the job's folder by frame and size."""
+compared by eye. Rendered pictures are kept in the job's folder by cloth, frame and size."""
 from __future__ import annotations
 
 import hashlib
@@ -67,7 +67,8 @@ def frame(d: dict, focus: str | None = None) -> tuple[np.ndarray, np.ndarray]:
 def _shots(d: Path, drape: dict, what: str, views: tuple, box, size: int, tag: str) -> list:
     """One picture a view, from the job's folder when the same frame was rendered before."""
     from . import cloth, resources
-    key = hashlib.sha1(json.dumps([what, np.round(np.asarray(box), 4).tolist(), size, BODY, CLOTH]).encode()).hexdigest()[:10]
+    cut = hashlib.sha1(np.asarray(drape["X"], np.float32).tobytes()).hexdigest()  # (a job run again draws again)
+    key = hashlib.sha1(json.dumps([what, cut, np.round(np.asarray(box), 4).tolist(), size, BODY, CLOTH]).encode()).hexdigest()[:10]
     prefix = d / "look" / f"{what}_{tag}_{key}"
     paths = {v: Path(f"{prefix}_{v}.png") for v in views}
     need = [v for v in views if not paths[v].exists()]

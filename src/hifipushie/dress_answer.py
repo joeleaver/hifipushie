@@ -7,11 +7,14 @@ import json
 import re
 
 from . import chain_jobs as cj, dress_facts, dress_job
+from .dress_check import NO_REFERENCE, by_row, reading_ids
 
 SAYS = {"queued": "starting", "drafting": "drafting the flat pattern on the body", "fitting": "fitting the pieces on the body",
         "checking": "checking the fitted start", "settling": "settling under gravity (one sim)", "reading": "measuring the settled cloth",
         "done": "settled"}
 SIMON_GIRTH = {"girth_chest": "chestEase", "girth_waist": "waistEase", "girth_hips": "hipsEase"}
+NO_EXPORT = ("A garment made by dress_build can't be exported yet: this drape and its pictures are where the route ends so far; "
+             "export_garment and the other clothes steps know only garments built by chain_garment")
 BLOCK_GIRTH = {"girth_chest": "chest_ease", "girth_waist": "chest_ease", "girth_hips": "hips_ease"}
 
 
@@ -74,9 +77,23 @@ def change(r: dict, design: dict, tape: dict) -> str:
     if i == "truing":
         return 'design.auto_true: true'
     if i.startswith("start_"):
-        return ("the pieces as fitted on the body can't start a sim there. A centimetre on the piece named (its length or its "
-                "ease) gives another fit; the fit is touchy at the underarm")
+        return "the pieces as fitted on the body can't start a sim there; another length or ease gives another fit: " + _pieces_options(r, simon)
     return "the row's reason says where"
+
+
+def _pieces_options(r: dict, simon: bool) -> str:
+    """The options that move the pieces a start row names, with their ranges."""
+    ours = r.get("ours") if isinstance(r.get("ours"), dict) else {}
+    named = " ".join(ours.get("pieces") or []) if isinstance(ours.get("pieces"), list) else ""
+    if not simon:
+        body = "targets.body_length, targets.chest_ease"
+        sleeve = 'design.ops [{"op": "sleeve", "length": metres, "biceps_ease": fraction}] (a centimetre longer or shorter)'
+        return "; ".join(([sleeve] if "sleeve" in named or not named else []) + ([body] if "sleeve" not in named else []))
+    from . import design_schema as ds
+    T = ds.fs_options("simon") or {}
+    keys = (["cuffEase", "cuffLength", "sleeveLengthBonus"] if "cuff" in named else ["sleeveLengthBonus", "bicepsEase"] if "sleeve" in named
+            else ["chestEase", "lengthBonus", "sleeveLengthBonus"])
+    return "design.pattern.options " + ", ".join(f"{k} ({T[k]['min']:g}..{T[k]['max']:g}, {T[k]['default']:g} when not given)" if k in T else k for k in keys)
 
 
 def row_text(r: dict, design: dict, tape: dict) -> str:
@@ -102,7 +119,8 @@ def _waived(waive: dict) -> list:
 
 def _gate_text(model, garment, st, waive, design) -> list:
     from .cloth_check import _waived as is_waived, cannot_waive
-    rows = [r for r in st["rows"] if r["status"] in ("FAIL", "UNMEASURED") and not is_waived(r, waive)]
+    ours = by_row(waive, st["rows"])
+    rows = [r for r in st["rows"] if r["status"] in ("FAIL", "UNMEASURED") and not is_waived(r, ours)]
     wrong, unread = ([r for r in rows if (r["status"] == "FAIL") == f] for f in (True, False))
     out = [f"stopped before the sim by {st['stopped_by']}: {len(wrong)} rows fail, {len(unread)} were never compared with anything"]
     out += [row_text(r, design, st.get("tape")) for r in wrong + unread]
@@ -113,11 +131,19 @@ def _gate_text(model, garment, st, waive, design) -> list:
     if st["stopped_by"] == "the flat pattern":
         out.append("  the fitted start isn't checked yet: its rows (start_...) come after the fit")
     out += _waived(waive)
-    form = call(model, garment, waive=dict(waive, **{i: "<why, in your own words>" for i in can}))
+    picture = [i for i in can if i in reading_ids()]
+    if len(picture) > 1:  # (one sentence for all of them, when there is no picture)
+        out.append(f"  no picture to compare with? waive {{\"{NO_REFERENCE}\": why}} accepts {', '.join(picture)} at once")
+    ask = {i: "<why, in your own words>" for i in ([NO_REFERENCE] + [c for c in can if c not in picture] if len(picture) > 1 else can)}
+    form = call(model, garment, waive=dict(waive, **ask))
     nxt = "change the design where rows FAIL (garment_spec={\"design\": the whole design again})" if wrong else ""
     if can:
         nxt += ("; " if nxt else "") + f"accept what is meant or can't be compared: {form}"
     return out + ["next: " + nxt]
+
+
+TANGLED = ("next: the solver found cloth through cloth that the check of the start passed. The same call would end the same way: change "
+           "the design a little (a centimetre on a sleeve or a cuff's ease) and dress_build again; report the text above, the check should have named it")
 
 
 def text(model: str, garment: str, st: dict, rec: dict, key: str, waive: dict | None = None, design: dict | None = None) -> str:
@@ -130,7 +156,7 @@ def text(model: str, garment: str, st: dict, rec: dict, key: str, waive: dict | 
         return "\n".join([head + f"can't be built: {st.get('refused')}"] + _waived(waive) + ["next: change that, then dress_build again"])
     if stage == "failed":
         return "\n".join([head + f"the job failed while {st.get('at_stage') or 'working'} after {st.get('seconds', '?')} s; {_sims(rec, key)}: {st.get('error')}"]
-                         + _waived(waive) + [f"next: this is the tool's fault or the machine's, not the design's. {again} tries once more; if it "
+                         + _waived(waive) + [TANGLED if "ntersection detected" in str(st.get("error")) else f"next: this is the tool's fault or the machine's, not the design's. {again} tries once more; if it "
                                              "fails the same way, report the text above"])
     if stage == "superseded":
         return head + f"stopped before its sim, because another design of this garment was asked for since.\nnext: {again} starts it again"
@@ -143,8 +169,27 @@ def text(model: str, garment: str, st: dict, rec: dict, key: str, waive: dict | 
         return "\n".join(out + [f"next: {again} again to wait for it (a fit takes 2-4 minutes, a sim about 2, more in a queue){look}"])
     prev = dress_job.previous(rec, key)
     out += ["  " + ln for ln in dress_facts.lines(st["facts"], prev and prev["facts"])]
+    out += _opened(st.get("rows") or [])
     if prev:
         out.append(f"  (was: the garment's build of {prev['time']})")
     out += [f"  a reading, not a verdict: {r}" for r in dress_facts.readings(st["facts"], (design or {}).get("kind", ""))]
-    return "\n".join(out + _waived(waive) + [f"next: {call(model, garment, 'dress_look')} and judge the picture beside your reference: "
+    return "\n".join(out + _waived(waive) + [NO_EXPORT, f"next: {call(model, garment, 'dress_look')} and judge the picture beside your reference: "
                                              "the numbers don't say whether it looks right"])
+
+
+def _opened(rows: list) -> list:
+    """What was changed in the fit before the sim: cloth it left through cloth, pulled back out."""
+    o = next((r["ours"] for r in rows if r["id"] == "start_opened"), None)
+    if not o or not o.get("spots"):
+        return []
+    return [f"  before the sim, {o['spots']} places where the fit left cloth through or against cloth were opened; cloth moved up to {o['most_mm']} mm"]
+
+
+def built(model: str, garment: str) -> str | None:
+    """What the clothes steps' tools say of a garment that only dress_build has made; None when it made none."""
+    root = dress_job.folder(model, garment)
+    if not (root / "record.json").exists() or not (key := dress_job.record(root)["current"]):
+        return None
+    stage = dress_job.live(root / "jobs" / key).get("stage", "queued")
+    return (f"{model}:{garment} is made by dress_build (its last build: {SAYS.get(stage, stage.replace('_', ' '))}), not by the clothes steps. "
+            f"{NO_EXPORT}.\nnext: {call(model, garment, 'dress_look')}")

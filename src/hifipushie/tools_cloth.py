@@ -37,7 +37,10 @@ def _chain_gate(name: str, garment: str, spec: dict) -> str | None:
         return (f"no garment {garment!r} on {name} (have {', '.join(spec.get('cloth') or {}) or 'none'}).\nnext: a garment "
                 f"starts at its reading: call_tool(\"garment_plan\", {{\"name\": \"{name}\", \"garment\": \"{garment}\", "
                 "\"step\": \"read\", ...})")
+    from . import dress_answer
     if (spec["cloth"][garment].get("pattern") or {}).get("from") != "own":
+        if other := dress_answer.built(name, garment):
+            return other
         return (f"{garment}: it has no draft of its own (step 4), and a garment is built only from one.\nnext: "
                 f"call_tool(\"draft_pattern\", {{\"name\": \"{name}\", \"garment\": \"{garment}\", ...}})")
     from . import garment_record as gr  # (draft_pattern: step 4's flat gate, T5)
@@ -232,8 +235,11 @@ def look_chain(name: str, garment: str, wear: str = "closed", focus: str | None 
     from . import chain_garment as cg
     if wear not in ("closed", "open"):
         raise ValueError(f"wear {wear!r}: \"closed\" or \"open\"")
+    from . import dress_answer
     d = cg.job_dir(name, garment, wear)
     st = cg.status(d)
+    if not st and (other := dress_answer.built(name, garment)):
+        return other
     if not st:
         return f"no chain build of {garment} ({wear}).\nnext: call_tool(\"chain_garment\", {{\"name\": \"{name}\", \"garment\": \"{garment}\", \"wear\": \"{wear}\"}})"
     if st.get("stage") == "stage_failed" and (d / "stage.pkl").exists():  # (F5: the failing stage's own look)
@@ -306,6 +312,9 @@ def garment_record(name: str = "", garment: str = "", sheet: bool = False, step:
         st = rec["steps"].get(sid) or {}
         return (f"{name}:{garment} step {sid} ({gr.STEP[sid]['key']}), status {st.get('status', 'todo')}; its saved output "
                 f"(resend it with only the refused part changed):\n" + json.dumps(st.get("output") or {}, indent=1, default=str))
+    from . import dress_answer
+    if not gr.path(name, garment).exists() and (other := dress_answer.built(name, garment)):
+        return other
     txt = gr.answer(name, garment)
     if not sheet:
         return txt
@@ -328,7 +337,7 @@ def body_tape(name: str, measurements: list | None = None, garment: str = "", la
 
 @mcp.tool(structured_output=False)
 def garment_plan(name: str, garment: str, step: str, plan: dict | str, look: bool = True):
-    """STEPS 0-2 OF A GARMENT (the record's start, any garment): step="read" (kind: a short name; cloth as numbers; fit as RATIOS marked on the picture, applied to the model's body),
+    """STEPS 0-2 OF A GARMENT (the record's start; a tee or a collarless shirt body: dress_build): step="read" (kind: a short name; cloth as numbers; fit as RATIOS marked on the picture, applied to the model's body),
     "parts" (every piece and detail: seen / occluded / inferred, how far built, stiff, layer; the seams, each with the
     body measurements or style proportion its length needs; over: the garments it is worn over) or "style" (the ONE worn state per closure, bends, pose,
     the rows the photo judges). plan: that step's dict; every at / outline is PIXELS of its view. Refused by name;
@@ -431,7 +440,9 @@ def export_garment(name: str, garment: str, wear: str = "open", role: str = "mai
     budget at the coarsest grid (says what to change). Also writes <garment>_LOD1..3.glb (the same re-grid, coarser:
     export_asset takes them). Writes step 10. Returns the look (EEVEE, rest + the bend poses beside the reference,
     then the LODs) + triangles vs budget, UV stretch, the bend check, each LOD's count. guide(topic="export_garment")"""
-    from . import garment_export_tool as get
+    from . import chain_garment as cg, dress_answer, garment_export_tool as get
+    if not cg.status(cg.job_dir(name, garment, wear)) and (other := dress_answer.built(name, garment)):
+        return f"refused. {other}"
     looks, txt = get.run(name, garment, wear, role, look)
     return [_out(PILImage.open(p_).convert("RGB"), None) for p_ in looks] + [txt] if looks else txt
 

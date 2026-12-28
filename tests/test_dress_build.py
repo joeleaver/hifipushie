@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from hifipushie import cloth_check as cc, cloth_job, dress_answer, dress_facts, dress_job, dress_settle, pattern_form, pattern_gate, server, store
-from hifipushie import settle_start
+from hifipushie import dress_check, garment_record, settle_start
 
 TEE = {"design": {"kind": "tee", "fit": "regular", "fabric": "jersey", "targets": {"body_length": "hips", "sleeve_length": "short"}}}
 SHIRT = {"design": {"kind": "shirt", "from": "simon", "details": {"collar": "none"}, "targets": {"body_length": "seat"}}}
@@ -50,7 +50,7 @@ def home(tmp_path, monkeypatch):
         rows = calls.flat + calls.start
         return {"rows": rows, "status": cc.verdict(rows, waive), "waived": waive}
     monkeypatch.setattr(pattern_gate, "pattern_gate", gate)
-    monkeypatch.setattr(settle_start, "clear", lambda M, X, body, g, made=(): (np.asarray(X, float), {}))
+    monkeypatch.setattr(settle_start, "start", lambda res, g: (np.asarray(res["A"], float), {}, {}))
 
     def settle(folder, res, g, label, progress):
         calls.sims += 1
@@ -262,7 +262,7 @@ def test_the_settle_job_has_one_free_stage_and_lifts_only_stretched_cloth(tmp_pa
     from hifipushie import cloth
     res = _res()
     res["A"] = res["A"] * [1.0, 1.0, 1.0] + np.array([[0, 0, 0], [0, 0, 0], [0.2, 0, 0], [0, 0, 0]])
-    monkeypatch.setattr(settle_start, "clear", lambda M, X, body, g, made=(): (np.asarray(X, float), {}))
+    monkeypatch.setattr(settle_start, "start", lambda res, g: (np.asarray(res["A"], float), {}, {}))
     monkeypatch.setattr(cloth, "interfacing", lambda Bp, M: np.zeros(4))
     monkeypatch.setattr(cloth, "made_pieces", lambda M, stiff: [])
     monkeypatch.setattr(cloth, "declared_pieces", lambda Bp, names: [])
@@ -312,3 +312,223 @@ def test_a_change_names_the_option_and_how_far():
     assert "lengthBonus 0.119 lower" in said
     r = _row("sleeve_end", "FAIL", {"sleeve.L_mm": 290, "sleeve.R_mm": 290}, "sheet's target: 240 +- 15 mm")
     assert '"length": 0.240' in dress_answer.change(r, {"kind": "tee", "from": "draft"}, {})
+
+
+# ------------------------------------------------------------------ what a build comes from, and its worker
+
+
+def test_a_changed_tool_is_another_build(tmp_path, monkeypatch):
+    """The start's repair changed what the solver got: the same call must not be answered with the cloth from before it."""
+    here = tmp_path / "src"
+    here.mkdir()
+    for f in ("pattern_form.py", "garment_kb.json", "settle_open.py", "render.py"):
+        (here / f).write_text("1")
+    monkeypatch.setattr(dress_job, "HERE", here)
+    spec = {"base": {}, "cloth": {"tee": TEE}}
+    keys = lambda: (dress_job.fit_key(spec, "tee"), dress_job.job_key(spec, "tee"))
+    was = keys()
+    (here / "render.py").write_text("2")
+    assert keys() == was
+    (here / "settle_open.py").write_text("2")  # (what comes after the fit: the fit is kept)
+    assert keys()[0] == was[0] and keys()[1] != was[1]
+    for f in ("pattern_form.py", "garment_kb.json"):
+        was = keys()
+        (here / f).write_text("2")
+        assert keys()[0] != was[0] and keys()[1] != was[1], f
+
+
+def test_every_file_a_build_comes_from_is_there():
+    for n in dress_job.FIT_CODE + dress_job.BUILD_CODE:
+        assert list(dress_job.HERE.glob(n)), n
+
+
+def test_a_worker_that_cannot_start_says_so_and_the_next_call_tries_again(home, monkeypatch):
+    good = dress_job.spawn
+
+    def broken(*a):
+        raise PermissionError("no such worker")
+    monkeypatch.setattr(dress_job, "spawn", broken)
+    text = _build(garment_spec=TEE)
+    assert "no worker could be started" in text and "no such worker" in text
+    monkeypatch.setattr(dress_job, "spawn", good)
+    assert "starting" in _build() and len(home.spawned) == 1
+
+
+def test_a_job_whose_caller_died_before_starting_it_is_started(home):
+    _build(garment_spec=TEE)
+    p = home.root / "jobs" / home.spawned[0] / "status.json"
+    st = {k: v for k, v in json.loads(p.read_text()).items() if k not in ("pid", "born")}
+    p.write_text(json.dumps(st))
+    assert dress_job.live(p.parent)["stage"] == "queued"  # (another process may be starting it this second)
+    p.write_text(json.dumps(dict(st, t0=st["t0"] - 60)))
+    assert dress_job.live(p.parent)["stage"] == "failed"
+
+
+def test_another_process_under_the_workers_number_is_not_the_worker(home):
+    _build(garment_spec=TEE)
+    p = home.root / "jobs" / home.spawned[0] / "status.json"
+    st = json.loads(p.read_text())
+    assert st["born"] == dress_job.born(os.getpid()) and dress_job.live(p.parent)["stage"] == "queued"
+    p.write_text(json.dumps(dict(st, born="1")))
+    assert dress_job.live(p.parent)["stage"] == "failed"
+
+
+def test_the_worker_is_capped(tmp_path, monkeypatch):
+    seen = {}
+    monkeypatch.delenv("CAP", raising=False)
+    monkeypatch.delenv("HIFIPUSHIE_ZOZO_MEM", raising=False)
+    monkeypatch.setattr(dress_job.subprocess, "Popen", lambda cmd, env, **k: seen.update(cmd=cmd, env=env) or SimpleNamespace(pid=7))
+    assert dress_job.spawn(tmp_path, "m", "tee", "k") == 7
+    assert seen["env"]["CAP"] == dress_job.JOB_CAP and seen["env"]["HIFIPUSHIE_ZOZO_MEM"] == dress_job.SIM_CAP
+    assert seen["cmd"][-3:] == ["m", "tee", "k"]
+
+
+def test_the_fit_holds_the_machines_slot_and_the_sim_does_not(home, monkeypatch):
+    """(the sim waits for the slot itself: held here too, it would wait for this job)"""
+    from contextlib import contextmanager
+    from hifipushie import resources
+    held, seen = [], {}
+
+    @contextmanager
+    def heavy(*a, **k):
+        held.append(1)
+        yield
+        held.pop()
+    fit, settle = pattern_form.on_form, dress_settle.settle
+    monkeypatch.setattr(resources, "heavy", heavy)
+    monkeypatch.setattr(pattern_form, "on_form", lambda *a, **k: seen.update(fit=len(held)) or fit(*a, **k))
+    monkeypatch.setattr(dress_settle, "settle", lambda *a, **k: seen.update(sim=len(held)) or settle(*a, **k))
+    _build(garment_spec=TEE, waive=WHY)
+    assert home.work()["stage"] == "done" and seen == {"fit": 1, "sim": 0}
+
+
+# ------------------------------------------------------------------ refused before anything is saved; said in the caller's terms
+
+
+@pytest.mark.parametrize("entry, words", [
+    ({"kind": "tee", "fit": "regular"}, ('inside "design"', "fit, kind")),
+    ({"zozo": {"young": 3}, **TEE}, ("young", "young_mod")),
+    ({"zozo": {"bend": "soft"}, **TEE}, ("bend is a number",)),
+    ({"design": dict(TEE["design"], block_options={"shoulder_ease": "narrow"})}, ("shoulder_ease is a number", "'narrow'")),
+    ({"design": dict(TEE["design"], ops=[{"op": "neckline", "front": "deep"}])}, ("ops[0]", "front")),
+    ({"design": dict(SHIRT["design"], pattern={"options": {"cuffEase": 0.9}})}, ("cuffEase 0.9", "0.1..0.4")),
+])
+def test_what_the_draft_would_change_or_trip_on_is_refused(home, entry, words):
+    with pytest.raises(Exception) as e:
+        _build(garment_spec=entry)
+    assert all(w in str(e.value) for w in words), str(e.value)
+    assert not _saved() and not home.spawned
+
+
+def test_a_waiver_for_a_row_no_check_has_is_refused_before_saving(home):
+    with pytest.raises(ValueError, match="colour_of_socks"):
+        _build(garment_spec=TEE, waive={"colour_of_socks": "I like them"})
+    assert not _saved()
+
+
+def test_one_sentence_accepts_every_choice_without_a_picture(home):
+    home.flat = FLAT + [_row("collar", "UNMEASURED", "none")]
+    _build(garment_spec=TEE)
+    home.work()
+    assert '"no_reference": "<why' in _build()
+    _build(waive={"no_reference": "nothing to compare with"})
+    assert home.work()["stage"] == "done"
+    rows = [_row("collar", "UNMEASURED"), _row("body_length", "UNMEASURED"), _row("cuff", "FAIL")]
+    assert dress_check.by_row({"no_reference": "none"}, rows) == {"collar": "none"}  # (never a length, never a failure)
+
+
+@pytest.mark.parametrize("piece, simon, option", [("cuff.L", True, "cuffEase (0.1..0.4"), ("sleeve.L", True, "sleeveLengthBonus"), ("sleeve.L", False, '"op": "sleeve"')])
+def test_a_start_that_fails_names_the_option_of_its_piece(piece, simon, option):
+    assert option in dress_answer._pieces_options(_row("start_crossing", "FAIL", {"tangled": 3, "pieces": [piece]}), simon)
+
+
+def test_a_solver_that_found_cloth_through_cloth_is_not_the_same_call_again(home, monkeypatch):
+    _build(garment_spec=TEE, waive=WHY)
+
+    def crossed(*a):
+        raise RuntimeError("zozo cloth job failed: Intersection detected")
+    monkeypatch.setattr(dress_settle, "settle", crossed)
+    home.work()
+    last = _build(waive=WHY).splitlines()[-1]
+    assert last.startswith("next:") and "change the design" in last
+
+
+def test_what_was_opened_before_the_sim_is_said(home):
+    home.start = [_row("start_opened", "INFO", {"spots": 40, "left": 0, "vertices": 90, "most_mm": 12.5})]
+    _build(garment_spec=TEE, waive=WHY)
+    home.work()
+    assert "40 places" in (t := _build(waive=WHY)) and "12.5 mm" in t
+
+
+def test_the_other_clothes_tools_know_a_garment_dress_build_made(home):
+    assert dress_answer.built("m", "tee") is None
+    _build(garment_spec=TEE, waive=WHY)
+    home.work()
+    for text in (server.garment_record("m", "tee"), server.look_chain("m", "tee"), server.export_garment("m", "tee"), server.chain_garment("m", "tee")):
+        assert "made by dress_build" in (text if isinstance(text, str) else text[-1]) and "can't be exported yet" in str(text)
+    assert not garment_record.path("m", "tee").exists()
+
+
+# ------------------------------------------------------------------ the facts on a shape whose answers are known
+
+
+def _tube(sleeve_to: float = 0.0, gap: float = 0.0005, wide: float = 1.0) -> dict:
+    """A torso tube 400 mm across, closed by one seam `gap` wide, and a sleeve tube each side ending `sleeve_to` past the wrist."""
+    n, zs = 48, np.arange(0.90, 1.46, 0.01)
+    th = np.linspace(0, 2 * np.pi, n + 1)
+    grid = lambda P, r: np.array([[a, a + 1, a + n + 2] for i in range(r - 1) for a in range(i * (n + 1), i * (n + 1) + n)]
+                                 + [[a, a + n + 2, a + n + 1] for i in range(r - 1) for a in range(i * (n + 1), i * (n + 1) + n)])
+    X = np.array([[0.2 * wide * np.cos(t), 0.12 * np.sin(t) + (gap if k == n else 0), z] for z in zs for k, t in enumerate(th)])
+    rest = np.array([[0.2 * np.cos(t), 0.12 * np.sin(t) + (gap if k == n else 0), z] for z in zs for k, t in enumerate(th)])
+    F, sew = [grid(X, len(zs))], [[i * (n + 1), i * (n + 1) + n] for i in range(len(zs))]
+    piece, P, R, at = [np.zeros(len(X), int)], [X], [rest], len(X)
+    ws = np.linspace(1.45, 0.98 - sleeve_to, 40)
+    for j, sx in enumerate((1, -1), 1):
+        S = np.array([[sx * (0.45 + 0.04 * np.cos(t)), 0.04 * np.sin(t), z] for z in ws for t in th])
+        P.append(S), R.append(S), piece.append(np.full(len(S), j)), F.append(grid(S, len(ws)) + at)
+        sew += [[at + i * (n + 1), at + i * (n + 1) + n] for i in range(len(ws))]
+        at += len(S)
+    X = np.concatenate(P)
+    return {"X": X, "Vprev": X - [0, 0, 0.006], "rest": np.concatenate(R), "F": np.concatenate(F), "piece": np.concatenate(piece),
+            "names": ["front", "sleeve.L", "sleeve.R"], "wraps": {"front": "torso", "sleeve.L": "arm.L", "sleeve.R": "arm.R"},
+            "sew": np.array(sew), "stitch": np.zeros((0, 2), int), "made": [], "rows": FLAT, "mm": {},
+            "bodyV": np.array([[0, 0, 0], [0, 0, 1.77]], float), "bodyT": np.zeros((0, 3), int),
+            "at": {"armpit_z": 1.36, "waist_z": 1.13, "hips_z": 0.96, "elbow.L": np.array([0.45, 0, 1.2]), "wrist.L": np.array([0.45, 0, 0.98])}}
+
+
+def test_the_facts_of_a_known_shape():
+    f = dress_facts.drape_facts(_tube(gap=0.0005))
+    assert f["seams"]["max_mm"] == pytest.approx(0.5, abs=0.06)
+    assert f["moving_mm"] == pytest.approx(1.0)  # (6 mm in the 6 frames between)
+    assert {f["width_mm"][k] for k in ("underarm", "waist", "hips")} == {400}
+    assert max(f["stretch_pct"].values()) == pytest.approx(0, abs=0.1)
+    assert f["asked"]["body_length"]["built"] == {"centre_back_mm": 646}
+    wide = dress_facts.drape_facts(_tube(wide=1.1, gap=0.004))
+    assert wide["width_mm"]["waist"] == 440 and wide["seams"]["max_mm"] == pytest.approx(4, abs=0.1)
+    assert 8 < wide["stretch_pct"]["front"] < 10.5 and wide["stretch_pct"]["sleeve.L"] == pytest.approx(0, abs=0.1)
+
+
+@pytest.mark.parametrize("past", [0.02, -0.03])
+def test_a_sleeves_end_is_read_from_the_wrist_with_its_sign(past):
+    assert dress_facts.sleeve_past_wrist(_tube(sleeve_to=past)) == pytest.approx(1000 * past, abs=1)
+
+
+def test_the_solver_gets_the_cleared_start_the_knits_limit_and_only_past_the_gate(tmp_path, monkeypatch):
+    from hifipushie import cloth
+    res = _res()
+    cleared = np.asarray(res["A"]) + [0, 0, 0.123]
+    monkeypatch.setattr(settle_start, "start", lambda r, g: (cleared, {}, {}))
+    monkeypatch.setattr(cloth, "interfacing", lambda Bp, M: np.zeros(4))
+    g = {"fabric": "jersey"}
+    dress_settle.write_job(tmp_path / "j", res, g, "m:tee")
+    assert np.allclose(np.load(tmp_path / "j" / "in.npz")["X"], cleared)
+    assert json.loads((tmp_path / "j" / "job.json").read_text())["strain_limit"] == cloth.strain_limit_of(g) > 0.05
+    ran = []
+
+    def shut(folder, log=print):
+        raise cloth_job.SimNotSubmitted("no PASS record")
+    monkeypatch.setattr(cloth_job, "require_pattern_gate", shut)
+    monkeypatch.setattr(cloth_job, "run_zozo", lambda *a: ran.append(1))
+    with pytest.raises(cloth_job.SimNotSubmitted):
+        dress_settle.settle(tmp_path / "k", res, g, "m:tee", print)
+    assert not ran
