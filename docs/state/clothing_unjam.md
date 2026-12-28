@@ -3,7 +3,21 @@
 STATE (2026-12-28): M0 done, Joe picked start B (the fitted start; A dropped). M1 run: a collarless shirt body on Garrett,
 two sims of two used. It reads as a real shirt; two blind judges split 1-1 against the 28 Oct shirt's body, both "slight",
 each choosing the shirt shown second: no worse, not clearly better. Waiting for Joe's verdict on the sheet.
-NEXT: Joe accepts -> M2 (blind repeat: build and look as tools); Joe says worse -> tees and knits only (the kill rule).
+Joe then said: keep the plan's order, the blind repeat first, the collar third. M2's tools are built (branch unjam-m2).
+NEXT: read M2's second tee (below), run bin/suite, land; then the blind repeat: one agent, only the MCP, a tee and a shirt body.
+
+## M2 tools: dress_build, dress_look (guide(topic="tee"); proof: /mnt/data/hifipushie/unjam_m2/smoke/)
+- Flow: dress_job (job, key, record) -> flat gate -> fit -> start gate -> dress_settle -> dress_facts -> dress_answer; dress_look.
+- Proof on m2_smoke (a copy of unjam_tee), a plain generic tee through the tool: stopped at the flat gate in 9 s without
+  waivers; with four reasoned ones settled in 130 s, 65 s of it the sim. Body 646 mm (asked 646), sleeve 180 (180), shoulder 472
+  (482 +- 30), stretch p99 1.3-3.6 %, seam gaps under 1.2 mm, 0.07 mm a frame at the end. The fit + gate peak was 1.12 GB.
+- Seen in the picture: a wearable tee, but its band STANDS like a mock collar, 20 mm off the neck at the sides, and the back
+  hangs clear of the seat. The guide's tee now widens the neckline 15 mm and drops the front 30 mm; that build was started
+  (smoke/run_b.log, m2_smoke_b_*.png) and its result was NOT read.
+- The first run was refused at its start (cloth crushed on itself at the underarm, hem crossing itself after clearing).
+  settle_open now gives squeezed cloth its lengths back: 4 of 4 such fits came clean; the M0 tee's 4 crushed spots too.
+- Open: a tee sleeve with biceps_ease 0.12 or 0.20 comes out of the FIT tangled (505 and 1502 crossings): on_form, not the start.
+- Not run: a shirt body through the tool, any second body past the flat gate, a real failed sim, export of a settled garment.
 
 ## M1 (workspace/unjam_shirt; scripts, jobs, renders: /mnt/data/hifipushie/unjam_m1/)
 - Route: pattern_form.on_form (88-167 s) -> pattern_gate -> settle_start.clear -> one ZOZO settle, 144 frames (102-108 s).
