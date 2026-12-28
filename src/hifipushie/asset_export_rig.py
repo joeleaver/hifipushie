@@ -130,8 +130,13 @@ def _correctives(ex):
         # worn over it, and the skin itself without its covered faces, reads them there. Creatures keep their own.
         person = correctives_fill.is_person(ex.spec)
         ex.corr_keys = cormod.keys(ex.rigged["bones"], person=person)
-        body_ = (ex.spec.get("skin") or {}).get("part", "body")
+        # the body's own part, as rig_skin.skin_parts names it. NOT spec.skin.part: that is where the skin SHADING goes,
+        # and 124 saved people say "tongue" there (their bodies read the tongue's moves: none)
+        body_ = (ex.spec.get("rig") or {}).get("skin_part") or "body"
         skins_ = [pn for pn in ex.rigged["weights"] if ex.origin.get(pn, pn) == body_ and pn in ex.skin_at] if person else []
+        if person and not skins_:
+            ex.log.append(f"WARNING pose correctives: a person with no {body_!r} part: each part is solved on its own, "
+                          "and won't match the body's (export the body with its garments)")
         moves_ = correctives_fill.skin_moves(ex.rigged["bones"], [
             (ex.skin_at[pn], ex.whole_skin.get(pn, ex.parts[pn]["corner_vert"]), *ex.rigged["weights"][pn])
             for pn in skins_], ex.corr_keys) if skins_ else None

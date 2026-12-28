@@ -191,11 +191,12 @@ class _Ex:
 PERSON = {"body": {"source": "human"}}  # (Tess and Garrett: humans.spec(source="human"))
 
 
-def _export(monkeypatch, parts, origin, whole=None):
+def _export(monkeypatch, parts, origin, whole=None, skin=None):
     from hifipushie import asset_export_rig as er
     monkeypatch.setattr(er, "head_body_meshes", lambda *a: None)
     ex = _Ex(parts, origin, PERSON)
     ex.whole_skin.update(whole or {})
+    ex.spec.update({"skin": skin} if skin else {})
     er._correctives(ex)
     return ex
 
@@ -274,3 +275,21 @@ def test_who_is_a_person(monkeypatch):
     old = co.solve(bones, V, F, J, W, co.keys(bones, girth=rig_bend.limb_girth(bones, V, J, W)))
     for name, (D, *_) in ex.parts["body"]["shapes"].items():
         assert np.array_equal(D, old[name]), name
+
+
+def test_the_skin_is_the_body_wherever_its_shading_goes(monkeypatch):
+    """spec.skin.part names the part the skin SHADING goes on (often the tongue): the body still gets its moves. With no
+    body in the export the log says so."""
+    bones, V, F, J, W, k, turns = _bent()
+    monkeypatch.setitem(PERSON, "body", {"source": "human"})
+    plain = _export(monkeypatch, {"bones": bones, "body": (V, F, J, W)}, {})
+    tongue = V[F[:4]].reshape(-1, 3) + [0, 0, 1.0]
+    f = np.arange(len(tongue)).reshape(-1, 3)
+    parts = {"bones": bones, "tongue": (tongue, f, J[F[:4]].reshape(len(tongue), -1), W[F[:4]].reshape(len(tongue), -1)),
+             "body": (V, F, J, W)}
+    ex = _export(monkeypatch, parts, {}, skin={"part": "tongue"})
+    want = plain.parts["body"]["shapes"]
+    assert want and set(ex.parts["body"]["shapes"]) == set(want) and "shapes" not in ex.parts["tongue"]
+    assert all(np.array_equal(ex.parts["body"]["shapes"][n][0], want[n][0]) for n in want)
+    assert not any("WARNING" in x for x in ex.log)
+    assert any("WARNING" in x for x in _export(monkeypatch, {"bones": bones, "coat": (V, F, J, W)}, {}).log)
