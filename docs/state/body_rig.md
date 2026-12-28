@@ -10,7 +10,8 @@
 - Knees after that: 130 deg, 9 builds, with a kneecap face (C553) 15 of 17 for the new; at 90 deg, 8 builds, 0 of 12, so a person
   keeps the OLD key there (C554, `correctives_fill.KEPT`). 110 (their blend) looked at on three bodies: no seam.
 - Checked in real exports of br_tess and br_garrett: 22 targets and driver rows, posed skin as the preview (worst vertex 7 mm).
-  bin/suite exit 0 on bd034ca7. The final sheets (sheet_{tess,garrett,shapes}.png) were rebuilt but not looked at.
+  bin/suite on bd034ca7: 2462 passed, 4 timed out
+  waiting in the shared memory queue (test_artretopo pinned part, test_recolour_masks x3), so exit 1: rerun those. The final sheets (sheet_{tess,garrett,shapes}.png) were rebuilt but not looked at.
 - Overhead shoulders are the big win (torn before, on every build). Knees and elbows are small wins, near ties.
 
 ## Other body shapes (rest sheet: /mnt/data/hifipushie/body_rig/shapes_rest.png)
