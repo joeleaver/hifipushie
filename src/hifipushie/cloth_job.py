@@ -635,7 +635,7 @@ def start_self_check(arrays: dict, gap: float = 1e-3, crush: float = 0.25) -> di
     sw_ = [np.asarray(arrays[k], int).reshape(-1, 2) for k in ("sew", "stitch") if k in arrays]
     sw_ = np.concatenate(sw_) if sw_ else np.zeros((0, 2), int)
     # (everything sewn to one point is one point: a pleat's two sides meet only through the cuff vertex they are both
-    # sewn to. The October shirt ran 144 frames from such pairs at 0.0 mm; a fitted shirt's cuff pleats read 16)
+    # sewn to, and the runner parts them, cloth_zozo.part_stitches. A fitted shirt's cuff pleats read 16 such pairs)
     mate = {}
     for a_, b_ in sw_:
         both = mate.get(int(a_), {int(a_)}) | mate.get(int(b_), {int(b_)})

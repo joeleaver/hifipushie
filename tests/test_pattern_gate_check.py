@@ -285,7 +285,7 @@ def test_a_flat_start_passes():
     assert {r["status"] for r in rows.values()} == {"PASS"}, rows
 
 
-@pytest.mark.parametrize("mm, status", [(0.02, "FAIL"), (0.1, "WARN"), (0.7, "WARN"), (3.0, "PASS")])
+@pytest.mark.parametrize("mm, status", [(0.02, "FAIL"), (0.1, "FAIL"), (0.29, "FAIL"), (0.7, "WARN"), (3.0, "PASS")])
 def test_crushed_cloth_is_graded_by_distance(mm, status):
     res = _sheets()
     X, n = res["A"], 11
@@ -295,6 +295,21 @@ def test_crushed_cloth_is_graded_by_distance(mm, status):
     X[n * n:] += [0.5, 0, 0]
     r = _start(res)["start_crushed"]
     assert r["status"] == status, r
+
+
+@pytest.mark.parametrize("mm, status", [(0.02, "FAIL"), (0.1, "WARN")])
+def test_a_made_piece_may_start_nearer_itself(monkeypatch, mm, status):
+    from hifipushie import cloth
+    monkeypatch.setattr(cloth, "made_pieces", lambda *a, **k: ["front"])
+    test_crushed_cloth_is_graded_by_distance(mm, status)
+
+
+def test_a_lap_the_wrong_way_round_fails(monkeypatch):
+    from hifipushie import settle_start
+    for lap, status in (({"after_mm": -1.4, "crossing": 0}, "FAIL"), ({"after_mm": 1.5, "crossing": 0}, "PASS"),
+                        ({"after_mm": 1.5, "crossing": 3}, "FAIL"), ({"after_mm": None, "crossing": 0}, "PASS")):
+        monkeypatch.setattr(settle_start, "clear", lambda M, X, body, g: (X, {"front": lap}))
+        assert _start(_sheets())["start_lap_front"]["status"] == status
 
 
 def test_tangled_cloth_fails_away_from_seams_only():

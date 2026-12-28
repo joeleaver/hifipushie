@@ -9,11 +9,14 @@ import numpy as np
 
 from .pattern_gate_flat import row
 
-# CRUSHED CLOTH IS GRADED BY DISTANCE, loosely. start_self_check lists same-sheet cloth nearer than the 1 mm contact gap
-# (cloth sewn together is not listed). It predicts trouble and doesn't prove it: shirt s7 failed at frame 0 with one at
-# 0.22 mm, while October's shirt ran all 144 frames from 0.04, 0.12 and 0.13 mm (zozo_ref zr_shirt1), and the M0 tee from
-# 0.68. So nearer than anything known to run = FAIL; from there to the gap = WARN.
-CRUSH_RAN_MM = 0.04
+# CRUSHED CLOTH IS GRADED BY DISTANCE. start_self_check lists same-sheet cloth nearer than the 1 mm contact gap, read here
+# after the solver's own first step (cloth_zozo.part_stitches parts coincident seam ends). It predicts trouble and
+# doesn't prove it, so nearer than anything known to run = FAIL and from there to the gap = WARN. DRAPED cloth: shirt s7
+# failed at frame 0 with 0.22 mm on its back; three fine settles ran with 0.3-0.8 mm, October's shirt with 0.56. MADE
+# pieces (cuffs, stands: stiff, resting as they start): October's shirt ran all 144 frames with its stand at 0.042 mm.
+CRUSH_RAN_MM = 0.3
+CRUSH_RAN_MADE_MM = 0.04
+LAP_SWAPPED_MM = -0.1  # the over piece this far inside the under one is the wrong way round (pattern_form.lap_gaps' "ok")
 # Cloth passing through cloth: where two edges are sewn together the closed seam may cross (the M0 tee ran with 2 such
 # spots at its sleeves' underarm seams); anywhere else it is tangled (cloth_workflow.sewn_crossings: jeans hems folded
 # through themselves, the sim crawled to its time limit). "At a seam" = within this of a sewn vertex, on the flat piece.
@@ -29,7 +32,7 @@ def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
     """The fitted start as a job would hand it to ZOZO: moved off the body with its laps kept apart
     (settle_start.clear, the settle's own step), then cloth_job.preflight's reads. lifts: the job gives over-stretched vertices a local limit
     (in.npz releaseIdx, as M0's settle did)."""
-    from . import cloth, cloth_job, cloth_workflow, folds, settle_start
+    from . import cloth, cloth_job, cloth_workflow, cloth_zozo, folds, settle_start
     M, Bp, body = res["mesh"], res["pieces"], res["body"]
     F, piece, names = np.asarray(M["F"], np.int64), np.asarray(M["piece"]), list(M["names"])
     sew = np.asarray(M["sew"], np.int64).reshape(-1, 2)
@@ -56,7 +59,7 @@ def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
         return out + [row("start_finite", "FAIL", "vertices that are not numbers", "a start", "the fit failed")]
     zz = dict(g.get("zozo") or {})
     bV, bT = np.asarray(body.V, float), np.asarray(body.T, np.int64)
-    X, _ = settle_start.clear(M, X, body, g)
+    X, laps = settle_start.clear(M, X, body, g)
     made = cloth.made_pieces(M, cloth.interfacing(Bp, M))
     lim = cloth.strain_limit_of(g)
     arrays = dict(X=X, F=F, uv=np.asarray(M["uv"], float), piece=piece, sew=sew,
@@ -69,15 +72,24 @@ def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
     out.append(row("start_body", "FAIL" if near else "PASS",
                     {"nearest_mm": round(min(pf["body_mm"], pf["collider_vertex_mm"], 1e3), 2), "too_near": near},
                     "2 mm off the body", "the solver stops at frame 0 on cloth inside its body offset" if near else ""))
-    # cloth against itself
-    pr = pf["self"]["pairs"]
+    for nm, lap in laps.items():
+        bad = lap["crossing"] or (lap["after_mm"] is not None and lap["after_mm"] < LAP_SWAPPED_MM)
+        out.append(row(f"start_lap_{nm}", "FAIL" if bad else "PASS", {"least_gap_mm": lap["after_mm"], "crossing": lap["crossing"]},
+                       "the over piece outside the under one", "the lap starts through itself or the wrong way round" if bad else ""))
+    # cloth against itself, as the solver has it once its coincident seam ends are parted
+    is_made = np.isin(piece, [names.index(n) for n in made])
+    Xp, _, _ = cloth_zozo.part_stitches(X, F, np.r_[sew, arrays["stitch"]], is_made, fixed=np.zeros(len(X), bool))
+    pr = cloth_job.start_self_check(dict(arrays, X=Xp))["pairs"]
     where = sorted({names[piece[v]] for _, v, *_ in pr})
-    d0 = round(float(pr[0][0]), 2) if pr else None
-    out.append(row("start_crushed", "PASS" if not pr else "FAIL" if d0 < CRUSH_RAN_MM else "WARN",
-                    {"pairs": len(pr), "nearest_mm": d0, "pieces": where},
-                    f"none under 1 mm; under {CRUSH_RAN_MM} mm fails",
-                    "" if not pr else "nearer than any start known to run" if d0 < CRUSH_RAN_MM
-                    else "inside the contact gap, a sign of trouble and not proof: October's shirt ran from 0.04 mm, shirt s7 failed at 0.22"))
+    near_ = {m: min((float(p[0]) for p in pr if bool(is_made[p[1]]) == m), default=None) for m in (False, True)}
+    crushed = [f"{w} {near_[m]:.3f} mm" for m, w, least in ((False, "draped", CRUSH_RAN_MM), (True, "made", CRUSH_RAN_MADE_MM))
+               if near_[m] is not None and near_[m] < least]
+    out.append(row("start_crushed", "PASS" if not pr else "FAIL" if crushed else "WARN",
+                    {"pairs": len(pr), "draped_mm": near_[False] and round(near_[False], 3),
+                     "made_mm": near_[True] and round(near_[True], 3), "pieces": where},
+                    f"none under 1 mm; draped cloth under {CRUSH_RAN_MM} mm or a made piece under {CRUSH_RAN_MADE_MM} mm fails",
+                    "" if not pr else "nearer than any start known to run: " + ", ".join(crushed) if crushed
+                    else "inside the contact gap: a sign of trouble, not proof (such starts have run)"))
     E, T = cloth._crossing_hits(X, {**M, "F": F, "sew": sew, "stitch": arrays["stitch"]})
     tangled, at_seam = _tangles(E, T, arrays, piece, names)
     pairs = sorted(set(tangled))
