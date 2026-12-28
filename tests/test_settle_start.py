@@ -79,3 +79,31 @@ def test_a_lap_never_swaps_whole(under, g):
     """Both fronts pushed out to one standoff, the over one can end wholly INSIDE the under one, crossing nothing."""
     gap, rep = _round(under, g)
     assert gap > 0 and rep["after_mm"] >= 1.0 and rep["crossing"] == 0, (gap, rep)
+
+
+def test_three_layers_keep_their_order_whatever_order_they_are_listed_in():
+    bV, bT = _sheet(0.0, n=9, w=0.4)
+    bV[:, 2] -= 0.1
+    S, F = _sheet(0.0)
+    n = len(S)
+    X = np.concatenate([S + [0, -y, 0] for y in (0.0010, 0.0012, 0.0014)])  # c on the body, b over it, a over b
+    M = {"F": np.concatenate([F + k * n for k in range(3)]), "piece": np.repeat(range(3), n), "names": ["c", "b", "a"],
+         "closures": [{"name": "ab", "over": "a", "under": "b"}, {"name": "bc", "over": "b", "under": "c"}]}
+    out, rep = ss.clear(M, X, types.SimpleNamespace(V=bV, T=bT), {})
+    c, b, a = (-out[k * n:(k + 1) * n, 1] for k in range(3))
+    assert (b - c).min() > 0.001 and (a - b).min() > 0.001, rep
+    assert min(r["after_mm"] for r in rep.values()) >= 1.0
+
+
+def test_cloth_past_the_under_edge_is_left_alone():
+    """The under front's free edge turns out by 30 degrees; the over front beyond that edge laps nothing and stays."""
+    M, X, body = _case(under=-0.006, over=-0.0122)
+    U = X[:169]
+    lip = U[:, 0] > 0.045
+    U[lip, 1] -= (U[lip, 0] - 0.045) * np.tan(np.radians(30))
+    X[169:, 1] = -0.0150 - 0.002
+    X[169:, 0] += 0.02
+    X[169:, 1][X[169:, 0] > 0.0665] = -0.0105  # past the edge, back in toward the body: a correct place to be
+    past = np.r_[np.zeros(169, bool), X[169:, 0] > 0.0665]
+    out, _ = ss.clear(M, X, body, {})
+    assert past.sum() > 10 and np.allclose(out[past], X[past])

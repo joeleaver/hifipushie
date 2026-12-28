@@ -78,7 +78,8 @@ def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
                        "the over piece outside the under one", "the lap starts through itself or the wrong way round" if bad else ""))
     # cloth against itself, as the solver has it once its coincident seam ends are parted
     is_made = np.isin(piece, [names.index(n) for n in made])
-    Xp, _, _ = cloth_zozo.part_stitches(X, F, np.r_[sew, arrays["stitch"]], is_made, fixed=np.zeros(len(X), bool))
+    Xp, _, _ = cloth_zozo.part_stitches(X, F, np.r_[sew, arrays["stitch"]], is_made,
+                                          gap=float(zz.get("stitch_gap", 0.002)), fixed=np.zeros(len(X), bool))
     pr = cloth_job.start_self_check(dict(arrays, X=Xp))["pairs"]
     where = sorted({names[piece[v]] for _, v, *_ in pr})
     near_ = {m: min((float(p[0]) for p in pr if bool(is_made[p[1]]) == m), default=None) for m in (False, True)}

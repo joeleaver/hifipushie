@@ -304,6 +304,17 @@ def test_a_made_piece_may_start_nearer_itself(monkeypatch, mm, status):
     test_crushed_cloth_is_graded_by_distance(mm, status)
 
 
+def test_crushed_cloth_is_read_after_the_solver_parts_its_seams(monkeypatch):
+    from hifipushie import cloth_zozo
+    seen, real = [], cloth_zozo.part_stitches
+    monkeypatch.setattr(cloth_zozo, "part_stitches", lambda X, *a, **k: seen.append(k["gap"]) or (real(X, *a, **k)[0] + [0, 0, 9.0], None, None))
+    from hifipushie import cloth_job
+    monkeypatch.setattr(cloth_job, "start_self_check", lambda a, *_: seen.append(float(np.min(a["X"][:, 2]))) or {"ok": True, "pairs": []})
+    g = {"fabric": "jersey", "zozo": {"stitch_gap": 0.003}}
+    start.start_rows(_sheets(), g)
+    assert 0.003 in seen and seen[-1] > 5  # the garment's own stitch gap, and the parted positions are what is judged
+
+
 def test_a_lap_the_wrong_way_round_fails(monkeypatch):
     from hifipushie import settle_start
     for lap, status in (({"after_mm": -1.4, "crossing": 0}, "FAIL"), ({"after_mm": 1.5, "crossing": 0}, "PASS"),
