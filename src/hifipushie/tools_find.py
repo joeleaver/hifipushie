@@ -15,7 +15,7 @@ from .tool_common import REPO
 @mcp.tool(structured_output=False)
 def guide(topic: str = "") -> str:
     """The playbook and reference. topic "" = modelling playbook (read before modelling); its parts: "spec", "blockout",
-    "props", "looking", "style", "story", "paint"; a domain: "hair", "cloth", "dress" (tees, shirt bodies),
+    "props", "looking", "style", "story", "paint"; a domain: "hair", "cloth", "tee" (tees, shirt bodies),
     "skin", "human", "block_in", "gnm_driving" (a difference you see -> the GNM control),
     "likeness", "terrain", "vegetation", "clutter", "retopo" (a fused concept sculpt -> a game character; "retopo_animals": four legs, any named skeleton), "hardsurf" (a fused concept sculpt -> a hard-surface prop / vehicle), "tools" (core tools' reference), "example" (two whole specs:
     a fox, a chair), "traps" (symptom -> real cause), "gates" (describe, measure, look, approve), "tailoring"; or any tool's name (or "tool:<name>") for that tool's full parameters and behaviour. Details: guide(topic="guide")."""
@@ -41,7 +41,7 @@ def guide(topic: str = "") -> str:
 _CHAIN_GUIDE = """# Clothes
 
 **A tee, or a shirt's body without its collar: `dress_build`**, one design in, the sewn garment settled on the body out,
-then `dress_look`. guide(topic="dress") has a whole design for each. Only these two, so far: a collar, a jacket, trousers and
+then `dress_look`. guide(topic="tee") has a whole design for each. Only these two, so far: a collar, a jacket, trousers and
 everything else go by the steps below.
 
 # Every other garment: the steps
@@ -58,7 +58,7 @@ with reference= beside every view; review_view one view per call."""
 
 # guide topics -> files; each domain file ends with "## Tool reference": a "### `tool`" section per tool
 GUIDE_TOPICS = {"": "guide.md", "texrepaint": "texrepaint_guide.md", "texture": "texrepaint_guide.md", "tools": "tools_guide.md", "features": "guide_features.md",
-                "feature_map": "guide_features.md", "hair": "hair_guide.md", "cloth": "cloth_guide.md", "dress": "dress_guide.md",
+                "feature_map": "guide_features.md", "hair": "hair_guide.md", "cloth": "cloth_guide.md", "tee": "dress_guide.md",
                 "skin": "skin_guide.md", "human": "human_guide.md", "humans": "human_guide.md",
                 "block_in": "blockin_guide.md", "blockin": "blockin_guide.md", "block-in": "blockin_guide.md",
                 "likeness": "likeness_guide.md", "terrain": "terrain_guide.md", "vegetation": "vegetation_guide.md",

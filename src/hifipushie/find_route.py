@@ -73,7 +73,7 @@ def pin_dressed_export(query: str, scores: dict) -> dict:
 # A tee or a shirt is made in one step (dress_build), not by the clothes workflow's.
 DRESS_WORDS = {"tee", "tees", "tshirt", "tshirts", "shirt", "shirts"}
 DRESS = ("A tee, or a shirt's body without its collar (only these two, so far): dress_build -> dress_look "
-         '(guide(topic="dress")). A collar or any other garment: garment_plan and its steps.\n')
+         '(guide(topic="tee")). A collar or any other garment: garment_plan and its steps.\n')
 
 
 def dress_first(query: str, order: list, steps: list) -> list | None:

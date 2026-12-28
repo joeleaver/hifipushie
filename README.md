@@ -12,7 +12,7 @@ their own tools, and a finished model exports as a game-ready GLB.
 
 ## Tools
 
-156 tools in 18 domains. A small core is native MCP tools; every other tool runs through
+158 tools in 18 domains. A small core is native MCP tools; every other tool runs through
 `call_tool(name, args)`. An agent does not need this table: `guide` is the playbook (read first),
 `find_tool("<the job in plain words>")` names the tool for a job with an example call, and
 `guide(topic="<tool>")` gives any tool's full parameters. `guide(topic="example")` returns two whole models to
@@ -32,7 +32,7 @@ start from.
 | skin | A human's skin: description, measured from the reference pictures, close looks beside them | `skin`, `skin_from_reference`, `brow_read`, `look_skin`, `skin_reference`, `skin_project` |
 | likeness | Matching a real person's face and look from reference pictures | `likeness`, `fit_likeness`, `likeness_points`, `character_read`, `project_reference`, `texture_from_reference`, `reference_brief`, `check_references` |
 | hair | Hair: strand grooms, tied styles, stylised locks, look, reference, export | `groom_hair`, `tie_hair`, `look_hair`, `hair_reference`, `hair_from_reference`, `export_hair` |
-| cloth | Garments: design, the toile (with a collar the lapels and collar one turned flap), its marks and the cut flat pattern (drape first), the pattern and its gate, alterations, the chain build, references | `garment_plan`, `body_tape`, `garment_toile`, `garment_mark`, `garment_cut`, `draft_pattern`, `pattern_parts`, `pattern_check`, `chain_garment`, `garment_details`, `look_chain`, `garment_appearance`, `export_garment`, `garment_record` |
+| cloth | Garments: a tee or a collarless shirt body in one step (settled by one sim); every other garment: design, the toile (with a collar the lapels and collar one turned flap), its marks and the cut flat pattern (drape first), the pattern and its gate, alterations, the chain build, references | `dress_build`, `dress_look`, `garment_plan`, `body_tape`, `garment_toile`, `garment_mark`, `garment_cut`, `draft_pattern`, `pattern_parts`, `pattern_check`, `chain_garment`, `garment_details`, `look_chain`, `garment_appearance`, `export_garment`, `garment_record` |
 | terrain | Terrain and game levels (height fields in a level designer's words) | `set_terrain`, `check_terrain`, `look_terrain`, `export_terrain`, `terrain_history` |
 | plants | Trees and plants (grown, measured, exported), stands of them, wind | `grow_plant`, `edit_plant`, `get_plant`, `look_plant`, `look_plants`, `plant_form`, `plant_reference`, `export_plant`, `wind_plant`, `sync_plant`, `plant_history`, `grow_stand`, `look_stand`, `export_stand` |
 | hardsurf | Hard surface from a fused concept sculpt (oxidegen make_point_cloud): clean parts fitted to it (turned, swept, tubes, boxes, radial arrays), colour baked from the point cloud's renders, rigid joints with numeric tests | `hardsurf_start`, `hardsurf_frame`, `hardsurf_look`, `hardsurf_vote`, `hardsurf_fit`, `hardsurf_build`, `hardsurf_check`, `hardsurf_bake`, `hardsurf_rig`, `hardsurf_disagree` |

@@ -116,7 +116,7 @@ from spec.hair.groom) -> look_hair (renders + gates: outline dents, bare volume,
 edit_model kind "hair.locks" ... ; hair_reference matches a reference picture (camera from face landmarks, traced part,
 hairline and clumps carried onto the head); sync(hair_only=True) puts the locks in scene.blend, pull brings hand edits back.
 
-A tee, or a shirt body without its collar: dress_build, then dress_look (guide(topic="dress")). Every other garment (guide(topic="cloth")): garment_plan (read the reference, name the parts, plan the style) ->
+A tee, or a shirt body without its collar: dress_build, then dress_look (guide(topic="tee")). Every other garment (guide(topic="cloth")): garment_plan (read the reference, name the parts, plan the style) ->
 body_tape (the body's measurements, by name) -> draft_pattern (your own FreeSewing design and its flat gate) ->
 chain_garment (every edge and seam at the pattern's own length) -> garment_details ->
 look_chain beside the reference -> garment_appearance -> export_garment. garment_record shows every step. Never tune

@@ -289,6 +289,22 @@ def test_known_traps_are_readings():
     assert not dress_facts.readings(_facts(past_wrist_mm=20), "shirt") and dress_facts.readings(_facts(past_wrist_mm=20), "tee")
 
 
+@pytest.mark.parametrize("scale", [0.5, 1.0])
+def test_the_neckline_is_read_at_a_folded_bands_top_too(scale):
+    """A band standing 30 mm off the neck, both its raw edges sewn (folded): its fold is the neckline."""
+    th = np.linspace(0, 2 * np.pi, 48, endpoint=False)
+    ring = lambda r, z: np.c_[r * np.sin(th), r * np.cos(th), np.full(48, z)]
+    X = np.r_[ring(0.091, 1.55), ring(0.09, 1.58), ring(0.2, 1.45)]
+    q = np.arange(48)
+    F = np.r_[np.c_[q, (q + 1) % 48, q + 48], np.c_[q, (q + 1) % 48, q + 96]]
+    at = {"hps.L": [0.06, 0, 1.55], "cf_neck": [0, -0.06, 1.54], "cb_neck": [0, 0.06, 1.56]}
+    d = {"X": X * scale, "F": F, "piece": np.zeros(144, int), "names": ["neckband"], "wraps": {"neckband": "neck"}, "sew": np.zeros((0, 2), int),
+         "bodyV": ring(0.06, 1.58) * scale, "at": {k: np.array(v) * scale for k, v in at.items()}}
+    n = dress_facts.neckline(d)
+    assert n["off"] == {k: round(30 * scale) for k in ("back", "sides", "front")}
+    assert n["out"]["sides"] == pytest.approx(30 * scale, abs=1.5) and n["out"]["back"] == pytest.approx(30 * scale, abs=1.5)
+
+
 def test_a_change_names_the_option_and_how_far():
     simon = {"kind": "shirt", "from": "simon"}
     r = _row("body_length", "FAIL", {"centre_back_mm": 775}, "sheet's target: 700 +- 15 mm")

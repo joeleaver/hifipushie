@@ -47,8 +47,8 @@ def _torso(d: dict) -> np.ndarray:
 
 
 def neckline(d: dict) -> dict:
-    """The neckline's edge = the highest free edge in each 15 degrees round the neck's centre, no further out than 2.6 of
-    its half widths. "off": mm from it to the skin at the back, sides and front (the cloth stands away); "out": mm it lies
+    """The neckline's edge = the highest cloth in each 15 degrees round the neck's centre (a neckband's fold too: its raw
+    edges are all sewn), no further out than 2.6 of the neck's half widths. "off": mm from it to the skin at the back, sides and front (the cloth stands away); "out": mm it lies
     outside the base of the neck at the back and sides (a neckline cut wide lies flat on the shoulder: off 3, out 30)."""
     from scipy.spatial import cKDTree
     at = d["at"]
@@ -56,13 +56,11 @@ def neckline(d: dict) -> dict:
         return {}
     c = np.array([at["cf_neck"][0], (at["cf_neck"][1] + at["cb_neck"][1]) / 2])
     reach = 2.6 * abs(at["hps.L"][0] - c[0])
-    v = free_edge(d)
-    v = v[_torso(d)[v]]
-    p = d["X"][v]
+    p = d["X"][_torso(d)]
     q = p[:, :2] - c
     near = (np.hypot(*q.T) < reach) & (p[:, 2] > at["cf_neck"][2] - reach)
-    v, p, q = v[near], p[near], q[near]
-    if not len(v):
+    p, q = p[near], q[near]
+    if not len(p):
         return {}
     az = np.degrees(np.arctan2(q[:, 0], q[:, 1]))  # 0 = the back (+Y), +-180 the front
     b = np.floor(az / 15).astype(int)
@@ -174,7 +172,7 @@ def lines(f: dict, before: dict | None = None) -> list:
     out = []
     for k, v in f["asked"].items():
         was = ((b.get("asked") or {}).get(k) or {}).get("built")
-        out.append(f"{k.replace('_', ' ')}: {built(v['built'])}" + (f", asked {v['asked']}" if v["asked"] else ", nothing asked")
+        out.append(f"{k.replace('_', ' ')}: {built(v['built'])}" + (f", asked {str(v['asked']).removeprefix("sheet's target: ")}" if v["asked"] else ", nothing asked")
                    + (f" (was {built(was)})" if was is not None and was != v["built"] else ""))
     if f["girths"]:
         g0 = b.get("girths") or {}

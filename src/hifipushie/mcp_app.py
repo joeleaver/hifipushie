@@ -31,7 +31,7 @@ parameters and an example call; find_tool("") lists every tool by domain. Domain
 cloth, skin, human, block_in, likeness, terrain, vegetation, clutter): read it before working there.
 A person's head from pictures: the artist block-in (guide topic block_in) is the default.
 A tee, or a shirt's body without its collar: dress_build (one design in, the sewn garment settled on the body out), then
-dress_look; guide(topic="dress_build"). Only these two, so far.
+dress_look; guide(topic="tee"). Only these two, so far.
 Every other garment: garment_plan (read, parts, style plan) -> body_tape -> garment_toile (step 4: the garment's 3D surface on the
 body; drape first: then 5 mark, 6 cut and flatten, whose flat gate is draft_pattern's)
 -> chain_garment (the pattern's own lengths, in the planned state) -> garment_details ->

@@ -14,7 +14,8 @@ lengths right there.
 call_tool("dress_build", {"name": "<model>", "garment": "tee", "garment_spec": {"color": "#7a8c99", "design": {
   "kind": "tee", "fit": "regular", "fabric": "jersey",
   "block_options": {"shoulder_ease": -0.1},
-  "targets": {"body_length": "hips", "sleeve_length": "short", "neckline": {"style": "crew"}, "neckband_width": 0.02}}}})
+  "ops": [{"op": "neckline", "widen": 0.015, "front": 0.03}],
+  "targets": {"body_length": "hips", "sleeve_length": "short", "neckline": {"style": "crew"}, "neckband_width": 0.016}}}})
 ```
 
 ## A whole shirt body
@@ -38,7 +39,7 @@ call_tool("dress_build", {"name": "<model>", "garment": "shirt", "garment_spec":
 | length of the body | `targets.body_length`: waist, hips, seat, crotch, or {"to": "hips", "below": metres} | the same target says what is wanted; `pattern.options.lengthBonus` makes it: 0.01 is about 6 mm on a grown man |
 | sleeve | `targets.sleeve_length`: short, elbow, three_quarter, long, or your own: `ops` [{"op": "sleeve", "length": metres from the seam}] | the same target; `pattern.options.sleeveLengthBonus` makes it; the cuff counts in |
 | shoulder | `block_options.shoulder_ease` narrows (-) or widens it; `targets.shoulder` "dropped" | set in |
-| neckline | `targets.neckline`: {"style": "crew" or "round" or "v", "width": m seam to seam, "depth": m down the front}; a depth of your own also needs `ops` [{"op": "neckline", "front": metres deeper than the crew's}]; `neckband_width` | the bare neck seam (no collar yet) |
+| neckline | `targets.neckline`: {"style": "crew" or "round" or "v", "width": m seam to seam, "depth": m down the front}; a depth of your own also needs `ops` [{"op": "neckline", "front": metres deeper than the crew's}]; `neckband_width`. Cut to the base of the neck a neckband stands up like a mock collar: `widen` (m each side) lays it on the slope | the bare neck seam (no collar yet) |
 | cuff | hemmed | `details.cuff`: barrel, french |
 | hem | `targets.hem_shape`: straight, curved | `details.hem`: shirttail, straight_double |
 | cloth | `fabric`: jersey, rib_knit, french_terry | `fabric`: cotton_shirting, oxford, linen |

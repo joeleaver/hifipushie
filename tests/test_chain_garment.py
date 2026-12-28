@@ -134,7 +134,8 @@ def test_only_path_for_clothes():
     a sim, what read their results) are deleted, not gated: no tool, no guide section, no switch that brings them back."""
     for q in ("make a shirt", "fit a garment", "dress the character", "drape a jacket on the body", "clothes", "simulate cloth"):
         t = server.find_tool(q, limit=8)
-        assert "Clothes: garment_plan" in t and "chain_garment" in t, (q, t)  # (T4: a garment starts at its reading)
+        # (T4: a garment starts at its reading; a shirt at the one-step tool, which says where its collar goes)
+        assert "garment_plan" in t and ("dress_build" if q == "make a shirt" else "chain_garment") in t, (q, t)
         names = re.findall(r"^\d+\. (\w+) ", t, re.M)
         assert not set(names) & set(REMOVED), (q, names)
     full = server.find_tool("")
@@ -142,7 +143,7 @@ def test_only_path_for_clothes():
         assert not re.search(r"\b" + g + r"\b", full)
     assert "chain_garment" in full
     ins = server.mcp.instructions
-    assert "chain_garment" in ins and not any(g in ins for g in REMOVED)
+    assert "chain_garment" in ins and not any(re.search(r"\b" + g + r"\b", ins) for g in REMOVED if g != "dress") and "dress(" not in ins
     for g in REMOVED:
         assert g not in mcp_app._TOOLS and not hasattr(server, g), g
         with pytest.raises(ValueError, match="no tool"):

@@ -39,7 +39,7 @@ topic="terrain": the terrain vocabulary (landscapes and game levels in a level d
 basins, passes, canyons, sites, routes, walls, cover, intent checks), for set_terrain and the other terrain tools.
 topic="hair": hair from a description of the hairstyle: realistic strand grooms (tied with tie_hair, loose with
 groom_hair), short cuts as shells, game export (export_asset; export_hair is the hair alone); topic="hair_locks": stylised sculpted locks.
-topic="dress": a tee or a shirt body without its collar in one step (dress_build, dress_look); topic="cloth": every other garment: garment_plan -> body_tape -> draft_pattern -> chain_garment ->
+topic="tee": a tee or a shirt body without its collar in one step (dress_build, dress_look); topic="cloth": every other garment: garment_plan -> body_tape -> draft_pattern -> chain_garment ->
 garment_details -> look_chain -> export_garment; garment_record shows every step.
 topic="skin": human skin the way character artists texture it, in stages (base tone, colour zones, large
 features, fine features, micro detail, cosmetics, shading check), with skin, look_skin and skin_reference.
