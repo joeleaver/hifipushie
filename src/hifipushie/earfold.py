@@ -8,7 +8,11 @@ heads solved from the class mean: none).
 `unfold(c)`: a head whose ears do not cross comes back unchanged. Otherwise the ears' INNER shape (what is left of each
 ear after the best affine move of GNM's mean ear: its size, place and tilt are kept) is eased towards the mean ear's,
 SHARE_STEP at a time, until nothing crosses, then one step further so the folds do not touch. The rest of the head's skin
-is held in the same least squares: Tess's face moved 0.08 mm on average, the ears 1.1 mm."""
+is held in the same least squares: Tess's face moved 0.08 mm on average, the ears 1.1 mm.
+
+The two ears cross independently, but GNM's components move them alike: easing only one moved the other as far, within 4 %
+(11 heads at 2 sd), and with the other held 100 x harder the one stayed crossed at the full share in 3 heads of 4, 1e4 x in all 4.
+So one ear alone cannot be opened; `after_move(c0, c)`, for a move made by hand, decides ear by ear and says what it did."""
 from __future__ import annotations
 
 import numpy as np
@@ -80,6 +84,14 @@ def crossing(c) -> int:
     return len(crossings(ears(c), _space()["F"]))
 
 
+def crossing_each(c) -> dict:
+    """`crossing` ear by ear: {"left", "right"} (the head's own left, +X)."""
+    s = _space()
+    P = crossings(ears(c), s["F"])
+    n = int(s["left"][s["F"][P[:, 0], 0]].sum())    # (the ears are a head apart: a pair is always within one)
+    return {"left": n, "right": len(P) - n}
+
+
 def unfold(c) -> tuple:
     """(identity, report): report is None where no ear crosses itself (the identity is then c's own values), else
     {"crossing", "left", "share", "ear_mm", "say"}."""
@@ -118,9 +130,29 @@ def unfold(c) -> tuple:
 
 
 def after_move(c0, c) -> tuple:
-    """unfold(c), but only where the move from c0 to c shut an ear that was open: a head that came with a crossed ear
-    keeps it (a pair more or less from an unrelated move would otherwise rewrite the whole ear)."""
+    """(identity, report) of a move from c0 to c, judged ear by ear: only an ear that was open in c0 and is crossed in c is
+    this move's to open. Easing cannot be kept to one ear (module docstring), so: the other ear was open too: unfold(c),
+    both eased; it came already crossed: c as it is, and said, as opening the one would rewrite the other as much.
+    report: None where the move shut no ear, else unfold's with "shut" (the ears the move shut) and "ears" ({ear: pairs}
+    in the identity returned)."""
     c = np.asarray(c, float)
-    if not crossing(c) or crossing(c0):
+    was, now = crossing_each(c0), crossing_each(c)
+    shut = [k for k in now if now[k] and not was[k]]
+    if not shut:
         return c, None
-    return unfold(c)
+    pairs = lambda n: " and ".join(f"the {k} ear ({n[k]} crossing pairs of triangles)" for k in n if n[k])
+    say = f"EARS: this step shut the inner folds of {pairs({k: now[k] for k in shut})}: "
+    old = [k for k in was if was[k]]
+    if old:
+        n = sum(now.values())
+        return c, {"crossing": n, "left": n, "share": 0.0, "ear_mm": 0.0, "shut": shut, "ears": now,
+                   "say": say + f"left as it is, because the {old[0]} ear came already crossed and GNM moves both ears alike (opening one "
+                          "rewrites the other as much): look at the ears, or take a smaller move"}
+    q, rep = unfold(c)
+    left = crossing_each(q)
+    if not rep["share"]:
+        say += "easing their shape does not open them, left as they were: look at the ears, or take a smaller move"
+    else:
+        say += (f"the inner shape of both ears (GNM moves them alike) was eased {100 * rep['share']:.0f} % towards GNM's mean ear "
+                f"({rep['ear_mm']:.1f} mm on average); " + (f"still crossed: {pairs(left)}: look at the ears" if any(left.values()) else "both are open"))
+    return q, {**rep, "shut": shut, "ears": left, "say": say}

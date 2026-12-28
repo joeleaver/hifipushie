@@ -1,4 +1,6 @@
 """earfold: an ear that passes through itself is opened, and nothing else of the head moves."""
+import functools
+
 import numpy as np
 import pytest
 
@@ -69,30 +71,91 @@ def test_opening_an_ear_stays_within_what_heads_do():
         assert rep["left"] == 0 and np.abs(q).max() < np.abs(c).max() + 0.5
 
 
-def _shut_and_open():
+@functools.lru_cache
+def _one_shut():
+    """(open head, the same with only its left ear crossed)"""
     bad = 2.0 * np.random.default_rng(4).normal(size=170)
     good, _ = earfold.unfold(bad)
-    assert earfold.crossing(good) == 0 < earfold.crossing(bad)
-    return bad, good
+    each = earfold.crossing_each(bad)
+    assert earfold.crossing(good) == 0 and each["left"] == earfold.crossing(bad) > 0 == each["right"]
+    return good, bad
 
 
 @need_gnm
-def test_a_move_that_shuts_an_ear_opens_it_again_and_an_old_fault_is_left_alone():
-    bad, good = _shut_and_open()
-    q, rep = earfold.after_move(good, bad)
-    assert earfold.crossing(q) == 0 and rep["crossing"] == earfold.crossing(bad)
+def test_crossings_are_counted_ear_by_ear():
+    bad = _one_shut()[1]
+    both = earfold.crossing_each(1.05 * bad)
+    assert both["left"] and both["right"] and sum(both.values()) == earfold.crossing(1.05 * bad)
+    right = earfold.crossing_each(2.0 * np.random.default_rng(12).normal(size=170))
+    assert right["right"] > 0 == right["left"]
+    g = base_identity._gnm_data()                   # "left" is GNM's own left
+    x = np.asarray(g["template_vertex_positions"], float)[:, 0]
+    assert x[np.asarray(g["groups"]["left_orbital_region"], float) > .5].mean() > 0
+
+
+@need_gnm
+def test_easing_one_ear_alone_moves_the_other_as_much():
+    """Why after_move leaves a newly shut ear beside an old fault: if this ever fails, open the one ear instead."""
+    s, bad = earfold._space(), _one_shut()[1]
+    m = s["left"]
+    A = np.c_[s["mean"][m], np.ones(int(m.sum()))]
+    V = earfold.ears(bad)
+    inner = np.zeros_like(V)
+    inner[m] = V[m] - A @ np.linalg.lstsq(A, V[m], rcond=None)[0]
+    d = np.linalg.norm(earfold.ears(bad - s["G"] @ inner.ravel()) - V, axis=1)
+    assert d[~m].mean() > 0.9 * d[m].mean()
+
+
+@need_gnm
+def test_a_move_that_shuts_one_ear_or_both_opens_them_again():
+    good, bad = _one_shut()
+    for c, shut in ((bad, ["left"]), (1.05 * bad, ["left", "right"])):
+        q, rep = earfold.after_move(good, c)
+        assert earfold.crossing(q) == rep["left"] == 0 and rep["ears"] == {"left": 0, "right": 0}
+        assert rep["shut"] == shut and rep["crossing"] == earfold.crossing(c) and (q == earfold.unfold(c)[0]).all()
+        assert [k for k in ("left", "right") if f"the {k} ear (" in rep["say"]] == shut and "both are open" in rep["say"]
     q, rep = earfold.after_move(bad, good)
     assert rep is None and (q == good).all()
-    worse = next(x for x in (bad * k for k in (1.05, 1.1, 1.2, 1.4)) if earfold.crossing(x) > earfold.crossing(bad))
-    q, rep = earfold.after_move(bad, worse)         # more pairs than before, but the fault was there: not this move's to open
-    assert rep is None and (q == worse).all()
+
+
+@need_gnm
+def test_an_ear_that_came_crossed_is_not_eased_by_another_move():
+    one, both = (2.0 * np.random.default_rng(i).normal(size=170) for i in (12, 14))
+    assert earfold.crossing_each(one)["left"] == 0 and all(earfold.crossing_each(both).values())
+    for c0 in (one, both):
+        c = 1.05 * c0
+        assert earfold.crossing(c) > earfold.crossing(c0)             # a few pairs more, in an ear that had them
+        q, rep = earfold.after_move(c0, c)
+        assert rep is None and (q == c).all()
+
+
+@need_gnm
+def test_an_ear_shut_beside_one_that_came_crossed_is_said_and_left():
+    bad = _one_shut()[1]
+    c = 1.05 * bad
+    q, rep = earfold.after_move(bad, c)
+    assert (q == c).all() and rep["shut"] == ["right"] and rep["ears"] == earfold.crossing_each(c)
+    assert rep["left"] == rep["crossing"] == earfold.crossing(c) and rep["share"] == 0
+    assert f"shut the inner folds of the right ear ({rep['ears']['right']} " in rep["say"]
+    assert "the left ear came already crossed" in rep["say"] and "eased" not in rep["say"]
+
+
+@need_gnm
+def test_ears_the_move_shut_that_cannot_be_opened_are_said(monkeypatch):
+    c = 2.0 * np.random.default_rng(6).normal(size=170)
+    q, rep = earfold.after_move(np.zeros(170), c)
+    assert rep["ears"] == earfold.crossing_each(q) and 0 < sum(rep["ears"].values()) == rep["left"] < rep["crossing"]
+    assert f"still crossed: the left ear ({rep['ears']['left']} " in rep["say"] and "both are open" not in rep["say"]
+    monkeypatch.setattr(earfold, "crossing", lambda x: 9)             # easing that changes nothing
+    q, rep = earfold.after_move(np.zeros(170), c)
+    assert (q == c).all() and "left as they were" in rep["say"] and "eased" not in rep["say"]
 
 
 @need_gnm
 def test_a_hand_step_opens_the_ear_it_shut_and_says_so(tmp_path, monkeypatch):
     """The whole step, from the move to its text; only files, the pictures' tables and the sculpt solve are stood in for."""
     from hifipushie import blockin, blockin_models, blockin_steps, gnm_controls_sculpt, store
-    bad, good = _shut_and_open()
+    good, bad = _one_shut()
 
     def run(start, end):
         specs = {"a": {"base": {"head": {"attach": "native"}}}}
@@ -110,6 +173,9 @@ def test_a_hand_step_opens_the_ear_it_shut_and_says_so(tmp_path, monkeypatch):
             return blockin.identity(specs["b"]), blockin_steps.step_text(rep)
 
     c, text = run(good, bad)
-    assert earfold.crossing(c) == 0 and "EARS: the inner folds passed through each other" in text
-    c, text = run(bad, 1.05 * bad)
-    assert np.allclose(c, 1.05 * bad, atol=1e-3) and "EARS" not in text
+    assert earfold.crossing(c) == 0 and "EARS: this step shut the inner folds of the left ear" in text
+    c, text = run(bad, 1.05 * bad)                  # the left ear came crossed: the right one is said, neither is eased
+    assert np.allclose(c, 1.05 * bad, atol=1e-3) and "EARS: this step shut the inner folds of the right ear" in text
+    old = 2.0 * np.random.default_rng(12).normal(size=170)           # one ear came crossed, the move shuts none
+    c, text = run(old, 1.05 * old)
+    assert np.allclose(c, 1.05 * old, atol=1e-3) and "EARS" not in text
