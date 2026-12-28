@@ -52,9 +52,13 @@ def test_an_ear_that_cannot_be_opened_is_said(monkeypatch):
     c = 2.0 * np.random.default_rng(6).normal(size=170)
     q, rep = earfold.unfold(c)
     assert 0 < rep["left"] < rep["crossing"] and rep["left"] == earfold.crossing(q) and "look at the ears" in rep["say"]
-    monkeypatch.setitem(earfold._space(), "G", np.zeros_like(earfold._space()["G"]))       # easing that opens nothing: left alone
-    q, rep = earfold.unfold(c)
-    assert (q == c).all() and rep["left"] == rep["crossing"] == earfold.crossing(c) and "look at the ears" in rep["say"]
+    n = rep["crossing"]
+    for worse in (0, 5):                            # easing that changes nothing, and easing that only adds crossings
+        with monkeypatch.context() as m:
+            m.setattr(earfold, "crossing", lambda x: n + worse * bool((x != c).any()))
+            q, rep = earfold.unfold(c)
+        assert (q == c).all() and rep["left"] == rep["crossing"] == n and rep["share"] == 0 and rep["ear_mm"] == 0
+        assert "left as they were" in rep["say"] and "eased" not in rep["say"]
 
 
 @need_gnm
