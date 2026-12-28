@@ -115,3 +115,12 @@ def unfold(c) -> tuple:
     say = (f"EARS: the inner folds passed through each other ({n0} crossing pairs of triangles: a dark slit); their inner shape was eased "
            f"{100 * share:.0f} % towards GNM's mean ear ({mm:.1f} mm on average)" + ("" if not n1 else f"; {n1} pairs still cross: look at the ears"))
     return q, {"crossing": n0, "left": n1, "share": share, "ear_mm": mm, "say": say}
+
+
+def after_move(c0, c) -> tuple:
+    """unfold(c), but only where the move from c0 to c made the ears cross more than they did: a head that came with a
+    crossed ear is not changed by a move that has nothing to do with it."""
+    n = crossing(c)
+    if not n or n <= crossing(c0):
+        return np.asarray(c, float), None
+    return unfold(c)

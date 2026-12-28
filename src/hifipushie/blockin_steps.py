@@ -165,6 +165,10 @@ def step(src: str, moves: dict, out: str | None = None, seen: str = "", why: str
     if "hooding" in (moves or {}):
         from . import gnm_fold
         hood = [gnm_fold.read_text(gnm_fold.read(gnm_fold.vertices(x))) for x in (c0, c)]
+    ear = None
+    if moves and _identity is None:   # (a move on the face couples into the ears and can shut an open fold)
+        from . import earfold
+        c, ear = earfold.after_move(c0, c)
     if _identity is not None:   # (solved steps: blockin_eyes_solve.eye_step) the identity given, head keys set / cleared
         c = np.asarray(_identity, float)
     for k, v in (_head_set or {}).items():
@@ -241,7 +245,7 @@ def step(src: str, moves: dict, out: str | None = None, seen: str = "", why: str
         raise ValueError(f"feature: one of {', '.join(blockin.FEATURES)}")
     entry = {"round": rnd, "from": src, "to": out, "moves": moves, "cameras": cameras, "camera_moves": cam_moves,
              "feature": feature, "seen": seen, "why": why, **({"designed": designed} if designed else {}),
-             **({"sculpt": sculpts} if sculpts else {}), **({"hooding": hood} if hood else {}),
+             **({"sculpt": sculpts} if sculpts else {}), **({"ears": ear["say"]} if ear else {}), **({"hooding": hood} if hood else {}),
              **({"neck": {"girth0": neck["girth0"], "girth": neck["girth"], "cost": neck["cost"], "moved": neck["moved"]}} if neck else {}),
              "c_norm": round(float(np.linalg.norm(c)), 3), "read": read,
              "coupled": [[k, round(float(x), 2)] for k, x in moved],
@@ -516,6 +520,8 @@ def step_text(rep: dict) -> str:
         s.append(f"{k} {v['mm']:+g} mm: |dc| {v['cost']:.2f} (macros held"
                  + (f"; let go as the target itself: {', '.join(v['released'])}" if v["released"] else "")
                  + f"; the face's skin beyond 6 mm of the zone moves {v['outside_mm']:.2f} mm rms)")
+    if e.get("ears"):
+        s.append(e["ears"])
     if e.get("neck"):
         n_ = e["neck"]
         s.append(f"neck girth (GNM's own mm, at its narrowest): {1e3 * n_['girth0']:.0f} -> {1e3 * n_['girth']:.0f}; |dc| {n_['cost']:.2f}; "
