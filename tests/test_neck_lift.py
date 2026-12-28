@@ -48,15 +48,30 @@ def test_the_neck_grows_by_the_lift_and_the_head_stays(kind):
     assert folds(n1, n2) <= folds(*(np.cross(X0[:, j] - X0[:, 0], X0[:, j + 1] - X0[:, 0]) for j in (1, 2)))
 
 
-def test_the_skin_at_the_pit_goes_down_with_the_shoulders():
+def _front_off(a, b):
+    """How far the skin over the breastbone of b lies from a's, both seen from their own pit of the throat (m, mean)."""
+    i = np.r_[0, np.cumsum(a["S"])[:-1]][a["S"] == 4]
+    Q = a["L"][i[:, None] + np.arange(4)]
+    T = np.r_[Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]
+    X = b["P"][:b["n_mh"]] - b["pit"]
+    X = X[(np.abs(X[:, 0]) < 0.06) & (X[:, 1] < 0.02) & (X[:, 2] < 0) & (X[:, 2] > -0.05)]
+    assert len(X) > 10
+    return float(np.linalg.norm(onemesh_native._closest(X, a["P"] - a["pit"], T)[0] - X, axis=1).mean())
+
+
+def test_the_skin_at_the_pit_goes_down_with_the_shoulders(monkeypatch):
     """The neck base is laid on a STRETCHED bib: without that the skin rode up with the head."""
-    def front(t):  # the midline skin's height under the crown where the chest is 15 mm in front of the pit
-        P = t["P"][:t["n_body"]]
-        m = P[(np.abs(P[:, 0]) < 0.012) & (P[:, 1] < t["pit"][1] + 0.03) & (P[:, 2] > t["pit"][2] - 0.1)]
-        o = np.argsort(m[:, 1])
-        return float(t["P"][:, 2].max() - np.interp(t["pit"][1] - 0.015, m[o, 1], m[o, 2]))
     a, b = (onemesh_head.template(_b("man", x)) for x in (None, LIFT))
-    assert front(b) - front(a) > 0.6 * LIFT
+    keep = dict(onemesh._CACHE)
+    monkeypatch.setattr(onemesh_head, "_stretched", lambda V, lift: V)
+    onemesh._CACHE.clear()
+    try:
+        c = onemesh_head.template(_b("man", LIFT))
+    finally:
+        onemesh._CACHE.clear()
+        onemesh._CACHE.update(keep)
+    good, rode = _front_off(a, b), _front_off(a, c)
+    assert good < 0.002 and rode > 2 * good, (good, rode)
 
 
 def test_the_report_reads_the_lift_and_no_key_is_no_change():
@@ -84,3 +99,20 @@ def test_a_stale_pinned_arm_is_put_back_on_its_body():
     got = {n: np.asarray(j["pos"]) for n, j in out["joints"].items()}
     assert np.allclose(got["shoulder.L"], K["shoulder.L"], atol=1e-4) and np.allclose(got["knee.L"], K["knee.L"], atol=1e-4)
     assert np.allclose(got["cuff.L"] - got["wrist.L"], [0.01, 0, 0], atol=2e-4)
+
+
+def test_a_sleeve_end_follows_an_arm_that_is_not_pinned():
+    base = _b("man")
+    J = onemesh_head.template(base)["J"]
+    end = 0.55 * J["shoulder.L"] + 0.45 * J["elbow.L"]
+    spec = {"base": base, "joints": {"tee_sleeve.L": {"pos": end.tolist()}, "ear.L": {"pos": (J["head"] + [0.07, 0, 0.05]).tolist()}}}
+    out = shoulderdrop.proportion(spec, neck_lift=LIFT, shoulder_drop=12.0)
+    K = onemesh_head.template(out["base"])["J"]
+    for n, by in (("tee_sleeve.L", "shoulder.L"), ("ear.L", "head")):
+        d = np.asarray(out["joints"][n]["pos"]) - spec["joints"][n]["pos"]
+        assert np.allclose(d, K[by] - J[by], atol=2e-4), n
+
+
+def test_a_head_that_is_not_native_refuses_the_lift():
+    with pytest.raises(ValueError, match="native"):
+        shoulderdrop.proportion({"base": {"body": {"source": "human", **BODIES["man"]}, "head": {}}}, neck_lift=LIFT)

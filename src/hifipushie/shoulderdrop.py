@@ -69,7 +69,8 @@ def proportion(spec: dict, shoulder_drop: float | None = None, neck_lift: float 
     overrule the template's, so the keys alone would leave them, and the skin warped to them, where they were. An
     arm moves whole, its shoulder ONTO the template's (a pinned shoulder 13 mm over its body, left from an earlier
     body, was a hump beside Garrett's neck); a leg joint by its own joint's move; a joint of the spec's own (a
-    sleeve's end) with the pinned joint nearest it."""
+    sleeve's end) with the body's joint nearest it, pinned or not. Setting a value back to 0 undoes it, but for a
+    stale shoulder: that stays on its body."""
     import copy
 
     from . import onemesh, onemesh_head
@@ -90,10 +91,10 @@ def proportion(spec: dict, shoulder_drop: float | None = None, neck_lift: float 
             move[n] = b[sh] - pins.get(sh, a[sh])
         elif n in a:
             move[n] = b[n] - a[n]
-    known = [n for n in move if n in a]
     for n in set(pins) - set(move):
-        near = min((k for k in known if k[-2:] == n[-2:]), key=lambda k: float(np.linalg.norm(pins[k] - pins[n])), default=None)
-        move[n] = move[near] if near else np.zeros(3)
+        near = min((k for k in a if k[-2:] == n[-2:] or k[-2:] not in (".L", ".R")),
+                   key=lambda k: float(np.linalg.norm(pins.get(k, a[k]) - pins[n])))
+        move[n] = move.get(near, b[near] - a[near])
     for n, d in move.items():
         out["joints"][n]["pos"] = [round(float(x), 4) for x in pins[n] + d]
     return out

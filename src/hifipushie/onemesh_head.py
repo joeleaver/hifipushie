@@ -113,6 +113,8 @@ def head_desc(base: dict) -> dict:
         hd.pop("seed", None)  # (it is in the identity now)
     if user.get("attach") == "native":  # (headbody) GNM's head as GNM makes it; the body is fitted to it
         return _native_desc(base, hd, params)
+    if user.get("neck_lift"):
+        raise ValueError('base.head.neck_lift: only a head with attach "native" is seated by it')
     if user.get("attach") not in (None, "body"):
         raise ValueError('base.head.attach: "native" (GNM\'s head untouched at its own size, the body fitted) or "body" (default)')
     from . import humanstyle
