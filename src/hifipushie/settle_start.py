@@ -1,5 +1,6 @@
 """The fitted garment (pattern_form.on_form) as the solver gets it: `start(res, g)`. `clear` moves it out to the solver's
-standoff from the body, sewn ends together, opens cloth the fit squeezed on itself or pushed through its neighbour
+standoff from the body, sewn ends together, makes each stiff band closed round a limb again as the smooth band it is
+(settle_band), opens cloth the fit squeezed on itself or pushed through its neighbour
 (settle_open), and keeps overlapping fronts in order. The pattern gate reads this same start (pattern_gate_start), so what
 is judged is what is simulated.
 
@@ -112,11 +113,14 @@ def unsure(M: dict, X: np.ndarray, g: dict, made=()) -> tuple[int, np.ndarray, n
 def clear(M: dict, X: np.ndarray, body, g: dict, made=()) -> tuple[np.ndarray, dict, dict]:
     """(X off the body by `standoff` + SPARE with every lap's over piece at least the contact gap outside its under piece,
     {closure: {"before_mm", "after_mm": the lap's least signed gap, "crossing", "rounds"}}, settle_open.relax's report).
-    `made`: the stiff pieces (cloth.made_pieces), which keep the shape the fit gave them where cloth is opened."""
-    from . import cloth, settle_open
+    `made`: the stiff pieces (cloth.made_pieces), which keep their shape where cloth is opened; the report's "bands" says
+    how each one that closes round a limb was built (settle_band.place)."""
+    from . import cloth, settle_band, settle_open
     F, pid, names = np.asarray(M["F"], np.int64), np.asarray(M["piece"]), list(M["names"])
     X = off_body(M, X, body, standoff(g) + SPARE)
+    X, bands = settle_band.place(M, X, body, standoff(g) + SPARE, made)
     X, opened = settle_open.relax(M, X, body, standoff(g) + SPARE, float(dict(g.get("zozo") or {}).get("stitch_gap", 0.002)), made)
+    opened["bands"] = bands
     X, rep = X.copy(), {}
     laps = [(c.get("name", c["over"]), names.index(c["over"]), names.index(c["under"])) for c in M.get("closures") or []
             if c.get("over") != c.get("under") and c.get("over") in names and c.get("under") in names]

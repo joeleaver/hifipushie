@@ -96,6 +96,8 @@ def relax(M: dict, X: np.ndarray, body, gap: float, stitch_gap: float = 0.002, m
         seed[E_.ravel()] = True
         seed[T_.ravel()] = True
         free |= (_rings(seed, E, join) & loose) | (_rings(own, E, join) & ~loose)
+        # (cloth sewn to a stiff piece that stays keeps its seam: moved alone it opened a cuff's by 8 mm)
+        free &= ~np.isin(join, join[~loose & ~free])
         Y = _lengths(Y, F, E, lo, hi, free, near, join, bV, bT, gap, crossed)
         near, E_, T_ = look(Y)
         rep["rounds"] = r + 1

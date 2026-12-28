@@ -4,8 +4,7 @@ STATE (2026-12-28): M0 done, Joe picked start B (the fitted start; A dropped). M
 two sims of two used. It reads as a real shirt; two blind judges split 1-1 against the 28 Oct shirt's body, both "slight",
 each choosing the shirt shown second: no worse, not clearly better. Waiting for Joe's verdict on the sheet.
 Joe then said: keep the plan's order, the blind repeat first, the collar third. M2's tools are built (branch unjam-m2).
-NEXT: the cuffs (below: crumpled by the fit, a stiff piece keeps it), run bin/suite, land; then the blind repeat: one agent, only
-the MCP, a tee and a shirt body.
+NEXT: run bin/suite, land; then the blind repeat: one agent, only the MCP, a tee and a shirt body.
 
 ## M2 tools: dress_build, dress_look (guide(topic="tee"); proof: /mnt/data/hifipushie/unjam_m2/smoke/)
 - Flow: dress_job (job, key, record) -> flat gate -> fit -> start gate -> dress_settle -> dress_facts -> dress_answer; dress_look.
@@ -20,9 +19,16 @@ the MCP, a tee and a shirt body.
   solver reads it, in double AND float (settle_scan, row start_unsure: a pair 1e-9 m off an edge passed the scene check and
   stopped a shirt's sim). On the 7 stored real fits (3 tees, 4 shirts) every one now passes the start gate; largest move 9-30 mm.
 - Open: a tee sleeve with biceps_ease 0.12 or 0.20 comes out of the FIT tangled (505 and 1502 crossings): on_form, not the start.
-- The guide's shirt through the tool (m2_review_shirt, 2026-12-28; pictures unjam_m2/fix/m2_review_shirt_shirt_*.png): settled; body
-  710 mm (asked 710), sleeve 505 (502), stretch p99 under 5 %, 299 spots opened, 0.05 mm a frame. The body reads as a shirt; the
-  CUFFS are crumpled: the fit gives them folds of 35 degrees (p95), opening the crossings 48-73, and a made piece rests as it starts.
+- The guide's shirt through the tool (m2_review_shirt, 2026-12-28; pictures unjam_m2/bandfix/m2_review_shirt_shirt_*.png): settled;
+  body 710 mm (asked 710), sleeve 505 (502), stretch p99 under 4 %, 0.02 mm a frame. It reads as a shirt with real cuffs.
+- CUFFS (C547): a made piece closed round a limb is BUILT for the start (settle_band: rolled from its flat pattern, lapped on its
+  button, the sleeve brought to it), not repaired. The crumpling had two causes besides the fit: Simon's slit was sewn shut while the
+  button lapped the cuff (now a closure of kind "lap"), and 33 mm of ease where that arm needs 45 (cuffEase 0.2 -> 0.3).
+  Folds p95, L / R: start 48 / 73 -> 18 / 21 degrees, settled 66 / 81 -> 31 / 39; edges within 5 % of the pattern.
+- Open on that shirt: one crease (up to 69 degrees) in each cuff opposite its button, in from the sleeve seam: the sim makes it, the
+  start has none; the cuff starts 20-24 mm up the arm from the fit and the sleeve bunches in a ledge above it; skin shows at some
+  seams, 3-5.6 mm at the shoulder point and up to 4 at the cuff: more than the solver's 2 mm stitch gap, so not only unwelded.
+- settle_band is for any closed made piece; only cuffs have been through a sim. A collar band is tested on made-up cones only.
 - A job is keyed on the content of the code it comes from (dress_job.FIT_CODE, BUILD_CODE): editing those files starts new builds.
 - Not run: any second body past the flat gate, export of a settled garment (there is none yet: the tools say so).
 

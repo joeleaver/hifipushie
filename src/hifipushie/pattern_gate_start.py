@@ -28,6 +28,16 @@ SEAM_OPEN_MM = 10.0  # a fit ends with its seams shut (the M0 tee 0.0 mm; the wo
 # collar, 4.6: pattern_form); a side sewn back to front or a sleeve off its armhole stands centimetres open
 
 
+def band_row(nm: str, b: dict) -> dict:
+    """Whether a stiff band closed round a limb starts as a band (settle_band.place's report on it)."""
+    from . import settle_band as sb
+    ok, why = b["built"] and sb.smooth(b), b.get("why", "")
+    return row(f"start_band_{nm}", "PASS" if ok else "FAIL", {k: v for k, v in b.items() if k != "why"},
+               f"a smooth band at its pattern's lengths: folds under {sb.FOLD_DEG:.0f} deg (p95), edges within {sb.LENGTH_PCT:.0f} %",
+               "" if ok else "a stiff piece rests as it starts, so it would stay crumpled: " + (why or "it came out folded or stretched")
+               + (". Give it more room round (a shirt cuff: pattern.options.cuffEase)" if "to go round" in why else ""))
+
+
 def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
     """The fitted start as a job would hand it to ZOZO (settle_start.start, the settle's own step: off the body, crushed
     cloth opened, laps in order), then cloth_job.preflight's reads. lifts: the job gives over-stretched vertices a local
@@ -66,6 +76,7 @@ def start_rows(res: dict, g: dict, lifts: bool = False) -> list:
     out.append(row("start_opened", "INFO", {"spots": opened["spots"], "left": opened["left"], "vertices": opened["moved"],
                                             "most_mm": opened["moved_mm"]}, None,
                    "cloth the fit crushed or pushed through cloth was opened before the sim" if opened["spots"] else ""))
+    out += [band_row(nm, b) for nm, b in (opened.get("bands") or {}).items()]
     lim = cloth.strain_limit_of(g)
     arrays = dict(X=X, F=F, uv=np.asarray(M["uv"], float), piece=piece, sew=sew,
                   stitch=np.asarray(M["stitch"], np.int64).reshape(-1, 2), bodyV=bV, bodyT=bT)
