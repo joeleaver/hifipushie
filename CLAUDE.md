@@ -92,5 +92,5 @@ OpenBLAS is capped at 4 threads in `__init__.py`.
 - Threads hard: docs/state/threads_hard.md -> codified.md C235
 - Chain garment: docs/state/collar_outline.md -> codified.md C259-C264
 - Garment steps: docs/state/garment_steps.md
-- Test suite, organic, disk, drape first (PARKED): docs/state/{test_suite,organic_passes,disk,drape_first}.md
+- Tests, organic, disk, drape first (PARKED): docs/state/{test_suite,organic_passes,disk,drape_first}.md
 - No state page: grep docs/notes/<thread>.md.
