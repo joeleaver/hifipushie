@@ -215,23 +215,30 @@ def _blockin_sheet(name: str, save: str | None, views: list | None = None, table
 def block_in_start(name: str, refs: str | list[dict], sex: str | float | None = None, age: float | None = None,
                    body: dict | None = None, ethnicity: str | dict | None = None,
                    cameras: str = "keep", replace: bool = False, save: str | None = None, expression: bool = False,
-                   carry: bool = False):
+                   carry: bool = False, start: str = "mean"):
     """THE DEFAULT START for a person's head from pictures: their body, GNM's class mean for the sex on a GNM-NATIVE
     head (true base, GNM's eyeball / mouth, its own size; the body fitted), nothing of ours on its surface (the reply
     names what was dropped), the cameras, the first look + table. refs = the pictures: a views list [{"image": path,
     "yaw": deg, "lens_mm": mm}, ...] (check_references first) or a one-mesh human with fitted references; sex, age,
     body (base.body keys; nothing reads a body from pictures), ethnicity (a GNM class or a blend {class: weight};
-    default the pooled mean), cameras, carry, replace, save, expression. Details: guide(topic="block_in_start")."""
+    default the pooled mean), cameras, carry, replace, save, expression. start="google" (on trial): Google's photo fit of
+    these pictures in place of the class mean. Details: guide(topic="block_in_start")."""
     from . import blockin_models
     e = blockin_models.start(name, _spec_arg(refs) if isinstance(refs, str) and refs.strip().startswith("[") else refs, sex=sex,
                  age=age, body=body, ethnicity=ethnicity, cameras=cameras, replace=replace,
-                 expression=expression, carry=carry)
+                 expression=expression, carry=carry, start_from=start)
     s = e["start"]
     out = _blockin_sheet(name, save)
     head = ("GNM-NATIVE head (true base, GNM's eyeball / mouth / teeth, GNM's own size; the body fitted)" if s["attach"] == "native"
             else f"body-carried head, gnm_base {s['gnm_base']:.2f}")
-    txt = (f"started {name}: {s['sex']} class mean{' (' + s['ethnicity'] + ')' if s['ethnicity'] else ''}, age {s['age']:g}, "
+    g = s.get("google")
+    txt = (f"started {name}: {s['sex']} " + ("from Google's photo fit" if g else f"class mean{' (' + s['ethnicity'] + ')' if s['ethnicity'] else ''}")
+           + f", age {s['age']:g}, "
            f"{head}, cameras {s['cameras']}, |c| {e['c_norm']:.2f}\n")
+    if g:
+        txt += (f"GOOGLE'S FIT: its points missed by {', '.join(f'{x:g}' for x in g['miss_px'])} px (median, per picture); its head size "
+                f"({100 * g['size']:+.1f} % against the class mean's) taken out: no picture reads size. A START, not a likeness: "
+                "it is weakest at the chin and cheeks. next: block_in_solve, which corrects it and reads Google's points\n")
     txt += ("DROPPED from the refs model (not GNM's, not this person's read): " + "; ".join(s["dropped"]) + "\n" if s["dropped"]
             else "DROPPED from the refs model: nothing (it had no strokes, folds, wrinkle relief or head sliders)\n")
     if s.get("carry"):
@@ -459,8 +466,8 @@ def block_in_solve(name: str, out: str | None = None, share: float = 1.0, seen: 
         raise ValueError('block_in_solve: hold = "auto" | "none"; expression = "view" | "shared" | "none"')
     if chin_points not in ("auto", "on", "off"):
         raise ValueError('block_in_solve: chin_points = "auto" | "on" | "off"')
-    if dense not in ("default", "on", "off") or detector not in ("default", "mesh", "anchors") or hair_edge not in ("default", "on", "off"):
-        raise ValueError('block_in_solve: dense = "on" | "off"; detector = "mesh" | "anchors"; hair_edge = "on" | "off" (each also "default")')
+    if dense not in ("default", "google", "on", "off") or detector not in ("default", "mesh", "anchors") or hair_edge not in ("default", "on", "off"):
+        raise ValueError('block_in_solve: dense = "on" | "off" | "google"; detector = "mesh" | "anchors"; hair_edge = "on" | "off" (each also "default")')
     rep = blockin_steps.solve_step(name, out=out, share=share, seen=seen, cameras=cameras, anchors=anchors,
                         parse={"auto": "auto", "on": True, "off": False}[parse],
                         hold={"default": blockin.SOLVE_HOLD, "auto": "auto", "none": None}[hold],
@@ -468,7 +475,7 @@ def block_in_solve(name: str, out: str | None = None, share: float = 1.0, seen: 
                         chin={"chin_lm": {"auto": "auto", "on": "xy", "off": "none"}[chin_points],
                               "size": {"held": True, "free": False, "iris": "iris", "iris_pin": "iris_pin"}[size],
                               "neck": {"prior": True, "held": "held", "free": False}[neck] if isinstance(neck, str) else float(neck)},
-                        dense={"default": None, "on": True, "off": False}[dense], mp={"default": None, "mesh": True, "anchors": False}[detector],
+                        dense={"default": None, "on": True, "off": False, "google": "google"}[dense], mp={"default": None, "mesh": True, "anchors": False}[detector],
                         hair_edge={"default": None, "on": True, "off": False}[hair_edge])
     to, so = rep["entry"]["to"], rep["solve"]
     sh = _blockin_sheet(to, save, before=name)

@@ -264,7 +264,7 @@ def solve_step(src: str, out: str | None = None, share: float = 1.0, rounds: int
                cameras: str = "free", lids: bool = True, lips: bool = True, anchors: str = "differential",
                parse: bool | str = "auto", normals: bool = False, adapt: bool = True, cmax: float | None = 3.0,
                hold=blockin.SOLVE_HOLD, expression=blockin.SOLVE_EXPRESSION, jaw_lm=blockin.SOLVE_JAW_LM, report: bool = True,
-               damp: bool = True, chin: dict | None = None, dense: bool | None = None, mp: bool | None = None,
+               damp: bool = True, chin: dict | None = None, dense: bool | str | None = None, mp: bool | None = None,
                hair_edge: bool | None = None, nostrils: bool | None = None) -> dict:
     """ONE JOINT STEP (reruns, 2026-10-11): the face ruler's own solve applied whole. face_ruler_compare.compare reads every
     reference view at once (skin outlines, iris centres, the turned views' limbus) and finds the most likely identity
@@ -314,20 +314,26 @@ def solve_step(src: str, out: str | None = None, share: float = 1.0, rounds: int
         cameras = "refit"
     cam0 = None if cameras == "refit" else (rj0.get("blockin") or {}).get("cam_done")
     cam_sd = {kk: tuple(k * x for x in v) for kk, v in face_ruler.PHOTO_CAM_SD7.items()}
-    from . import denselm
-    if (face_ruler.DENSE if dense is None else dense) and denselm.available():      # the dense landmarks read perspective (distance to 5-9 %)
+    from . import denselm, googlefit
+    if dense is None and (rj0.get("blockin") or {}).get("start") == "google":
+        dense = "google"                       # a block-in started from Google's fit reads its points on every call
+    if dense == "google":       # (their distance is no better than the start's: no wider camera prior for them)
+        dense = googlefit.landmarks([v["image"] for v in rj0["views"]])
+        chin = {**googlefit.SOLVE, **(chin or {})}
+    elif (face_ruler.DENSE if dense is None else dense) and denselm.available():      # the dense landmarks read perspective (distance to 5-9 %)
         cam_sd = {kk: tuple(v[:6]) + (k * face_ruler.PHOTO_CAM_DIST_DENSE,) for kk, v in cam_sd.items()}
     b0 = rj0.get("blockin") or {}
     # (readmix) A KNOWN LENS holds its view's distance, dense or not: the prior is on the whole move since block_in_start,
     # whose fit stood at that lens
     lens_notes = []
+    hold_pc = face_ruler.PHOTO_CAM_DIST_HELD if b0.get("start") == "google" else face_ruler.PHOTO_CAM_DIST_LENS
     kinds0 = b0.get("kinds") or [face_ruler_compare.kind_of(v.get("yaw", 0)) for v in rj0["views"]]
     for v_, kk in zip(rj0["views"], kinds0):
         lm_ = face_ruler_camera.lens_known(v_)
-        if lm_ and kk in cam_sd and len(cam_sd[kk]) > 6 and cam_sd[kk][6] > face_ruler.PHOTO_CAM_DIST_LENS:
-            cam_sd[kk] = tuple(cam_sd[kk][:6]) + (face_ruler.PHOTO_CAM_DIST_LENS,)
+        if lm_ and kk in cam_sd and len(cam_sd[kk]) > 6 and cam_sd[kk][6] > hold_pc:
+            cam_sd[kk] = tuple(cam_sd[kk][:6]) + (hold_pc,)
             lens_notes.append(f"LENS: {str(v_.get('image', kk)).split('/')[-1]} was taken through a known {lm_:.0f} mm lens (35 mm equivalent): its camera's "
-                              f"distance is held to +- {face_ruler.PHOTO_CAM_DIST_LENS:g} % of the start's")
+                              f"distance is held to +- {hold_pc:g} % of the start's")
     # carried across the block-in's calls: the down-weighting the pictures needed (it may come down 15 % a call, never
     # jump), each view's kind (from its fitted camera at the first solve) and its outline reader
     relax0 = 1.0 + blockin.RELAX_KEEP * (float(b0.get("relax", 1.0)) - 1.0)

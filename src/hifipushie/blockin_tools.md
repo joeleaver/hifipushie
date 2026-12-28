@@ -24,7 +24,12 @@ block_in_step: `"gnm:<control>": amount` (identity controls) or `"sculpt:<zone>"
 
 ### `block_in_start`
 block_in_start(name, refs, sex=None, age=None, body=None, ethnicity=None, cameras="keep",
-replace=False, save=None, expression=False, carry=False): the block-in's first model.
+replace=False, save=None, expression=False, carry=False, start="mean"): the block-in's first model.
+- start: "mean" (default): GNM's class mean. "google" (ON TRIAL, opt-in): the identity Google's GNM photo fit finds in these
+  pictures, at the class mean's head size; block_in_solve is then centred on it and reads Google's 729 points by itself,
+  and a known lens (lens_mm / EXIF) is held. The cameras are always refitted. A start, not a result: Google's chin and
+  cheeks are its weak places, so solve and look as from the mean. Needs an install ($HIFIPUSHIE_GOOGLE_GNM; the refusal
+  says what is missing) and pictures stored upright; about 2 minutes the first time, then cached.
 - refs: the pictures: a views list [{"image": path, "size": [w, h], "yaw": deg, "lens_mm": mm}, ...] (yaw 0 = front,
   check_references reads the set first; lens_mm when known; "points" for a profile, which the detector can't read),
   with age / sex / body for a new body, cameras fitted on the new head. Or a one-mesh human whose pictures are

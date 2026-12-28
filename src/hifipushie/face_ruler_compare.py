@@ -69,7 +69,7 @@ def view_sanity(views: list, cameras: list) -> list:
 def reference_views(name: str, hair: bool = True, lids: bool = False, lips: bool = False, shade: bool = False,
                     anchors: str = "differential", parse: bool | str = False, normals: bool = False,
                     kinds: list | None = None, readers: list | None = None, jaw_lm=None, expr: bool = False,
-                    jaw: bool = False, chin: dict | None = None, dense: bool | None = None, mp: bool | None = None,
+                    jaw: bool = False, chin: dict | None = None, dense: bool | list | None = None, mp: bool | None = None,
                     hair_edge: bool | None = None, nostrils: bool | None = None, alar: bool | None = None) -> tuple:
     """A block-in model's reference pictures as the ruler's views: per picture its fitted camera, the skin's own
     outline where the picture has one (a profile in front of a plain background: blockin_look.profile_contour; any view's
@@ -203,7 +203,7 @@ def reference_views(name: str, hair: bool = True, lids: bool = False, lips: bool
             extras.append(_shade_obs)
         if face_ruler.DENSE if dense is None else dense:      # our own dense landmarks (absolute; the picture is read ONCE per call)
             try:
-                pred = dense_predict(head, view)
+                pred = dense[vi] if isinstance(dense, list) else dense_predict(head, view)      # (a list = one reading per view, made already)
                 if pred is None:
                     notes.append(f"{view['name']}: dense landmarks asked for, but no trained network is set up")
                 else:
@@ -226,7 +226,7 @@ def compare(name: str, rounds: int = 3, cam_sd=face_ruler.PHOTO_CAM_SD7, hair: b
             parse: bool | str = False, normals: bool = False, cam_first: int = 0, adapt: bool = False, cam_reset: bool = True,
             cam_done0=None, cmax: float | None = None, relax0: float = 1.0, hold=None, held0=None, expr: bool | str = False,
             expr_sd: float | None = None, kinds: list | None = None, readers: list | None = None, jaw_lm=None,
-            jaw: bool = False, chin: dict | None = None, dense: bool | None = None, mp: bool | None = None,
+            jaw: bool = False, chin: dict | None = None, dense: bool | list | None = None, mp: bool | None = None,
             hair_edge: bool | None = None, nostrils: bool | None = None, alar: bool | None = None) -> dict:
     """The face ruler on a block-in model: its reference pictures against the model, the 23 measures' gaps (picture -
     model, GNM's mm), largest first, each with the reader's error and its `mm:` move. {"rows", "text", "notes", "n"}."""

@@ -231,16 +231,21 @@ def dense_predict(head, view) -> dict | None:
 
 def _dense_obs(head, view, pred):
     """per confident skin landmark: (the detector's pixel - the model vertex's projection) in mm, x and y, the vertex's
-    own move per component, sigma = the network's own (x DENSE_SIG_SCALE, floored)."""
+    own move per component, sigma = the network's own (x DENSE_SIG_SCALE, floored). A reading with "sigma_mm" (Google's:
+    googlefit.landmarks) has its sigma in mm at the head and its own landmark "set"."""
     from . import denselm
     if pred is None or "gid" not in head:
         return []
-    Lm = denselm.landmarks()
+    Lm = pred.get("set") if "sigma_mm" in pred else denselm.landmarks()       # (another detector's points bring their own set)
+    if head.get("dense_set") != Lm.get("key"):
+        head.pop("dense_v", None)
     if "dense_v" not in head:
         gid = np.asarray(head["gid"], int)
         at = np.full(int(gid.max()) + 1, -1)
         at[gid[gid >= 0]] = np.where(gid >= 0)[0]
-        head["dense_v"] = at[Lm["gnm"]]
+        ids = np.asarray(Lm["gnm"], int)
+        head["dense_v"] = np.where((ids >= 0) & (ids < len(at)), at[np.clip(ids, 0, len(at) - 1)], -1)
+        head["dense_set"] = Lm.get("key")
     ch = view.get("chin") or {}
     scale, floor = float(ch.get("dense_sig", face_ruler.DENSE_SIG_SCALE)), float(ch.get("dense_floor", face_ruler.DENSE_SIG_FLOOR))
     regions = ch.get("dense_regions", face_ruler.DENSE_REGIONS)
@@ -250,7 +255,7 @@ def _dense_obs(head, view, pred):
         if v < 0 or (regions and Lm["region"][j] not in regions):
             continue
         Jp, mm1 = _proj_jac(view["cam"], head, int(v))
-        sg = float(pred["sigma"][j]) * mm1
+        sg = float(pred["sigma_mm"][j]) if "sigma_mm" in pred else float(pred["sigma"][j]) * mm1
         if not np.isfinite(sg) or sg > face_ruler.DENSE_MAX_MM:
             continue
         sig = max(floor, sg * scale, float((face_ruler.DENSE_REGION_SIG.get(view["kind"]) or {}).get(str(Lm["region"][j]), 0.0)) if ch.get("dense_region_sig", True) else 0.0)
