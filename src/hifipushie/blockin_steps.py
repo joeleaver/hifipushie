@@ -161,14 +161,14 @@ def step(src: str, moves: dict, out: str | None = None, seen: str = "", why: str
             c = c + v * direction(k)
             if over_sd(k, v):
                 big.append(k)
-    hood = None
-    if "hooding" in (moves or {}):
-        from . import gnm_fold
-        hood = [gnm_fold.read_text(gnm_fold.read(gnm_fold.vertices(x))) for x in (c0, c)]
     ear = None
     if moves and _identity is None:   # (a move on the face couples into the ears and can shut an open fold)
         from . import earfold
         c, ear = earfold.after_move(c0, c)
+    hood = None
+    if "hooding" in (moves or {}):
+        from . import gnm_fold
+        hood = [gnm_fold.read_text(gnm_fold.read(gnm_fold.vertices(x))) for x in (c0, c)]
     if _identity is not None:   # (solved steps: blockin_eyes_solve.eye_step) the identity given, head keys set / cleared
         c = np.asarray(_identity, float)
     for k, v in (_head_set or {}).items():

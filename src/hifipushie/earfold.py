@@ -118,9 +118,9 @@ def unfold(c) -> tuple:
 
 
 def after_move(c0, c) -> tuple:
-    """unfold(c), but only where the move from c0 to c made the ears cross more than they did: a head that came with a
-    crossed ear is not changed by a move that has nothing to do with it."""
-    n = crossing(c)
-    if not n or n <= crossing(c0):
-        return np.asarray(c, float), None
+    """unfold(c), but only where the move from c0 to c shut an ear that was open: a head that came with a crossed ear
+    keeps it (a pair more or less from an unrelated move would otherwise rewrite the whole ear)."""
+    c = np.asarray(c, float)
+    if not crossing(c) or crossing(c0):
+        return c, None
     return unfold(c)
