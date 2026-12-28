@@ -79,7 +79,7 @@ bin/ = the repo's bin/ (review, review-ab, approve, capped, slot, hooks; /mnt/da
 | H1 | Artist block-in is the default for heads from pictures | blockin_guide.md; server guide topic block_in | DOC |
 | H2 | One joint solve over all views + prior, not sequential local slider tweaks | blockin.block_in_solve; blockin_solve.md | DOC (the tool is the default path) |
 | H3 | Solve gives the base; the agent finishes with hand steps (block_in_step, mm:, sculpt:) | blockin_guide "The loop" 3-6 | DOC |
-| H4 | Never start from a previous fit; start from the class mean on a GNM-native head | blockin_guide loop 1; block_in_start | DOC |
+| H4 | Never start from a previous fit; start from the pictures (their photo fit, else the class mean) on a GNM-native head | blockin_guide loop 1; block_in_start | DOC |
 | H5 | Judge likeness on the judging sheet (refs projected as skin + blend) | spikes/reruns/jsheet.py; gates.md "Head shape" | DOC |
 | H6 | Perceptual identity metrics (ID embedding between our renders), not mm / variance | memory perceptual-identity-metrics; faceid (tests/test_faceid.py) | DOC |
 | H7 | Use what GNM ships (eyeball, teeth, mouth, tongue) | blockin_guide loop 1 ("GNM's own base, eyeball, mouth") | DOC |

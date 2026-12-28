@@ -69,7 +69,7 @@ references projected as the head's skin | own dressing: spikes/reruns/jsheet.py)
 (spikes/tour/tour.py, blockin.focus), judged by perceived identity (face-ID embedding between our renders), not mm.
 Joe approves the head (stage "head"). From here on the head GEOMETRY is frozen.
 Stop-loss: local slider tweaks one feature at a time make faces uglier: if two hand steps don't bring the whole face
-closer, rerun the joint solve from the class mean with the new evidence instead.
+closer, rerun the joint solve from a new start with the new evidence instead.
 Traps: whole-head sheets hiding feature faults; a profile camera's yaw is the least pinned thing (check it first).
 
 ## Stage 3: skin (textures only)

@@ -30,7 +30,7 @@ replace=False, save=None, expression=False, carry=False, start=None): the block-
   pictures, at the class mean's head size, ears that cross themselves opened; block_in_solve is then centred on it and reads Google's 729 points by itself,
   and a known lens (lens_mm / EXIF) is held. The cameras are always refitted. A start, not a result: Google's chin and
   cheeks are its weak places, so solve and look as from the mean. Needs an install ($HIFIPUSHIE_GOOGLE_GNM; naming
-  "google" yourself refuses and says what is missing) and pictures stored upright; any sizes, the face at least a quarter of the widest picture's width (a picture with no face found is
+  "google" yourself refuses and says what is missing) and pictures stored upright (one whose EXIF turns it is refused: every reader would see it turned); any sizes, the face at least a quarter of the widest picture's width (a picture with no face found is
   named and left out); about 2 minutes the first time, then cached.
 - refs: the pictures: a views list [{"image": path, "size": [w, h], "yaw": deg, "lens_mm": mm}, ...] (yaw 0 = front,
   check_references reads the set first; lens_mm when known; "points" for a profile, which the detector can't read),
@@ -46,9 +46,10 @@ replace=False, save=None, expression=False, carry=False, start=None): the block-
   strokes once rode unseen on every head started from it). True keeps them. The reply's DROPPED line names every
   key removed, its LEFT line what stayed of the refs model's dressing (skin tone / zones / paint layers / micro relief).
 - age: overrides the body's age.
-- ethnicity: one of GNM's sampler classes (middle_eastern, asian, white, black) for that class mean; omit it unless
-  you know it (eth0..2 steps can move along the contrasts later).
-- cameras: "keep" the refs model's fitted cameras; when its head stood at another size or place (a body-carried
+- ethnicity: one of GNM's sampler classes (middle_eastern, asian, white, black) for that class mean; from the photo fit it sets
+  only the head's size (the reply says so); omit it unless you know it (eth0..2 steps can move along the contrasts later).
+- cameras: from the photo fit always refitted (a profile the detector can't read then needs its "points"). From the mean:
+  "keep" the refs model's fitted cameras; when its head stood at another size or place (a body-carried
   head under a native start: one was 0.85 of GNM's size) they are CARRIED by the two heads' similarity (each view
   and its yaw kept; the reply says "carried ... x1.21"). "refit" refits them on the new head by its landmarks
   (camera only). Either way the first block_in_solve lays them on the head (its cameras="refit", by itself).

@@ -48,7 +48,18 @@ def test_a_crossed_ear_is_opened_and_the_face_stays():
 
 
 @need_gnm
-def test_an_ear_that_cannot_be_opened_is_said():
-    c = 2.0 * np.random.default_rng(3).normal(size=170)
+def test_an_ear_that_cannot_be_opened_is_said(monkeypatch):
+    c = 2.0 * np.random.default_rng(6).normal(size=170)
     q, rep = earfold.unfold(c)
     assert 0 < rep["left"] < rep["crossing"] and rep["left"] == earfold.crossing(q) and "look at the ears" in rep["say"]
+    monkeypatch.setitem(earfold._space(), "G", np.zeros_like(earfold._space()["G"]))       # easing that opens nothing: left alone
+    q, rep = earfold.unfold(c)
+    assert (q == c).all() and rep["left"] == rep["crossing"] == earfold.crossing(c) and "look at the ears" in rep["say"]
+
+
+@need_gnm
+def test_opening_an_ear_stays_within_what_heads_do():
+    for i in (4, 5, 8):
+        c = 2.0 * np.random.default_rng(i).normal(size=170)
+        q, rep = earfold.unfold(c)
+        assert rep["left"] == 0 and np.abs(q).max() < np.abs(c).max() + 0.5
