@@ -5,7 +5,9 @@
 The camera is framed from the body's own landmarks, so a child and a giant fill the picture alike: the whole garment = from
 over the chin to under the hem, the arms in; a focus = a close box round a landmark, rendered again at full size, not a
 crop. Every row of one picture has the same frame (the box is the union of what the builds need), so two builds can be
-compared by eye. Rendered pictures are kept in the job's folder by cloth, frame and size."""
+compared by eye. Seams are drawn closed: the solver keeps sewn edges a contact gap apart (1-5 mm), which would show as skin
+between two pieces that are joined; a seam open wider than SEAM_MM is a fault and is drawn as it is (the build's answer gives
+every gap as numbers). Rendered pictures are kept in the job's folder by cloth, frame and size."""
 from __future__ import annotations
 
 import hashlib
@@ -21,6 +23,7 @@ FOCUS = ("neck", "shoulder", "sleeve", "cuff", "hem")
 BODY, CLOTH = "#c9b8a6", "#5b7fa6"
 PAD = 6
 RENDER_GB = 2.0
+SEAM_MM = 8.0  # (the solver's own sewn gap: 1-1.5 typical, 5.6 the widest on the shirts and tees settled so far)
 
 
 def load(d: Path) -> tuple[dict, str] | None:
@@ -64,10 +67,26 @@ def frame(d: dict, focus: str | None = None) -> tuple[np.ndarray, np.ndarray]:
     return c - r, c + r
 
 
+def closed(d: dict) -> np.ndarray:
+    """The cloth's vertices with each sewn group no wider than SEAM_MM brought to its middle. For drawing only."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    X = np.asarray(d["X"], float)
+    S = np.asarray(d.get("sew", ()), np.int64).reshape(-1, 2)
+    S = S[np.linalg.norm(X[S[:, 0]] - X[S[:, 1]], axis=1) <= SEAM_MM / 1000]
+    if not len(S):
+        return X
+    n, g = connected_components(coo_matrix((np.ones(len(S)), (S[:, 0], S[:, 1])), shape=(len(X), len(X))), directed=False)
+    count = np.bincount(g, minlength=n)
+    mid = np.stack([np.bincount(g, X[:, k], n) / count for k in range(3)], 1)
+    return np.where((count > 1)[g][:, None], mid[g], X)
+
+
 def _shots(d: Path, drape: dict, what: str, views: tuple, box, size: int, tag: str) -> list:
     """One picture a view, from the job's folder when the same frame was rendered before."""
     from . import cloth, resources
-    cut = hashlib.sha1(np.asarray(drape["X"], np.float32).tobytes()).hexdigest()  # (a job run again draws again)
+    X = closed(drape)
+    cut = hashlib.sha1(np.asarray(X, np.float32).tobytes()).hexdigest()  # (a job run again draws again)
     key = hashlib.sha1(json.dumps([what, cut, np.round(np.asarray(box), 4).tolist(), size, BODY, CLOTH]).encode()).hexdigest()[:10]
     prefix = d / "look" / f"{what}_{tag}_{key}"
     paths = {v: Path(f"{prefix}_{v}.png") for v in views}
@@ -77,7 +96,7 @@ def _shots(d: Path, drape: dict, what: str, views: tuple, box, size: int, tag: s
         lo, hi = box
         aspect = float(np.clip(max(hi[0] - lo[0], hi[1] - lo[1]) / (hi[2] - lo[2]), 0.5, 1.3))
         objs = [{"name": "body", "V": drape["bodyV"], "F": drape["bodyT"], "color": BODY},
-                {"name": "garment", "V": drape["X"], "F": drape["F"], "layer": 0, "color": CLOTH}]
+                {"name": "garment", "V": X, "F": drape["F"], "layer": 0, "color": CLOTH}]
         with resources.heavy("dress look", log=lambda *_: None, gb=RENDER_GB, gpu=True):
             for v, p in zip(need, cloth.render(objs, str(prefix), views=need, resolution=size, box=box, aspect=aspect)):
                 if Path(p) != paths[v]:
