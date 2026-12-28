@@ -1,6 +1,7 @@
 # Google's photo fit as a head's start (2026-12-28)
 
-`block_in_start(..., start="google")`: opt-in, on trial. Code: `googlefit.py` (docstring = spec), `googlefit_worker.py`.
+The default start of `block_in_start` since 2026-12-28 (Joe, on the Tess and Garrett sheets); `start="mean"` is the class
+mean, also used (and said) where the fit cannot run. Code: `googlefit.py` (docstring = spec), `googlefit_worker.py`.
 
 ## What was measured
 Four people's phone photos and one generated set, before this was built in. Landmark error is Google's own points against

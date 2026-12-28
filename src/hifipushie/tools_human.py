@@ -215,14 +215,14 @@ def _blockin_sheet(name: str, save: str | None, views: list | None = None, table
 def block_in_start(name: str, refs: str | list[dict], sex: str | float | None = None, age: float | None = None,
                    body: dict | None = None, ethnicity: str | dict | None = None,
                    cameras: str = "keep", replace: bool = False, save: str | None = None, expression: bool = False,
-                   carry: bool = False, start: str = "mean"):
-    """THE DEFAULT START for a person's head from pictures: their body, GNM's class mean for the sex on a GNM-NATIVE
+                   carry: bool = False, start: str | None = None):
+    """THE DEFAULT START for a person's head from pictures: their body, Google's photo fit of these pictures on a GNM-NATIVE
     head (true base, GNM's eyeball / mouth, its own size; the body fitted), nothing of ours on its surface (the reply
     names what was dropped), the cameras, the first look + table. refs = the pictures: a views list [{"image": path,
     "yaw": deg, "lens_mm": mm}, ...] (check_references first) or a one-mesh human with fitted references; sex, age,
     body (base.body keys; nothing reads a body from pictures), ethnicity (a GNM class or a blend {class: weight};
-    default the pooled mean), cameras, carry, replace, save, expression. start="google" (on trial): Google's photo fit of
-    these pictures in place of the class mean. Details: guide(topic="block_in_start")."""
+    default the pooled mean), cameras, carry, replace, save, expression. start="mean": GNM's class mean for the sex
+    in place of the photo fit (also used, and said, where the fit cannot run). Details: guide(topic="block_in_start")."""
     from . import blockin_models
     e = blockin_models.start(name, _spec_arg(refs) if isinstance(refs, str) and refs.strip().startswith("[") else refs, sex=sex,
                  age=age, body=body, ethnicity=ethnicity, cameras=cameras, replace=replace,
@@ -235,6 +235,8 @@ def block_in_start(name: str, refs: str | list[dict], sex: str | float | None = 
     txt = (f"started {name}: {s['sex']} " + ("from Google's photo fit" if g else f"class mean{' (' + s['ethnicity'] + ')' if s['ethnicity'] else ''}")
            + f", age {s['age']:g}, "
            f"{head}, cameras {s['cameras']}, |c| {e['c_norm']:.2f}\n")
+    if s.get("why_mean"):
+        txt += f"NOT STARTED FROM THE PHOTO FIT (the default): {s['why_mean']}. The class mean is a weaker start for a likeness\n"
     if g:
         if g.get("unread"):
             txt += (f"NO FACE FOUND by Google's network in {', '.join(g['unread'])}: left out of its fit, and none of its points are read "
@@ -242,6 +244,8 @@ def block_in_start(name: str, refs: str | list[dict], sex: str | float | None = 
         txt += (f"GOOGLE'S FIT: its points missed by {', '.join('-' if x is None else f'{x:g}' for x in g['miss_px'])} px (median, per picture); its head size "
                 f"({100 * g['size']:+.1f} % against the class mean's) taken out: no picture reads size. A START, not a likeness: "
                 "it is weakest at the chin and cheeks. next: block_in_solve, which corrects it and reads Google's points\n")
+        if g.get("ears"):
+            txt += g["ears"] + "\n"
     txt += ("DROPPED from the refs model (not GNM's, not this person's read): " + "; ".join(s["dropped"]) + "\n" if s["dropped"]
             else "DROPPED from the refs model: nothing (it had no strokes, folds, wrinkle relief or head sliders)\n")
     if s.get("carry"):

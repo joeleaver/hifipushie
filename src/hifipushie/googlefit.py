@@ -52,6 +52,19 @@ def available() -> bool:
     return not missing()
 
 
+class NoFace(ValueError):
+    """Google's network finds no face in any of the pictures."""
+
+
+def why_not(views: list, attach: str = "native") -> str:
+    """Why a block-in of these views cannot start from the fit ("" = it can)."""
+    if attach != "native":
+        return "Google's fit is an identity of GNM's own head, and attach is not \"native\""
+    if not views or not all(v.get("image") for v in views):
+        return "not every view has its picture"
+    return "" if available() else "Google's photo fit is not installed (docs/notes/google_fit.md \"## Install\")"
+
+
 def _need():
     m = missing()
     if m:
@@ -159,7 +172,7 @@ def start_identity(views: list, mean) -> dict:
     foc = [humanfit_map.lens_prior(v)[0] for v in views]
     read = [x is not None for x in landmarks(pics)]
     if not any(read):
-        raise ValueError('block_in_start(start="google"): Google\'s network finds no face in any of these pictures; start="mean" needs no fit')
+        raise NoFace('block_in_start(start="google"): Google\'s network finds no face in any of these pictures; start="mean" needs no fit')
     r = fit([p for p, ok in zip(pics, read) if ok], [f for f, ok in zip(foc, read) if ok])
     miss = iter(r["miss_px"])
     c0 = r["identity"][:170]

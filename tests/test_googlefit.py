@@ -96,7 +96,7 @@ def test_without_the_install_the_start_says_what_is_missing(tmp_path, monkeypatc
     v = [{"image": _pics(tmp_path, 1)[0], "yaw": 0}]
     with pytest.raises(RuntimeError, match="not installed .*glr_large.*google_fit.md"):
         blockin_models.start("gf_none", v, sex="male", start_from="google")
-    with pytest.raises(ValueError, match='"mean".* or "google"'):
+    with pytest.raises(ValueError, match='"google".* or "mean"'):
         blockin_models.start("gf_none", v, sex="male", start_from="gogle")
     with pytest.raises(ValueError, match="native"):
         blockin_models.start("gf_none", v, sex="male", start_from="google", attach="body")
@@ -237,6 +237,28 @@ def test_a_picture_without_a_face_is_named(home, monkeypatch):
 
 
 @need_gnm
+def test_an_unread_picture_in_the_middle_leaves_the_others_their_own_numbers(home, monkeypatch):
+    mean = np.asarray(blockin.data()["m_m"], float)
+    v = []
+    for i, f in enumerate((50, 85, 135)):
+        p = home / f"m{i}.png"
+        Image.new("RGB", (64, 48), (40 * i, 9, 9)).save(p)
+        v.append({"image": str(p), "size": [64, 48], "lens_mm": f})
+    want = [humanfit_map.lens_prior(x)[0] for x in v]
+    assert len(set(want)) == 3
+    monkeypatch.setattr(googlefit, "landmarks", lambda images: [None if im.endswith("m1.png") else {} for im in images])
+    got = {}
+
+    def fit(images, focals):
+        got.update(images=[Path(p).name for p in images], focals=list(focals))
+        return {"identity": mean, "miss_px": [1.5, 2.5]}
+    monkeypatch.setattr(googlefit, "fit", fit)
+    e = googlefit.start_identity(v, mean)
+    assert got["images"] == ["m0.png", "m2.png"] and np.allclose(got["focals"], [want[0], want[2]])
+    assert e["miss_px"] == [1.5, None, 2.5] and e["unread"] == ["m1.png"]
+
+
+@need_gnm
 def test_a_google_start_is_recorded_and_stays_with_its_forks(home, monkeypatch):
     mean = np.asarray(blockin.data()["m_m"], float)
     monkeypatch.setattr(googlefit, "_worker", _fake([], np.r_[mean + 0.3, np.zeros(83)]))
@@ -255,6 +277,72 @@ def test_a_google_start_is_recorded_and_stays_with_its_forks(home, monkeypatch):
     assert np.allclose(blockin.identity(store.load("gf_g")), googlefit.at_size(mean + 0.3, mean), atol=1e-4)
     blockin_models.fork("gf_g", "gf_f")
     assert blockin_models._refs("gf_f")["blockin"]["start"] == "google"
-    blockin_models.start("gf_m", v, sex="male")                       # the default: no trace of it
+    blockin_models.start("gf_m", v, sex="male", start_from="mean")    # no trace of it
     assert "start" not in blockin_models._refs("gf_m")["blockin"] and np.allclose(blockin.identity(store.load("gf_m")), mean, atol=1e-4)
     assert held == [True, False]
+
+
+@need_gnm
+def test_a_start_and_a_solve_open_an_ear_that_crosses_itself(home, monkeypatch):
+    from hifipushie import earfold
+    crossed = googlefit.at_size(2.0 * np.random.default_rng(4).normal(size=170), blockin.data()["m_m"])
+    assert earfold.crossing(crossed) > 0
+    monkeypatch.setattr(googlefit, "_worker", _fake([], np.r_[crossed, np.zeros(83)]))
+    monkeypatch.setattr(blockin_models, "fit_cameras", lambda base, views, rj=None, hold_lens=False: [{} for _ in views])
+    monkeypatch.setattr(blockin_models, "with_anchor_points", lambda v: v)
+    monkeypatch.setattr(blockin_models, "_boxes", lambda base, rj: [[0, 0, 1, 1] for _ in rj["views"]])
+    e = blockin_models.start("gf_e", [{"image": _pics(home)[0], "yaw": 0}], sex="male", start_from="google")
+    assert "EARS" in e["start"]["google"]["ears"] and earfold.crossing(blockin.identity(store.load("gf_e"))) == 0
+    c0, got = blockin.identity(store.load("gf_e")), {}
+    monkeypatch.setattr(blockin_steps, "cameras_fit", lambda *a: {"stale": False})
+    monkeypatch.setattr(googlefit, "landmarks", lambda images: [None for _ in images])
+    monkeypatch.setattr(face_ruler_compare, "compare", lambda src, **kw: {"dc": crossed - c0, "notes": ["n"], "views": []})
+
+    def step(src, moves, _identity=None, **kw):
+        got["c"] = _identity
+        raise _Reached
+    monkeypatch.setattr(blockin_steps, "step", step)
+    with pytest.raises(_Reached):
+        blockin_steps.solve_step("gf_e", chin={"size": True})
+    assert earfold.crossing(got["c"]) == 0 and np.linalg.norm(got["c"] - crossed) < 0.3 * np.linalg.norm(crossed)
+
+
+@need_gnm
+def test_googles_fit_is_the_default_and_a_start_without_it_says_why(home, monkeypatch):
+    mean = np.asarray(blockin.data()["m_m"], float)
+    fake = _fake([], np.r_[mean + 0.3, np.zeros(83)])
+    monkeypatch.setattr(googlefit, "_worker", fake)
+    monkeypatch.setattr(blockin_models, "fit_cameras", lambda base, views, rj=None, hold_lens=False: [{} for _ in views])
+    monkeypatch.setattr(blockin_models, "with_anchor_points", lambda v: v)
+    monkeypatch.setattr(blockin_models, "_boxes", lambda base, rj: [[0, 0, 1, 1] for _ in rj["views"]])
+    v = [{"image": _pics(home)[0], "yaw": 0}]
+
+    def started(name, **kw):
+        e = blockin_models.start(name, v, sex="male", **kw)["start"]
+        google = blockin_models._refs(name)["blockin"].get("start") == "google"
+        assert google == ("google" in e) == ("why_mean" not in e)
+        assert google or np.allclose(blockin.identity(store.load(name)), mean, atol=1e-4)
+        return e.get("why_mean")
+    assert started("d_g") is None
+    assert "attach" in started("d_b", attach="body")
+    monkeypatch.setattr(googlefit, "missing", lambda: ["model"])
+    assert "not installed" in started("d_i")
+    monkeypatch.setattr(googlefit, "missing", lambda: [])
+
+    def blind(stage, job, outs):
+        fake(stage, job, outs)
+        z = dict(np.load(job["lm"]))
+        z["unsure"][:] = .31
+        np.savez(job["lm"], **z)
+    Image.new("RGB", (64, 48), (1, 2, 3)).save(v[0]["image"])
+    monkeypatch.setattr(googlefit, "_worker", blind)
+    assert "no face" in started("d_n")
+    with pytest.raises(googlefit.NoFace):
+        blockin_models.start("d_x", v, sex="male", start_from="google")
+
+    def broken(*a):
+        raise RuntimeError("out of memory")
+    monkeypatch.setattr(googlefit, "_worker", broken)
+    Image.new("RGB", (64, 48), (4, 5, 6)).save(v[0]["image"])
+    with pytest.raises(RuntimeError, match="out of memory"):          # a fit that broke is not a fit that cannot run
+        blockin_models.start("d_y", v, sex="male")

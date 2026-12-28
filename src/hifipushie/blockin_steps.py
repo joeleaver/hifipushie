@@ -383,6 +383,11 @@ def solve_step(src: str, out: str | None = None, share: float = 1.0, rounds: int
         if cs < blockin.SEESAW_COS:
             damped = 0.5
     dc = damped * dc
+    from . import earfold
+    whole, fold = earfold.unfold(c0 + dc)          # (no picture reads the ear's inside: a solved ear can cross itself)
+    if fold is not None:
+        dc = whole - c0
+        c["notes"] = [fold["say"], *c["notes"]]
     rep = step(src, {}, out=out, seen=seen or "the face ruler's joint solve (outlines, irises, limbus; every view)",
                why=f"its solved identity change applied ({share:g} of it): |dc| {np.linalg.norm(dc):.2f}", _identity=c0 + dc)
     to = rep["entry"]["to"]

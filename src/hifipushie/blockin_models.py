@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import blockin, googlefit
+from . import blockin, earfold, googlefit
 from .blockin import data, default_gnm_base, identity, set_identity
 from .blockin_expression import fit_expression, view_base
 
@@ -70,10 +70,11 @@ def _next_name(name: str) -> str:
 
 def start(name: str, refs, sex=None, age: float | None = None, body: dict | None = None, gnm_base: float | None = None,
           ethnicity: str | dict | None = None, cameras: str = "keep", replace: bool = False, expression: bool = False,
-          attach: str = "native", carry: bool = False, start_from: str = "mean") -> dict:
+          attach: str = "native", carry: bool = False, start_from: str | None = None) -> dict:
     """The block-in's first model: the person's body (from the refs model, `body` merged over it), the head's local
-    layers off, identity = GNM's sampler class mean for the sex (and ethnicity, if named); the references' fitted
-    cameras (refs = a model with fitted references, or a views list: cameras fitted on this head).
+    layers off, the identity Google's photo fit finds in the pictures (else GNM's sampler class mean for the sex, and
+    ethnicity if named); the references' fitted cameras (refs = a model with fitted references, or a views list:
+    cameras fitted on this head).
     attach="native" (THE DEFAULT, nativedefault 2026-10-12): the head is GNM's OWN: the true base (gnm_base 1,
     dimorphism 0, eyes 1, no head style sliders), GNM's eyeball / mouth / teeth / tongue, at GNM's own size on the
     body (base.head.attach "native": onemesh); and NOTHING OF OURS on its surface: the refs model's sculpt `strokes`,
@@ -84,14 +85,15 @@ def start(name: str, refs, sex=None, age: float | None = None, body: dict | None
     under a native start) they are CARRIED onto the new head by the two heads' similarity (same view, same yaw);
     "refit" refits them on this head (camera only). expression=True fits each detector view's expression on the start
     head (see expression_step: on a class mean it may soak up identity; usually later).
-    start_from="google": the identity Google's photo fit finds in these pictures (googlefit) in place of the class mean,
-    at the class mean's size: the solve's prior is then centred on it and reads Google's points; cameras always refitted,
-    a known lens held."""
+    start_from=None (THE DEFAULT; Joe, 2026-12-28): "google" where it can run (googlefit.why_not, a face found), else
+    "mean", and entry["start"]["why_mean"] says why. "google": the identity Google's photo fit finds in these pictures
+    (googlefit), at the class mean's size: the solve's prior is then centred on it and reads Google's points; cameras
+    always refitted, a known lens held; refused where it cannot run. "mean": the class mean."""
     from . import humans, store
     if (store.HOME / name / "spec.json").exists() and not replace:
         raise ValueError(f"{name} exists: choose a new name (block-in models are new models) or replace=True")
-    if start_from not in ("mean", "google"):
-        raise ValueError('block-in start: start = "mean" (GNM\'s class mean: the default) or "google" (Google\'s photo fit of these pictures)')
+    if start_from not in (None, "mean", "google"):
+        raise ValueError('block-in start: start = "google" (Google\'s photo fit of these pictures: the default) or "mean" (GNM\'s class mean)')
     google = start_from == "google"
     if google and attach != "native":
         raise ValueError('block-in start: Google\'s fit is an identity of GNM\'s own head: attach="native" only')
@@ -146,11 +148,22 @@ def start(name: str, refs, sex=None, age: float | None = None, body: dict | None
     D = data()
     blend = class_blend(ethnicity, male)
     c = blend["c"]
-    gfit = None
+    gfit, why_mean = None, ""
+    if start_from is None:
+        why_mean = googlefit.why_not(views, attach)
+        google = not why_mean
     if google:
         views = with_sizes(views)
-        gfit = googlefit.start_identity(views, c)
-        c = gfit.pop("c")
+        try:
+            gfit = googlefit.start_identity(views, c)
+        except googlefit.NoFace:
+            if start_from is not None:
+                raise
+            google, why_mean = False, "Google's network finds no face in any of these pictures"
+    if google:
+        c, fold = earfold.unfold(gfit.pop("c"))
+        if fold is not None:
+            gfit["ears"] = fold["say"]
         blend = {"weights": None, "source": "GIVEN", "say": "Google's photo fit of these pictures"}
     set_identity(sp, c)
     dropped = []
@@ -237,7 +250,7 @@ def start(name: str, refs, sex=None, age: float | None = None, body: dict | None
     entry = {"round": 0, "to": name, "start": {"refs": refs if isinstance(refs, str) else f"{len(views)} views",
              "sex": "male" if male else "female", "age": a, "gnm_base": hd["gnm_base"], "ethnicity": ethnicity,
              "fallback": {k_: v_ for k_, v_ in blend.items() if k_ != "c"},
-             **({"google": gfit} if google else {}), "attach": attach, "dropped": dropped, "left": left, "carry": bool(carry),
+             **({"google": gfit} if google else {}), **({"why_mean": why_mean} if why_mean else {}), "attach": attach, "dropped": dropped, "left": left, "carry": bool(carry),
              "cameras": cam_note if cam_note != "kept" else "kept"},
              "c_norm": round(float(np.linalg.norm(c)), 3), "time": time.strftime("%Y-%m-%d %H:%M:%S")}
     _log_path(rj, name).write_text(json.dumps([entry], indent=1))

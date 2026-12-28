@@ -55,7 +55,7 @@ Stop-loss: an extreme body breaks every garment draft: fix it here, never in the
 
 Inputs: approved references, approved body. Guide: `guide(topic="block_in")`, sub-topics blockin_solve / blockin_steps.
 Defaults:
-1. `block_in_start(name, refs, sex=...)`: GNM's class mean on a GNM-NATIVE head (GNM's eyeball, teeth, mouth, tongue:
+1. `block_in_start(name, refs, sex=...)`: Google's photo fit (else the class mean, said) on a GNM-NATIVE head (GNM's eyeball, teeth, mouth, tongue:
    use what GNM ships). Never start from a previous fit.
 2. `face_ruler(name)` first and after every step.
 3. `block_in_solve(name, cameras=...)` 3-4 calls until |dc| < ~2-3, stop at the first DAMPED step. cameras="trust"
