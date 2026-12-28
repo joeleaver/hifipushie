@@ -2,7 +2,7 @@
 
 ## Current best (2026-12-28)
 - Production rig (Mixamo joints, twist + bend helpers) unchanged; its weights unchanged. New: pose correctives for people
-  (`spec.base.body.source == "makehuman"`) are `correctives_fill.py`'s: shoulder raise 45 / 90 / 125, elbow 60 / 100 / 135,
+  (`correctives_fill.is_person`: body source "makehuman" or "human") are `correctives_fill.py`'s: shoulder raise 45 / 90 / 125, elbow 60 / 100 / 135,
   wrist 60 both ways, hip 90, knee 90 / 130, per side. Same drivers (json rig.correctives), same morph-target format.
 - Blind review, 30 shuffled pairs over Tess and Garrett, before the knee fix: new better 24, old better 4 (all knees), same 2.
   The knee was then rebuilt (C547) and the hips share the crotch; see "Judging" for the second look.

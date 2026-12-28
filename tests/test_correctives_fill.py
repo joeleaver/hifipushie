@@ -188,7 +188,7 @@ class _Ex:
         self.correctives, self.face_shapes, self.rest_w = True, None, None
 
 
-PERSON = {"body": {"source": "makehuman"}}
+PERSON = {"body": {"source": "human"}}  # (Tess and Garrett: humans.spec(source="human"))
 
 
 def _export(monkeypatch, parts, origin, whole=None):
@@ -258,3 +258,19 @@ def test_the_covered_skin_is_solved_too(monkeypatch):
     at = np.unique(seen)
     for name, (D, *_) in whole.parts["body"]["shapes"].items():
         assert np.abs(ex.parts["body"]["shapes"][name][0][at] - D[at]).max() < 1e-3, name
+
+
+def test_who_is_a_person(monkeypatch):
+    """The bodies humans.py makes are people; a creature and the stylised template are not, and export as before."""
+    from hifipushie import humans
+    for source in ("human", "makehuman"):
+        assert cf.is_person(humans.spec(age=30, sex=0.5, source=source)), source
+    for spec in ({}, {"base": {}}, {"base": {"template": "male_stylized"}}, {"base": {"body": {"source": "template"}}}):
+        assert not cf.is_person(spec), spec
+    bones, V, F, J, W, k, turns = _bent()
+    monkeypatch.setitem(PERSON, "body", {"source": "template"})
+    ex = _export(monkeypatch, {"bones": bones, "body": (V, F, J, W)}, {})
+    assert not any(k.get("fill") for k in ex.corr_keys)
+    old = co.solve(bones, V, F, J, W, co.keys(bones, girth=rig_bend.limb_girth(bones, V, J, W)))
+    for name, (D, *_) in ex.parts["body"]["shapes"].items():
+        assert np.array_equal(D, old[name]), name

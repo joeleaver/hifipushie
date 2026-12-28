@@ -126,9 +126,9 @@ def _correctives(ex):
         ex.rig_bend = rig_bend
         tc = time.time()
         from . import correctives_fill
-        # a person (MakeHuman's body and hand-made weights) takes the FILL keys, solved once on the whole skin; what is
+        # a person (correctives_fill.is_person) takes the FILL keys, solved once on the whole skin; what is
         # worn over it, and the skin itself without its covered faces, reads them there. Creatures keep their own.
-        person = ((ex.spec.get("base") or {}).get("body") or {}).get("source") == "makehuman"
+        person = correctives_fill.is_person(ex.spec)
         ex.corr_keys = cormod.keys(ex.rigged["bones"], person=person)
         body_ = (ex.spec.get("skin") or {}).get("part", "body")
         skins_ = [pn for pn in ex.rigged["weights"] if ex.origin.get(pn, pn) == body_ and pn in ex.skin_at] if person else []

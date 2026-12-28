@@ -41,6 +41,12 @@ OPEN = 0.35     # inside this x the radius nothing holds the skin
 HOLD_MIN = 1e-4  # but this share of HOLD: a scrap of skin with no way to the rim must still stand somewhere
 
 
+def is_person(spec: dict) -> bool:
+    """Whether a model's body is a person's: MakeHuman's mesh and its hand-made weights, alone ("makehuman") or as the
+    one human mesh with GNM's head ("human": Tess, Garrett). Creatures and the stylised template are not."""
+    return ((spec.get("base") or {}).get("body") or {}).get("source") in ("makehuman", "human")
+
+
 def _polar(M):
     U, _, Vt = np.linalg.svd(M)
     d = np.sign(np.linalg.det(U @ Vt))
