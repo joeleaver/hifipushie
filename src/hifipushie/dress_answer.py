@@ -166,7 +166,7 @@ def text(model: str, garment: str, st: dict, rec: dict, key: str, waive: dict | 
         out += [f"  {st['note']}"] if st.get("note") else []
         out += _waived(waive)
         look = f"; {call(model, garment, 'dress_look')} already shows the fitted start" if stage in ("settling", "reading") else ""
-        return "\n".join(out + [f"next: {again} again to wait for it (a fit takes 2-4 minutes, a sim about 2, more in a queue){look}"])
+        return "\n".join(out + [f"next: {again} again to wait for it (the flat pattern takes half a minute, the fit with its check 2-6 minutes, the sim about 2, more in a queue){look}"])
     prev = dress_job.previous(rec, key)
     out += ["  " + ln for ln in dress_facts.lines(st["facts"], prev and prev["facts"])]
     out += _opened(st.get("rows") or [])

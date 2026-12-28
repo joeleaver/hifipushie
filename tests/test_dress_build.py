@@ -2,6 +2,8 @@
 settle's job folder. The fit, the gate's measuring and ZOZO are stubbed; no worker process, no renders."""
 from __future__ import annotations
 
+import ast
+import functools
 import json
 import os
 from types import SimpleNamespace
@@ -532,3 +534,111 @@ def test_the_solver_gets_the_cleared_start_the_knits_limit_and_only_past_the_gat
     with pytest.raises(cloth_job.SimNotSubmitted):
         dress_settle.settle(tmp_path / "k", res, g, "m:tee", print)
     assert not ran
+
+
+# ------------------------------------------------------------------ every module a build comes from is in its key
+
+SHARED = "the skeleton compiled and meshed: store.BUILD_VERSION, which is in the key, is bumped with it"
+FACE = "the features of a face: a change of them bumps base.VERSION or onemesh.VERSION, and base.py and onemesh.py are listed"
+OUT = "makes pictures or files of finished cloth; no stage of a build calls it"
+QUEUE = "waits, disk room and bookkeeping: when a job runs, not what it makes"
+OWN = "checks an agent's own draft when it is written; a build reads the draft that passed"
+NOT_BUILD = {  # what the stages can import and a build does not come from: the walk stops here
+    "store": SHARED, "spec": SHARED, "sdf": SHARED, "sdf_shapes": SHARED,
+    "faceatlas": FACE, "faceslide": FACE, "faceslide_eyes": FACE, "faceslide_fields": FACE, "faceslide_mouth": FACE,
+    "gnm_fold_mesh": FACE, "headage": FACE, "lidfold": FACE, "lidrings": FACE, "blockin_lips": FACE,
+    "cloth_trims": "belts and loops on finished cloth; a build only asks it whether the entry is well formed",
+    "diag_render": OUT, "hair_export": OUT, "render": OUT, "scene": OUT,
+    "chain_jobs": QUEUE + " (status.json, whether a process lives)", "disk": QUEUE, "resources": QUEUE,
+    "assets": "finds the packs outside the repo; a draft's own cache is keyed by the pack's version",
+    "moved": "the message for a name that moved", "validated": "self-tests of the measures: they fail or pass, they change no number",
+    "chain_core": OWN, "garment_details": OWN, "tape_geom": OWN,
+}
+NOT_FIT = {  # part of a build, and of what cloth.py can do after a sim, but not of a fit: a kept fit stays right
+    "cloth_zozo": "the solver's runner; cloth.py reads its start stretch only for a refine after a sim",
+}
+
+
+def _uses(name: str) -> tuple[set, set]:
+    """(the hifipushie modules this one imports, anywhere in it, the package's data files it names)."""
+    here, mods, texts = dress_job.HERE, set(), set()
+    for n in ast.walk(ast.parse((here / f"{name}.py").read_text())):
+        if isinstance(n, ast.ImportFrom):
+            of = f"hifipushie.{n.module or ''}" if n.level else n.module
+            if of.split(".")[0] == "hifipushie":
+                mods |= {of.split(".")[1]} if of.strip(".") != "hifipushie" else {a.name for a in n.names}
+        elif isinstance(n, ast.Import):
+            mods |= {a.name.split(".")[1] for a in n.names if a.name.startswith("hifipushie.")}
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str):  # (__import__("hifipushie.x"), with_name("x.json"))
+            texts.add(n.value)
+    mods |= {t.split(".")[1] for t in texts if t.startswith("hifipushie.")}
+    return {m for m in mods if (here / f"{m}.py").exists()}, texts & {p.name for p in here.iterdir() if p.is_file()}
+
+
+@functools.lru_cache(None)
+def _reached(roots: tuple, walls: tuple) -> dict:
+    """{file: who uses it} from these modules on, stopping at `walls`."""
+    out, todo = {f"{r}.py": "a stage" for r in roots}, list(roots)
+    while todo:
+        by = todo.pop()
+        mods, data = _uses(by)
+        for f in sorted({f"{m}.py" for m in mods} | {d for d in data if not d.endswith((".py", ".md"))}):
+            if f not in out:
+                out[f] = by
+                if f.endswith(".py") and f[:-3] not in walls:
+                    todo.append(f[:-3])
+    return out
+
+
+STAGES = ("dress_job", "dress_settle", "settle_start", "pattern_gate", "pattern_form", "cloth", "garment_design")
+FITS = ("pattern_form", "cloth", "garment_design")
+
+
+def _missing(fit: tuple, build: tuple) -> list:
+    """What a build comes from that these lists leave out of its key, or out of its fit's."""
+    files = lambda names: {p.name for n in names for p in dress_job.HERE.glob(n)}
+    out = []
+    for roots, walls, have, key in ((STAGES, NOT_BUILD, files(fit + build), "FIT_CODE or BUILD_CODE"),
+                                    (FITS, NOT_BUILD | NOT_FIT, files(fit), "FIT_CODE")):
+        out += [f"{f} (used by {by}) is not in dress_job.{key}" for f, by in _reached(roots, tuple(walls)).items()
+                if f not in have and f[:-3] not in walls]
+    return out
+
+
+def test_every_module_a_build_reaches_is_in_its_key():
+    """List a new module in dress_job.FIT_CODE (the draft, the body, the fit) or BUILD_CODE (after the fit); in NOT_BUILD only
+    when no change to it can change the cloth, with the reason."""
+    assert not (m := _missing(dress_job.FIT_CODE, dress_job.BUILD_CODE)), "\n".join(m)
+
+
+@pytest.mark.parametrize("name", [n for n in dress_job.FIT_CODE + dress_job.BUILD_CODE if "/" not in n])
+def test_a_file_taken_off_the_lists_is_missed(name):
+    lists = dress_job.FIT_CODE, dress_job.BUILD_CODE
+    assert set(_missing(*(tuple(n for n in names if n != name) for names in lists))) > set(_missing(*lists))
+
+
+def test_what_is_left_out_is_still_reached_and_not_listed():
+    seen = _reached(STAGES, tuple(NOT_BUILD))
+    listed = {p.name for n in dress_job.FIT_CODE + dress_job.BUILD_CODE for p in dress_job.HERE.glob(n)}
+    assert not [m for m in NOT_BUILD if f"{m}.py" not in seen or f"{m}.py" in listed]
+
+
+def test_the_long_clearing_of_the_start_is_said_while_it_runs(home, monkeypatch):
+    seen = []
+
+    def start(res, g):
+        st = dress_job.cj.status(home.root / "jobs" / home.spawned[0])
+        seen.append((st["stage"], st["note"]))
+        return np.asarray(res["A"], float), {}, {}
+    monkeypatch.setattr(settle_start, "start", start)
+    _build(garment_spec={"design": TEE["design"]}, waive=WHY)
+    home.work()
+    assert seen[0][0] == "checking" and "pulling out" in seen[0][1]
+
+
+def test_the_answers_times_are_the_guides():
+    guide = (dress_job.HERE / "dress_guide.md").read_text()
+    answer = dress_answer.text("m", "tee", {"stage": "fitting"}, {"sims": []}, "k")
+    assert "two to six minutes" in guide and "2-6 minutes" in answer
+    assert "about two minutes" in guide and "sim about 2" in answer
+    assert "half a minute" in guide and "half a minute" in answer

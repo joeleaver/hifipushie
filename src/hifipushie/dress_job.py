@@ -31,6 +31,8 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
+
 from . import chain_jobs as cj
 from .dress_check import by_row
 
@@ -39,12 +41,22 @@ ENDS = ("done", "gate_failed", "refused", "superseded", "failed")
 KEEP_FITS = 3
 HERE = Path(__file__).parent
 # What a fit, and what a build beyond its fit, comes from: a fix to any of these must not be answered with the old cloth
-# (the start's repair changed what the solver got and BUILD_VERSION, which is the mesh's, stayed).
-FIT_CODE = ("pattern.py", "pattern_[!g]*.py", "garment_design.py", "garment_reads.py", "garment_pull.py", "garment_kb.json", "design_*.py",
-            "cloth.py", "cloth_made.py", "cloth_reference.py", "cloth_workflow.py", "folds.py", "bending.py", "freesewing*", "tailor.py",
-            "measure_defs.py")
-BUILD_CODE = ("settle_*.py", "dress_job.py", "dress_settle.py", "dress_facts.py", "pattern_gate*.py", "cloth_check.py", "cloth_checklist.json",
-              "cloth_job.py", "cloth_zozo.py")
+# (the start's repair changed what the solver got and BUILD_VERSION, which is the mesh's, stayed). test_dress_build walks
+# the imports from here: a module the stages reach is listed, or named there with the reason it can't change a build.
+FIT_CODE = (
+    # the design and its draft
+    "garment_design.py", "garment_reads.py", "garment_blocks.py", "garment_kb.json", "design_*.py", "cloth_designs.json",
+    "cloth_checklist.json", "cloth_check.py", "pattern.py", "pattern_[!g]*.py", "freesewing*", "draft_*.py", "draft_own_run.mjs",
+    "tailor.py", "measure_defs.py",
+    # the fit
+    "cloth.py", "cloth_detail.py", "cloth_job.py", "cloth_layers.py", "cloth_made.py", "cloth_reference.py", "cloth_release.py", "cloth_workflow.py",
+    "garment_pull.py", "folds.py", "bending.py", "closures.py", "drape.py", "hanger.py", "structure_outline.py", "rig_template.py",
+    # the body's surface (its own versions, base.VERSION and onemesh.VERSION, aren't BUILD_VERSION)
+    "base*.py", "onemesh*.py", "makehuman.py", "headfit.py", "anthro.py", "gnmloops.py", "humanstyle.py", "retopo.py",
+    "retopo_patches.py", "retopo_warp.py", "human_mesh.npz", "head_axes.npz", "head_fields.npz", "makehuman_lm68.json",
+    "growth.json", "templates/*.npz", "templates/*.json")
+BUILD_CODE = ("settle_*.py", "dress_job.py", "dress_check.py", "dress_settle.py", "dress_facts.py", "pattern_gate*.py",
+              "cloth_zozo.py")
 START_GRACE = 10.0  # s a job may be "queued" without a worker's number: ask() is just starting it
 CAPPED = "/mnt/data/hifipushie/bin/capped"
 SIM_CAP = "4G"   # ZOZO's own memory cap for one garment on one body (M0 / M1's settles ran in it)
@@ -312,6 +324,10 @@ def _stages(model, garment, key, root, d) -> None:
             for old in sorted(fit.parent.glob("*.pkl"), key=lambda p: p.stat().st_mtime)[:-KEEP_FITS]:
                 old.unlink(missing_ok=True)
         stage("checking")
+        if np.isfinite(np.asarray(res["A"], float)).all():  # (the slow half of the check, kept for the gate, which reads the same start)
+            say("clearing the fitted cloth off the body and pulling out what the fit left through other cloth (up to a few minutes)")
+            settle_start.start(res, g)
+            say("comparing the pattern and the start with the design")
         try:
             rec = pattern_gate.pattern_gate(model, garment, spec, waive=waive, res=res, lifts=True, log=print)
         except ValueError as e:  # (a waiver naming no row, a fit that isn't this garment's)
