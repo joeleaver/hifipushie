@@ -18,6 +18,8 @@ json's rig.correctives): the joint's local rotation from rest as swing (about an
 twist; w = clamp(swing_deg * dot(swing_axis, key_axis) / key_deg, 0, 1) for the first key of a motion; with two keys
 k1 < k2 the first rises 0 -> 1 over 0..k1 and falls 1 -> 0 over k1..k2 while the second rises (a piecewise-linear
 pose driver). Each key is solved alone from the rest: at a key angle only that key is on.
+A PERSON's keys are the FILL's (correctives_fill.py, 2026-12-28: shoulder overhead, wrist, hip, knee and elbow); the
+arc target below stays for creatures and stub limbs.
 Worn parts (briefs, socks) take the skin's rest-frame move at the nearest point of the skin's surface.
 """
 from __future__ import annotations
@@ -25,7 +27,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import rig as rigmod
-from . import rig_bend, rig_twist
+from . import correctives_fill, rig_bend, rig_twist
 
 PREFIX = rigmod.PREFIX
 # motion: (joint, axis for the LEFT side or "hinge" (the rest bend's own axis, flexing), sign, key angles in degrees
@@ -67,17 +69,20 @@ def _children(bones):
     return ch
 
 
-def keys(bones: list[dict], motions: dict | None = None, girth: dict | None = None) -> list[dict]:
+def keys(bones: list[dict], motions: dict | None = None, girth: dict | None = None,
+         person: bool = False) -> list[dict]:
     """Every corrective this rig gets: [{name, joint, side, axis (unit, world rest), deg, prev (name of the lower
     key of the same motion or None), frame (rig_bend.arc_frames row)}]. girth: rig_bend.limb_girth of the skin the weights
-    were painted on (the same frames `_arc_bend` used: a stub's zone is sized by it); STUB_ONLY motions need it."""
+    were painted on (the same frames `_arc_bend` used: a stub's zone is sized by it); STUB_ONLY motions need it.
+    person: a human body (hand-made weights): its limbs take the FILL motions (correctives_fill.FILL) instead."""
     names = [b["name"] for b in bones]
     frames = {(f["joint"], f["side"]): f for f in rig_bend.arc_frames(bones, girth)}
-    out = []
+    out = correctives_fill.fill_keys(bones, {j for j, f in frames.items() if f["stub"]}) if person else []
+    filled = {(k["motion"], k["side"]) for k in out}
     for mo, (jn, ax, sign, degs) in (motions or MOTIONS).items():
         for side, sg in (("Left", 1.0), ("Right", -1.0)):
             full = PREFIX + side + jn
-            if full not in names or (jn, sg) not in frames:
+            if full not in names or (jn, sg) not in frames or (mo, side) in filled:
                 continue
             f = frames[(jn, sg)]
             if mo in STUB_ONLY and not f["stub"]:
@@ -211,8 +216,10 @@ def _weld(V, F, tol=1e-6):
 
 
 def solve(bones: list[dict], V: np.ndarray, F: np.ndarray, J: np.ndarray, W: np.ndarray,
-          ks: list[dict] | None = None, log: list | None = None) -> dict:
-    """{name: rest-frame delta (n, 3)} for the skin mesh (V, F rest; J, W its final weights)."""
+          ks: list[dict] | None = None, log: list | None = None, skin: dict | None = None) -> dict:
+    """{name: rest-frame delta (n, 3)} for the skin mesh (V, F rest; J, W its final weights). skin: the FILL moves of
+    the WHOLE skin (`correctives_fill.moves`), for a part worn over it (or the skin itself with its covered faces dropped): it
+    takes them where it lies instead of solving its own, so the layers stay in order."""
     log = log if log is not None else []
     ks = ks if ks is not None else keys(bones)
     V = np.asarray(V, float)
@@ -233,6 +240,14 @@ def solve(bones: list[dict], V: np.ndarray, F: np.ndarray, J: np.ndarray, W: np.
         turns = rig_twist.drive_twist(bones, {k["joint"]: (k["axis"], k["deg"])})
         Mv, _ = _skin_mats(bones, Jw, Ww, turns)
         P0 = np.einsum("nij,nj->ni", Mv, np.c_[Vw, np.ones(len(Vw))])[:, :3]
+        if k.get("fill"):
+            T, sel, held = (correctives_fill.target(bones, k, Vw, Fw, P0, Mv) if skin is None else
+                            correctives_fill.worn_target(skin, k["name"], Vw, P0))
+            out[k["name"]] = _rest_delta(Mv, T, P0)[inv]
+            mv = np.linalg.norm(T - P0, axis=1)
+            log.append(f"corrective {k['name']} (fill): {int(sel.sum())} vertices, {int(held.sum())} laid on the "
+                       f"contact plane, move max {mv.max() * 1e3:.1f} mm")
+            continue
         d = Vw - f["pivot"]
         s = d @ f["u"]
         q = d - s[:, None] * f["u"]

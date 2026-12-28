@@ -59,6 +59,7 @@ def _hair(ex):
 def _clothes(ex):
     """Clothes: a chain garment as export_garment wrote it, any other from the old simulation; the skin they cover dropped."""
     ex.chain_w, ex.chain_looks, ex.left_out, ex.chain_lods = {}, {}, [], {}
+    ex.whole_skin = {}  # {skin part: its corners before the covered faces go} (the pose correctives are solved on it)
     if ex.spec.get("cloth"):  # garments. A chain garment (one with a garment record) ships as export_garment wrote it at
         # step 10 (garment_asset, C434: the old route re-simulated its draft and shipped that); any other garment is
         # the old simulation's (cloth.py): its settled mesh, the flat pattern as the uv
@@ -106,6 +107,8 @@ def _clothes(ex):
                 keep = under_cloth_keep(ex.parts[pn], cl)
                 if keep.all():
                     continue
+                if ex.origin.get(pn) == skin_pn:  # the pose correctives are solved on the whole skin
+                    ex.whole_skin[pn] = ex.parts[pn]["corner_vert"].copy()
                 cm = np.repeat(keep, 3)
                 for k_ in ("corner_vert", "uv", "normal", "tangent", "sign"):
                     ex.parts[pn][k_] = ex.parts[pn][k_][cm]

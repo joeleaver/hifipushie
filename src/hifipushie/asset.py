@@ -151,7 +151,7 @@ CORRECTIVE_RECIPE = (
     "Pose correctives are morph targets named corr_<Side><Joint>_<motion><deg> (on the skin and the parts worn over the "
     "joint; every LOD keeps them). Each is faded in by its joint's angle, every frame after the animation and the "
     "helper / twist drivers: take the joint's local rotation from its rest, split it into swing (about an axis across "
-    "the bone) and twist (about the bone); deg = swing angle x dot(swing axis, axis_rest) (axis_rest in the parent's "
+    "the bone) and twist (about the bone; a Hand's about the forearm's line); deg = swing angle x dot(swing axis, axis_rest) (axis_rest in the parent's "
     "frame at rest = the json's Blender axes; glTF: (x, z, -y)); weight = 0 below from_deg, rising linearly to 1 at "
     "key_deg, then (when to_deg is set) falling to 0 at to_deg while the next key of the motion rises. Unreal: a Pose "
     "Driver node (swing, the joint, these targets as curves) or a Control Rig writing the curves; Unity: a script or "

@@ -22,15 +22,13 @@ ENGINES = {
 }
 
 
-KNOWN_GAPS = [  # what the weights + correctives don't fix (review rig_r7, 2026-10-14; Tess, a MakeHuman one-mesh body)
-    "Inner creases at 90 deg and past (crook of the elbow, back of the knee): the skin folds into a notch instead of "
-    "the biceps / calf pressing flat against the other segment (no contact or muscle shape in LBS).",
-    "Elbow seen end-on at 90 deg: the forearm's near end reads as a rounded cap.",
-    "Wrist at 60 deg: a hinge-like kink at the back of the wrist (no helper or corrective at the wrist).",
-    "Arm raised: a small step on top of the shoulder where the deltoid meets the arm, the clavicle / trapezius don't "
-    "lift (Mixamo clips don't turn the Shoulder joint), a hard armpit corner; a tight top's side edge follows the arm.",
-    "Seated (hip 90 deg): the thigh lifts as a block with a hard groin edge, the buttock stays with the pelvis and the "
-    "thigh's underside flattens (no hip corrective: every solved one flattened the buttock).",
+KNOWN_GAPS = [  # what the weights + correctives don't fix (2026-12-28, bare Tess and Garrett, docs/state/body_rig.md)
+    "Deep bends (knee and elbow past 120 deg, hips at 90): the skin inside the fold presses flat but a few faces still "
+    "cross there, and no muscle bulges (biceps, calf).",
+    "Arm raised: the Arm joint alone lifts the arm; a person's collar bone and shoulder blade take a third of it. Clips "
+    "that also turn the Shoulder joint look better; the corrective then sees only the Arm joint's share.",
+    "Arm raised forward (not to the side) has no corrective of its own: it is bent by its weights alone.",
+    "Arm overhead, seen from behind: a short crease where the arm meets the shoulder blade on a broad back.",
 ]
 
 

@@ -696,7 +696,9 @@ def drive_correctives():
         dp.rotation_mode = "QUATERNION"
         Rd = arm.data.bones[j].matrix_local.to_quaternion()
         delta = Rd @ dp.rotation_quaternion @ Rd.inverted()  # armature space
-        bdir = seg_axis(arm.data.bones[j])
+        # (a hand's roll is about the forearm it ends, as the twist joints read it: rig.ROLL_OF_PARENT)
+        b_ = arm.data.bones[j]
+        bdir = seg_axis(b_.parent if j.endswith("Hand") and b_.parent else b_)
         v = Vector(delta[1:])
         tw = Quaternion((delta[0], *(bdir * v.dot(bdir))))
         if tw.magnitude < 1e-9:

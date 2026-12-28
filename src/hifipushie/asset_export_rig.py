@@ -125,7 +125,18 @@ def _correctives(ex):
         from . import correctives as cormod, rig_bend
         ex.rig_bend = rig_bend
         tc = time.time()
-        ex.corr_keys = cormod.keys(ex.rigged["bones"])
+        from . import correctives_fill
+        # a person (MakeHuman's body and hand-made weights) takes the FILL keys, solved once on the whole skin; what is
+        # worn over it, and the skin itself without its covered faces, reads them there. Creatures keep their own.
+        person = ((ex.spec.get("base") or {}).get("body") or {}).get("source") == "makehuman"
+        ex.corr_keys = cormod.keys(ex.rigged["bones"], person=person)
+        skin_ = next((pn for pn in ex.rigged["weights"] if ex.origin.get(pn, pn) ==
+                      (ex.spec.get("skin") or {}).get("part", "body") and pn in ex.skin_at), None) if person else None
+        moves_ = None
+        if skin_:
+            Js_, Ws_ = ex.rigged["weights"][skin_]
+            Fs_ = np.asarray(ex.whole_skin.get(skin_, ex.parts[skin_]["corner_vert"])).reshape(-1, 3)
+            moves_ = correctives_fill.moves(ex.rigged["bones"], ex.skin_at[skin_], Fs_, Js_, Ws_, ex.corr_keys)
         seen_ = {k["name"] for k in ex.corr_keys}
         nc_ = 0
         for pn in list(ex.rigged["weights"]):
@@ -136,10 +147,11 @@ def _correctives(ex):
             Fp = ex.parts[pn]["corner_vert"].reshape(-1, 3)
             # this part's keys from its own limbs' girth (the frames its weights were painted with: a stub's hip
             # gets its seat, rig.ARC_GIRTH); a person's are the plain keys
-            kp_ = cormod.keys(ex.rigged["bones"], girth=ex.rig_bend.limb_girth(ex.rigged["bones"], ex.skin_at[pn], Jp, Wp))
+            kp_ = cormod.keys(ex.rigged["bones"], girth=ex.rig_bend.limb_girth(ex.rigged["bones"], ex.skin_at[pn], Jp, Wp),
+                               person=person)
             ex.corr_keys += [k for k in kp_ if k["name"] not in seen_]
             seen_ |= {k["name"] for k in kp_}
-            D = cormod.solve(ex.rigged["bones"], ex.skin_at[pn], Fp, Jp, Wp, kp_, ex.log if pn == "body" else [])
+            D = cormod.solve(ex.rigged["bones"], ex.skin_at[pn], Fp, Jp, Wp, kp_, ex.log if pn == "body" else [], skin=moves_)
             D = {k: v for k, v in D.items() if np.abs(v).max() > cormod.EPS}
             if not D:
                 continue

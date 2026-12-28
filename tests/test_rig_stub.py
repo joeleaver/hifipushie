@@ -115,8 +115,9 @@ def test_stub_seat_corrective():
     assert ((P1 - f["pivot"]) @ Ro - cap)[back].max() < ((P0 - f["pivot"]) @ Ro - cap)[back].max()
 
 
-def test_a_persons_keys_are_unchanged():
-    """A person's hip gets no corrective, girth or not, and every other key is the same (rig_r5: none for a hip)."""
+def test_slender_limbs_keys_do_not_depend_on_girth():
+    """A slender hip (not a stub) gets no arc corrective, girth or not, and every other key is the same (rig_r5). A
+    person's hip gets the FILL's instead (keys(person=True): test_correctives_fill.py)."""
     sys.path.insert(0, str(__import__("pathlib").Path(__file__).parent))
     from test_rig_bend import leg
     from hifipushie import correctives as cm

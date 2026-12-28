@@ -1,0 +1,127 @@
+"""The FILL target of a person's pose correctives (correctives_fill.py) on synthetic limbs: a tube round a leg and an
+arm with a hand. Light: numpy / scipy, seconds. uv run python -m pytest tests/test_correctives_fill.py"""
+import numpy as np
+from test_rig_bend import P, leg
+
+from hifipushie import correctives as co
+from hifipushie import correctives_fill as cf
+from hifipushie import rig_bend, rig_model, rig_twist
+
+KNEE = 0.055  # the tube's radius
+
+
+def _bent(name="corr_LeftLeg_flex90"):
+    bones, V, F, J, W = leg()
+    J, W = rig_bend._arc_bend(bones, V, J, W)
+    ks = co.keys(bones, person=True)
+    k = next(x for x in ks if x["name"] == name)
+    turns = rig_twist.drive_twist(bones, {k["joint"]: (k["axis"], k["deg"])})
+    return bones, V, F, J, W, k, turns
+
+
+def test_a_person_takes_the_fill_and_a_creature_keeps_its_own():
+    bones = leg()[0]
+    ours, theirs = co.keys(bones, person=True), co.keys(bones)
+    assert [k["name"] for k in theirs] == ["corr_LeftLeg_flex90", "corr_LeftLeg_flex130"]
+    assert [k["name"] for k in ours] == ["corr_LeftUpLeg_flex90"] + [k["name"] for k in theirs]  # (a hip as well)
+    assert all(k["fill"] > 0 for k in ours) and not any(k.get("fill") for k in theirs)
+    assert np.allclose(ours[1]["axis"], theirs[0]["axis"])  # the same driver either way
+
+
+def test_unbent_skin_is_left_where_it_is():
+    _, V, F, *_ = leg()
+    T, sel = cf.fill(V, F, V.copy(), np.tile(np.eye(3), (len(V), 1, 1)), np.linalg.norm(V - V.mean(0), axis=1), 0.2, 0.4)
+    assert sel.any() and np.abs(T - V).max() < 1e-9
+
+
+def test_a_bent_limb_keeps_its_girth_and_has_no_step():
+    bones, V, F, J, W, k, turns = _bent()
+    D = co.solve(bones, V, F, J, W, [k])[k["name"]]
+    P0, P1 = (rig_model.pose(bones, X, J, W, turns) for X in (V, V + D))
+    ring = np.arange(len(V)).reshape(-1, 24)
+    knee = int(np.argmin(np.abs(V[ring].mean(1)[:, 2] - 0.48)))
+
+    def width(X):  # across the hinge (x): the tube's own width, which a straw's kink would spread
+        return np.ptp(X[ring[knee]][:, 0])
+    assert abs(width(P1) / (2 * KNEE) - 1) < 0.15, width(P1)
+
+    def step(X):  # the sharpest corner along the outer side (degrees between neighbouring edges)
+        line = X[ring[:, 18]]  # y = -r: the front
+        e = np.diff(line, axis=0)
+        e /= np.linalg.norm(e, axis=1, keepdims=True)
+        return np.degrees(np.arccos(np.clip((e[1:] * e[:-1]).sum(1), -1, 1))).max()
+    assert step(P1) < step(P0) and step(P1) < 25, (step(P0), step(P1))
+    far = np.linalg.norm(V - bones[2]["head"], axis=1) > k["fill"]
+    assert np.abs(D[far]).max() == 0
+
+
+def test_the_two_segments_press_on_the_bisecting_plane():
+    bones, V, F, J, W, k, turns = _bent("corr_LeftLeg_flex130")
+    knee = bones[2]["head"]
+    up, down = np.array([0, 0, -1.0]), bones[3]["head"] - knee
+    down /= np.linalg.norm(down)
+    posed = co._rot(k["axis"], k["deg"]) @ down
+    X = rig_model.pose(bones, V + co.solve(bones, V, F, J, W, [k])[k["name"]], J, W, turns) - knee
+    n, inner = up + posed, posed - up
+    thigh = ((V - knee) @ (up + down) < 0) & (X @ inner > 0)
+    shin = ((V - knee) @ (up + down) > 0) & (X @ inner > 0)
+    assert thigh.any() and shin.any()
+    assert (X[thigh] @ n).max() < 1e-9 and (X[shin] @ n).min() > -1e-9
+
+
+def test_a_worn_layer_stays_over_the_skin():
+    bones, V, F, J, W, k, turns = _bent()
+    n = co.vertex_normals(V, F)
+    n *= np.sign((n * (V - np.array([0.1, 0, 0])))[:, 0].sum())
+    shell = V + 0.006 * n
+    own = np.ones(len(V), bool)
+    own[: len(V) // 3] = False  # (the skin's covered faces may be gone: the moves come from the whole skin)
+    moves = cf.moves(bones, V, F, J, W, [k])
+    skin = rig_model.pose(bones, V + co.solve(bones, V, F[own[F].all(1)], J, W, [k], skin=moves)[k["name"]], J, W, turns)
+    whole = rig_model.pose(bones, V + co.solve(bones, V, F, J, W, [k])[k["name"]], J, W, turns)
+    assert np.abs(skin - whole).max() < 2e-4  # with or without its covered faces
+    worn = rig_model.pose(bones, shell + co.solve(bones, shell, F, J, W, [k], skin=moves)[k["name"]], J, W, turns)
+    front = (V[:, 1] < -0.02) & (np.abs(V[:, 2] - 0.48) < 0.12)  # (the hollow of the knee folds: no layer order there)
+    ns = co.vertex_normals(skin, F) * np.sign((co.vertex_normals(V, F) * n).sum())
+    assert ((worn - skin) * ns).sum(1)[front].min() > 0.002
+
+
+def test_a_scrap_of_skin_beside_the_joint_solves():
+    bones, V, F, J, W, k, turns = _bent()
+    scrap = np.array([[0.1, -0.06, 0.48], [0.11, -0.06, 0.48], [0.1, -0.06, 0.49]])
+    V2, F2 = np.r_[V, scrap], np.r_[F, [[len(V), len(V) + 1, len(V) + 2]]]
+    J2, W2 = np.r_[J, J[:1].repeat(3, 0)], np.r_[W, W[:1].repeat(3, 0)]
+    D = co.solve(bones, V2, F2, J2, W2, [k])[k["name"]]
+    assert np.isfinite(D).all() and np.abs(D[-3:]).max() < 0.02
+
+
+def _arms():
+    out = [{"name": P + "Spine2", "head": np.array([0, 0, 1.3]), "parent": -1}]
+    for S, sg in (("Left", 1), ("Right", -1)):
+        i = len(out)
+        at = lambda *x: np.array([sg * x[0], x[1], x[2]], float)
+        out += [{"name": P + S + "Arm", "head": at(.18, 0, 1.4), "parent": 0},
+                {"name": P + S + "ForeArm", "head": at(.38, .01, 1.2), "parent": i},
+                {"name": P + S + "Hand", "head": at(.55, -.01, 1.03), "parent": i + 1},
+                {"name": P + S + "HandIndex1", "head": at(.62, -.04, .97), "parent": i + 2},
+                {"name": P + S + "HandPinky1", "head": at(.60, .03, .95), "parent": i + 2}]
+    return out
+
+
+def test_the_two_sides_mirror_and_the_wrist_has_both_ways():
+    ks = {k["name"]: k for k in co.keys(_arms(), person=True)}
+    assert {f"corr_LeftArm_raise{d}" for d in (45, 90, 125)} <= set(ks)
+    for n, k in ks.items():
+        if k["side"] == "Left":  # a turn mirrored in x: (x, -y, -z)
+            assert np.allclose(ks[n.replace("Left", "Right")]["axis"], k["axis"] * [1, -1, -1]), n
+    f, e = ks["corr_LeftHand_flex60"], ks["corr_LeftHand_extend60"]
+    assert np.allclose(f["axis"], -e["axis"])
+    row = [ks[n] for n in ks if n.startswith("corr_LeftArm")]
+    assert co.weights_at(row[0], row, 107.5) == {"corr_LeftArm_raise45": 0.0, "corr_LeftArm_raise90": 0.5,
+                                                 "corr_LeftArm_raise125": 0.5}
+
+
+def test_a_dead_straight_hinge_gets_no_key():
+    bones = leg()[0]
+    bones[3]["head"] = bones[2]["head"] + np.array([0, 0, -0.42])
+    assert [k["name"] for k in co.keys(bones, person=True)] == ["corr_LeftUpLeg_flex90"]

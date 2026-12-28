@@ -35,7 +35,7 @@ class Export:
     _hair sets:
       extra_ext, hair_cards, pn_h
     _clothes sets:
-      chain_w, chain_looks, left_out, chain_lods, garment_asset
+      chain_w, chain_looks, left_out, chain_lods, garment_asset, whole_skin
     _materials sets:
       glb, looks, ek
     _rig sets:
