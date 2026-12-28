@@ -77,7 +77,7 @@ def keys(bones: list[dict], motions: dict | None = None, girth: dict | None = No
     person: a human body (hand-made weights): its limbs take the FILL motions (correctives_fill.FILL) instead."""
     names = [b["name"] for b in bones]
     frames = {(f["joint"], f["side"]): f for f in rig_bend.arc_frames(bones, girth)}
-    out = correctives_fill.fill_keys(bones, {j for j, f in frames.items() if f["stub"]}) if person else []
+    out = correctives_fill.fill_keys(bones) if person else []
     filled = {(k["motion"], k["side"]) for k in out}
     for mo, (jn, ax, sign, degs) in (motions or MOTIONS).items():
         for side, sg in (("Left", 1.0), ("Right", -1.0)):

@@ -199,7 +199,7 @@ def export_asset(name: str, out_dir: str, triangles: int | None = None, texture:
                  correctives: bool = True, recolour_masks: list[dict[str, list[str]]] | None = None):
     """Game-ready export into out_dir: low poly per part, UV atlases and PBR maps, GLB (+ fbx=True). Key options:
     role (hero / main_npc / secondary_npc / crowd: budgets from budgets.json; explicit arguments win), triangles,
-    texture / texel_density, lods, rig=True (Mixamo for humanoids; correctives: knee / elbow / shoulder morphs),
+    texture / texel_density, lods, rig=True (Mixamo for humanoids; correctives: morphs at the bending joints),
     face_shapes (ARKit), cloth_triangles, preview (the GLB rendered as a game draws it), hide, asset_name,
     recolour_masks (parts baked as a neutral base + RGBA masks: a colour scheme = a tint per channel). Minutes;
     progress in progress.log. Details: guide(topic="export_asset")."""

@@ -23,12 +23,12 @@ ENGINES = {
 
 
 KNOWN_GAPS = [  # what the weights + correctives don't fix (2026-12-28, bare Tess and Garrett, docs/state/body_rig.md)
-    "Deep bends (knee and elbow past 120 deg, hips at 90): the skin inside the fold presses flat but a few faces still "
+    "A person's deep bends (knee and elbow past 120 deg, hips at 90): the skin inside the fold presses flat but a few faces still "
     "cross there, and no muscle bulges (biceps, calf).",
-    "Arm raised: the Arm joint alone lifts the arm; a person's collar bone and shoulder blade take a third of it. Clips "
+    "A person's raised arm: the Arm joint alone lifts the arm; the collar bone and shoulder blade take a third of it. Clips "
     "that also turn the Shoulder joint look better; the corrective then sees only the Arm joint's share.",
-    "Arm raised forward (not to the side) has no corrective of its own: it is bent by its weights alone.",
-    "Arm overhead, seen from behind: a short crease where the arm meets the shoulder blade on a broad back.",
+    "A person's arm raised forward (not to the side) has no corrective of its own: it is bent by its weights alone.",
+    "A person's arm overhead, seen from behind: a short crease where the arm meets the shoulder blade on a broad back.",
 ]
 
 

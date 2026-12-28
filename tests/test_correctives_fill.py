@@ -46,11 +46,11 @@ def test_a_bent_limb_keeps_its_girth_and_has_no_step():
     assert abs(width(P1) / (2 * KNEE) - 1) < 0.15, width(P1)
 
     def step(X):  # the sharpest corner along the outer side (degrees between neighbouring edges)
-        line = X[ring[:, 18]]  # y = -r: the front
+        line = X[ring[:, 18]]  # y = -r: the front (a knee keeps a blunt corner there)
         e = np.diff(line, axis=0)
         e /= np.linalg.norm(e, axis=1, keepdims=True)
         return np.degrees(np.arccos(np.clip((e[1:] * e[:-1]).sum(1), -1, 1))).max()
-    assert step(P1) < step(P0) and step(P1) < 25, (step(P0), step(P1))
+    assert step(P1) < step(P0) and step(P1) < 30, (step(P0), step(P1))
     far = np.linalg.norm(V - bones[2]["head"], axis=1) > k["fill"]
     assert np.abs(D[far]).max() == 0
 
@@ -125,3 +125,101 @@ def test_a_dead_straight_hinge_gets_no_key():
     bones = leg()[0]
     bones[3]["head"] = bones[2]["head"] + np.array([0, 0, -0.42])
     assert [k["name"] for k in co.keys(bones, person=True)] == ["corr_LeftUpLeg_flex90"]
+
+
+def test_the_outside_of_a_bent_knee_keeps_its_corner(monkeypatch):
+    """The skin over the kneecap reaches out near where the thigh's and the shin's front lines meet, not a hose's arc."""
+    bones, V, F, J, W, k, turns = _bent()
+    knee = bones[2]["head"]
+    down = bones[3]["head"] - knee
+    out = np.array([0, 0, -1.0]) - co._rot(k["axis"], k["deg"]) @ (down / np.linalg.norm(down))
+    out /= np.linalg.norm(out)
+
+    def reach():
+        X = rig_model.pose(bones, V + co.solve(bones, V, F, J, W, [k])[k["name"]], J, W, turns)
+        return ((X - knee) @ out).max()
+    ours = reach()
+    monkeypatch.setattr(cf, "corner", lambda V, M, *a: (M, None, None))
+    assert ours > reach() + 0.05 * KNEE
+
+
+def test_both_hips_share_the_middle_of_the_body():
+    bones = [{"name": P + "LeftUpLeg", "head": np.array([.1, 0, .9]), "parent": -1},
+             {"name": P + "RightUpLeg", "head": np.array([-.1, 0, .9]), "parent": -1}]
+    V = np.c_[np.linspace(-.2, .2, 41), np.zeros((41, 2))]
+    left, right = (cf.side_share(bones, P + s + "UpLeg", V) for s in ("Left", "Right"))
+    assert np.allclose(left + right, 1) and left[-1] == 1 and left[0] == 0 and abs(left[20] - .5) < 1e-9
+    assert (cf.side_share(bones[:1], P + "LeftUpLeg", V) == 1).all()  # no other side to share with
+
+
+class _Ex:
+    """What asset_export_rig._correctives reads of an export, for one leg."""
+
+    def __init__(self, parts, origin, base):
+        bones = parts["bones"]
+        parts = {n: p for n, p in parts.items() if n != "bones"}
+        self.spec = {"base": base} if base else {}
+        self.rigged = {"bones": bones, "weights": {n: p[2:] for n, p in parts.items()}}
+        self.skin_at = {n: p[0] for n, p in parts.items()}
+        self.parts = {n: {"corner_vert": p[1].reshape(-1)} for n, p in parts.items()}
+        self.report = {n: {} for n in parts}
+        self.origin, self.defs, self.whole_skin, self.log, self.topo = origin, {}, {}, [], {}
+        self.correctives, self.face_shapes, self.rest_w = True, None, None
+
+
+PERSON = {"body": {"source": "makehuman"}}
+
+
+def _export(monkeypatch, parts, origin, base=PERSON):
+    from hifipushie import asset_export_rig as er
+    monkeypatch.setattr(er, "head_body_meshes", lambda *a: None)
+    ex = _Ex(parts, origin, base)
+    er._correctives(ex)
+    return ex
+
+
+def _tube(r, bones):
+    """A tube of radius r down the short leg of test_rig_stub's rig, the hips' above the hip."""
+    a, z = np.arange(24) * 2 * np.pi / 24, np.linspace(0.21, 0.02, 40)
+    V = np.array([[0.1 + r * np.cos(t), r * np.sin(t), h] for h in z for t in a])
+    q = [(i * 24 + j, i * 24 + (j + 1) % 24, (i + 1) * 24 + j, (i + 1) * 24 + (j + 1) % 24)
+         for i in range(len(z) - 1) for j in range(24)]
+    F = np.array([t for a, b, c, d in q for t in ((a, c, b), (b, c, d))])
+    hip, knee = (np.clip((bones[i]["head"][2] - V[:, 2]) / 0.02 + 0.5, 0, 1) for i in (1, 2))
+    J = np.tile([0, 1, 2, 0], (len(V), 1))
+    return V, F, J, np.c_[1 - hip, hip - knee, knee, 0 * hip]
+
+
+def test_a_wide_garment_takes_the_skins_keys(monkeypatch):
+    """A garment wide enough to count as a stub limb (rig.ARC_GIRTH: rc2's coat, one thigh) must not fall back to the
+    stub's target while the skin under it takes the fill."""
+    from test_rig_stub import stub
+    bones = stub()[0]
+    skin, coat = _tube(0.012, bones), _tube(0.04, bones)
+    for part, is_stub in ((skin, False), (coat, True)):
+        girth = rig_bend.limb_girth(bones, part[0], *part[2:])
+        assert any(f["stub"] for f in rig_bend.arc_frames(bones, girth)) == is_stub
+    ex = _export(monkeypatch, {"bones": bones, "body": skin, "coat": coat}, {})
+    assert {k["name"] for k in ex.corr_keys} == {k["name"] for k in co.keys(bones, person=True)}
+    moves = cf.skin_moves(bones, [skin], ex.corr_keys)
+    got = ex.parts["coat"]["shapes"]
+    assert "corr_LeftUpLeg_flex90" in got
+    for name, (D, *_) in got.items():
+        k = next(k for k in ex.corr_keys if k["name"] == name)
+        assert np.allclose(D, co.solve(bones, *coat, [k], skin=moves)[name]), name
+
+
+def test_a_skin_split_over_atlases_is_solved_whole(monkeypatch):
+    bones, V, F, J, W, k, turns = _bent()
+    whole = _export(monkeypatch, {"bones": bones, "body": (V, F, J, W)}, {})
+    z = V[F][:, :, 2].mean(1)
+    parts, ids = {"bones": bones}, {}
+    for i, m in enumerate((z < 0.45, (z >= 0.45) & (z < 0.6), z >= 0.6)):
+        ids[f"body~{i}"], f = np.unique(F[m], return_inverse=True)
+        v = ids[f"body~{i}"]
+        parts[f"body~{i}"] = (V[v], f.reshape(-1, 3), J[v], W[v])
+    ex = _export(monkeypatch, parts, {n: "body" for n in ids})
+    for n, v in ids.items():
+        for name, (D, *_) in whole.parts["body"]["shapes"].items():
+            got = ex.parts[n].get("shapes", {}).get(name)
+            assert np.abs((got[0] if got else 0) - D[v]).max() < 1e-3, (n, name)
