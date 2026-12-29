@@ -86,12 +86,16 @@ def rebalance(bones: list[dict], V: np.ndarray, L: np.ndarray, S: np.ndarray, gn
             nV += 1
         return mid[k]
 
+    def at(i):
+        return V[i] if i < len(V) else newV[1 + i - len(V)][0]
+
     def centre(f):
         nonlocal nV
-        newV.append(V[f].mean(0)[None])
+        newV.append(np.mean([at(i) for i in f], axis=0)[None])
         nV += 1
         return nV - 1
     out = []
+    pieces = [f for f, r in zip(faces, ref) if not r]
     for f, r in zip(faces, ref):
         if not r:
             continue
@@ -104,14 +108,13 @@ def rebalance(bones: list[dict], V: np.ndarray, L: np.ndarray, S: np.ndarray, gn
             return abs(e @ u) / max(np.linalg.norm(e), 1e-12)
         if along(a, b) + along(c, d) >= along(b, c) + along(d, a):
             m1, m2 = midpoint(a, b), midpoint(c, d)
-            out += [[a, m1, m2, d], [m1, b, c, m2]]
+            pieces += [[a, m1, m2, d], [m1, b, c, m2]]
         else:
             m1, m2 = midpoint(b, c), midpoint(d, a)
-            out += [[a, b, m1, m2], [m2, m1, c, d]]
-    # 2) every other face: a split edge gets its midpoint; such a face is fanned from its centre
-    for f, r in zip(faces, ref):
-        if r:
-            continue
+            pieces += [[a, b, m1, m2], [m2, m1, c, d]]
+    # 2) every face, the split quads' halves too: an edge its neighbour split gets the midpoint; such a face is fanned from
+    # its centre (halves left out, the armpit and the crotch, where the loops of two limbs meet at a turn, were slit)
+    for f in pieces:
         n = len(f)
         ring = []
         for i in range(n):

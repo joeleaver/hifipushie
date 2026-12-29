@@ -226,12 +226,16 @@ def solve(bones: list[dict], V: np.ndarray, F: np.ndarray, J: np.ndarray, W: np.
     out: dict = {}
     for k in ks:
         f = k["frame"]
-        turns = rig_twist.drive_twist(bones, {k["joint"]: (k["axis"], k["deg"])})
+        turns = correctives_fill.key_turns(bones, k)
         Mv, _ = _skin_mats(bones, Jw, Ww, turns)
         P0 = np.einsum("nij,nj->ni", Mv, np.c_[Vw, np.ones(len(Vw))])[:, :3]
         if k.get("fill") or skin is not None:
-            T, sel, held = (correctives_fill.target(bones, k, Vw, Fw, P0, Mv) if skin is None else
-                            correctives_fill.worn_target(skin, k["name"], Vw, P0))
+            if skin is not None:
+                T, sel, held = correctives_fill.worn_target(skin, k["name"], Vw, P0)
+            elif k["motion"] == "Arm_raise":
+                T, sel, held, P0, Mv = correctives_fill.raised(bones, k, Vw, Fw, Jw, Ww)
+            else:
+                T, sel, held = correctives_fill.target(bones, k, Vw, Fw, P0, Mv)
             out[k["name"]] = _rest_delta(Mv, T, P0)[inv]
             mv = np.linalg.norm(T - P0, axis=1)
             how = "fill" if k.get("fill") else "kept"
