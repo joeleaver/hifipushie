@@ -139,7 +139,8 @@ def _blender(job: dict, timeout: float = 900, progress=None) -> str:
 
 
 def _hash(ps: list, frame, extra: str = "") -> str:
-    h = hashlib.sha1(extra.encode())
+    # (the build version too: without it a scene kept its old meshes after a change to the meshing code)
+    h = hashlib.sha1(f"{store.BUILD_VERSION}{extra}".encode())
     for p in ps:
         h.update(sdf.fingerprint(p).encode())
         if p.kind == "shell":  # a shell follows its base part

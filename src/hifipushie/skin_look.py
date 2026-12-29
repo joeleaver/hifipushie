@@ -143,7 +143,7 @@ def ensure(name: str, region: str, log: list, voxel: float | None = None) -> str
     d = store._dir(sn)
     mark = d / "skin_look.key"
     from . import moved
-    code = hashlib.sha1(b"".join((Path(__file__).parent / f).read_bytes() for f in moved.files(  # (each with its split modules)
+    code = hashlib.sha1(str(store.BUILD_VERSION).encode() + b"".join((Path(__file__).parent / f).read_bytes() for f in moved.files(  # (each with its split modules)
         "skin", "skin_features", "skin_makeup", "skin_marks", "skin_swatch", "paint", "paintnodes", "blender_scene", "base",
         "headfit", "skin_look"))).hexdigest()[:12]
     with disk.using(sn):

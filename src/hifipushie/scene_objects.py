@@ -311,7 +311,7 @@ def objects(name: str, resolution: int = 256, log: list | None = None) -> tuple[
         if pf is None:
             h = _hash(ps, fr, json.dumps(refine, sort_keys=True) if refine else "")
         else:  # the same shape in its own frame wherever its first instance stands: keyed on the definition
-            h = hashlib.sha1(json.dumps([spec["prefabs"][pf], key, fr[1], round(float(np.cbrt(np.linalg.det(M0[:3, :3]))), 6)],
+            h = hashlib.sha1(json.dumps([store.BUILD_VERSION, spec["prefabs"][pf], key, fr[1], round(float(np.cbrt(np.linalg.det(M0[:3, :3]))), 6)],
                                         sort_keys=True).encode()).hexdigest()[:16]
         f = cache / f"{h}.npz"
         if not f.exists():
