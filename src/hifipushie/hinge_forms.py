@@ -9,6 +9,7 @@ import numpy as np
 
 from . import rig
 from .form_strokes import first_skin, grow, lay, spread
+from .shoulder_forms import broad_share
 from .skin_fill import _sstep
 
 # {joint: {form: (landmarks, height, half width (both in lengths of the segment above the joint), (bend it starts at,
@@ -27,13 +28,13 @@ FORMS = {
         "calf": ([("l", 0.10, 180), ("l", 0.30, 180)], 0.140, 0.14, (60, 130)),
     },
     "ForeArm_flex": {
-        "point": ([("l", 0.0, 0), ("l", 0.03, 0)], 0.080, 0.055, (5, 70)),
+        "point": ([("l", 0.0, 0), ("l", 0.03, 0)], 0.062, 0.070, (5, 70)),
         "above_point": ([("u", 0.14, -15), ("u", 0.14, 15)], -0.018, 0.07, (5, 70)),
         "beside_out": ([("u", 0.02, 50), ("l", 0.05, 45)], -0.008, 0.05, (5, 70)),
         "beside_in": ([("u", 0.02, -50), ("l", 0.05, -45)], -0.008, 0.05, (5, 70)),
         "forearm_out": ([("l", 0.18, 150), ("l", 0.38, 130)], 0.060, 0.13, (5, 70)),
         "forearm_in": ([("l", 0.20, -130), ("l", 0.38, -130)], 0.036, 0.12, (5, 70)),
-        "biceps": ([("u", 0.34, 180), ("u", 0.55, 180)], 0.085, 0.14, (5, 70)),
+        "biceps": ([("u", 0.38, 180), ("u", 0.56, 180)], 0.070, 0.15, (5, 70)),
         "triceps": ([("u", 0.40, 0), ("u", 0.60, 0)], 0.020, 0.14, (5, 70)),
     },
     "Hand_flex": {
@@ -52,6 +53,12 @@ FORMS = {
 # puckers; it is smoothed there first (both in upper lengths).
 FAIR = {"Leg_flex": [(("u", 0.0, 115), 0.17, 0.06), (("u", 0.0, -115), 0.17, 0.06)],
         "ForeArm_flex": [(("u", 0.0, 115), 0.17, 0.06), (("u", 0.0, -115), 0.17, 0.06), (("u", 0.0, 180), 0.20, 0.07)]}
+# {motion: (width (upper lengths), angle between the segments it starts at, whole at)}: a deep fold shuts to a line. (The
+# angle itself, not the turn from rest: a body whose arms rest bent folds as sharply after a smaller turn.) Left alone its skin
+# ends in a slot with a flat floor (9 mm wide in Tess's crook), which reads as a torn pocket.
+SHUT = {"ForeArm_flex": (0.11, 40, 95)}
+SLENDER = 0.55  # a woman's or a child's muscles swell this much of a man's (shoulder_forms.broad_share)
+MUSCLES = ("biceps", "triceps", "forearm_out", "forearm_in")
 LOWER = {"Leg": ("UpLeg", "Foot"), "ForeArm": ("Arm", "Hand"), "Hand": ("ForeArm", "HandMiddle1")}
 EVEN = 0.025  # the length a stroke is evened over
 REACH = 0.9   # and how far from the joint one may touch (upper lengths)
@@ -87,5 +94,21 @@ def shape(bones: list[dict], k: dict, V: np.ndarray, F: np.ndarray, J: np.ndarra
     for lm, reach, smooth in FAIR.get(k["motion"], []):
         near = 1 - _sstep(np.linalg.norm(V - V[mark(*lm)], axis=1) / (reach * ln))
         T += near[:, None] * grow(k["deg"], (30, 90)) * (spread(V, F, T, smooth * ln) - T)
-    return lay(V, F, T, [([mark(*x) for x in lms], h * grow(k["deg"], span), w)
-                         for lms, h, w, span in FORMS[k["motion"]].values()], ln, own, EVEN)
+    lean = SLENDER + (1 - SLENDER) * broad_share(bones)
+    return lay(V, F, T, [([mark(*x) for x in lms], h * grow(k["deg"], span) * (lean if name in MUSCLES else 1.0), w)
+                         for name, (lms, h, w, span) in FORMS[k["motion"]].items()], ln, own, EVEN)
+
+
+def shut(k: dict, P: np.ndarray, sel: np.ndarray, pivot: np.ndarray, up: np.ndarray, down: np.ndarray, ln: float) -> np.ndarray:
+    """P with the fold's skin near the plane between the two segments drawn onto it. up, down: the segments' posed unit
+    directions, both running down the limb; ln: the upper one's length."""
+    if k["motion"] not in SHUT:
+        return P
+    width, *span = SHUT[k["motion"]]
+    bend = float(np.degrees(np.arccos(np.clip(up @ down, -1, 1))))
+    n, inner = up + down, down - up
+    n, inner = n / np.linalg.norm(n), inner / np.linalg.norm(inner)
+    X = P - pivot
+    h = X @ n
+    near = 1 - _sstep(np.abs(h) / (width * ln))
+    return P - (0.92 * grow(bend, tuple(span)) * near * sel * _sstep((X @ inner) / (0.06 * ln)) * h)[:, None] * n

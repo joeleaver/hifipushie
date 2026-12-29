@@ -5,7 +5,8 @@ with the armpit's hollow between them, the shoulder blade's lower corner swung o
 Made as a sculptor would: strokes (a ridge or a groove along a line) between landmarks. A landmark is a point of the
 body AT REST, named in the body's own measures, so it falls on the same anatomy on every build; the stroke runs
 between where those points of the skin have gone in the pose. FORMS' numbers are for the arm straight up; a lower
-arm takes `grow` of them. References: scans of people with raised arms (docs/notes/codified.md)."""
+arm takes `grow` of them. Before the strokes the parts that travel with the arm are moved whole (MASSES); a
+broad-shouldered body gets more of them (BROAD, SWELLS). References: scans of people with raised arms (docs/notes/codified.md)."""
 from __future__ import annotations
 
 import numpy as np
@@ -82,6 +83,12 @@ def _frame(bones: list[dict], side: str) -> dict:
             "half": abs(s[0]), "neck": at[P + "Neck"][2], "names": [b["name"] for b in bones]}
 
 
+def broad_share(bones: list[dict]) -> float:
+    """0 for a body with a woman's or a child's shoulders, 1 for a man's (BROAD_FROM)."""
+    fr = _frame(bones, "Left")
+    return float(_sstep((fr["half"] / fr["len"] - BROAD_FROM[0]) / (BROAD_FROM[1] - BROAD_FROM[0])))
+
+
 def landmark(fr: dict, V: np.ndarray, N: np.ndarray, lm: tuple) -> int:
     """The skin vertex (at rest) a landmark names."""
     if lm[0] == "a":
@@ -122,7 +129,7 @@ def shape(bones: list[dict], side: str, V: np.ndarray, F: np.ndarray, T: np.ndar
         if only is None or name in only:
             near = np.exp(-(np.linalg.norm(Q - joint - way * c, axis=1) / (r * ln)) ** 2)
             P = P + (grow(elev, span) * near * own * (1 - face))[:, None] * way * move
-    broad = float(_sstep((fr["half"] / ln - BROAD_FROM[0]) / (BROAD_FROM[1] - BROAD_FROM[0])))
+    broad = broad_share(bones)
     head = _sstep((V[:, 2] - fr["neck"]) / (0.25 * ln))  # none of the head goes with a shoulder
     limb = _sstep((V[:, 0] * fr["sg"] / fr["half"] - 0.15) / 0.50) * (1 - head)
     Q = P

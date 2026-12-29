@@ -23,10 +23,9 @@
   shoulder top with a knob on the man's back; thin = hollow groin, hips like pads; child, short, tall = as Tess.
 
 ## Open faults, ranked by what shows
-1. Garrett's arm thins more below the shoulder than a real man's; his shoulder top is a little flat between neck and arm overhead. His
-   neck-to-shoulder line is level with the arms out (a ridge there swelled his neck). Only these two bodies looked at.
-2. Knee: calf less full than a real one, shin line soft. Knee and elbow past ~90 deg: a small pinch at the end of the fold, a few faces still cross inside it; an elbow at 135 stretches a little more than with the old key.
-3. Tess's elbow at 130 is lumpy with a ragged pinch in the crook; a dip above the kneecap on both. Wrist: no creases; bent back it was judged without a reference. Seat: no gluteal fold.
+1. Garrett, arms overhead: a small patch of rough shading in the armpit seen from the side (a trace of it on Tess too).
+2. Knee: a dip above the kneecap on both (NEXT, after the elbows); calf less full than a real one, shin line soft; a small pinch at the end of the fold.
+3. Elbow: Garrett at 60 keeps a flat bright patch in the crook, at 90 a thin sliver; his point carries bumpy sculpted detail (in the detail map, not the bend). Wrist: no creases; bent back it was judged without a reference. Seat: no gluteal fold.
 4. One leg raised alone: up to 4x stretch by the crotch (2.6x before the hips shared the middle; 5.7x with no fix).
 5. Arm raised forward, and hips past 90: only partly helped (no key of their own).
 
@@ -49,11 +48,12 @@ His body is approved: changing it needs Joe's yes, and his garments were fitted 
 - Models: br_tess, br_garrett (bare copies of dt_tess, gc_garrett), br_s_* (body shapes; `shapes.py`, `rest.py`, `bmi.py`).
 
 ## NEXT
-Joe judges the bending as a whole (raised arm redone after Joe's no: r/joe6_*, `uz.sh`; joe2_* arms out, joe3_* knees, joe4_* elbows, joe5 wrists; one joint again: `jgo.sh`).
+Joe said yes to Tess's raised arms; waiting on Garrett's (r/joe7_garrett.png) and both elbows (r/joe8_*). Then the dip above the kneecap, then his yes to the whole.
+Judge with the baked detail drawn (C569): `gv.sh` shoulders, `ev.sh` elbows (both run `fine.py`); `ez.sh` close-up of a crook.
 No tests, no landing before his yes. Then: read the diff, merge main, smoke run, tell the coordinator.
 
 ## History
-docs/notes/codified.md C547-C554, C558-C568.
+docs/notes/codified.md C547-C554, C558-C570.
 - NECK + SHOULDERS: Joe asked for Garrett's shoulders 18 deg lower, then the neck first. base.head.neck_lift + shoulderdrop.proportion
   (reseats pinned joints): 15 mm on br_garrett_n15: collar line 14 mm lower, throat hollow only 2, hump gone, slope 20 deg by the tape with NO drop, poses as clean as
   before; + 18 deg (br_garrett_n15d18) = 28, bottle shoulders. Joe picked NECK FIX ONLY: saved with body_rig/scripts/apply_garrett.py --save once landed; then clothes refitted.

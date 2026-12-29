@@ -227,7 +227,9 @@ def with_forms(bones: list[dict], k: dict, V, F, J, W, T) -> np.ndarray:
     at = np.asarray(bones[i]["head"], float)
     up, dn = at - np.asarray(bones[bones[i]["parent"]]["head"], float), _child_dir(bones, i)
     sel = np.linalg.norm(P - T, axis=1) > 1e-4
-    return contact(P, V, sel, at, up / np.linalg.norm(up), dn, _rot(k["axis"], k["deg"]) @ dn, CONTACT_SOFT)[0]
+    ln, up, posed = float(np.linalg.norm(up)), up / np.linalg.norm(up), _rot(k["axis"], k["deg"]) @ dn
+    P = contact(P, V, sel, at, up, dn, posed, CONTACT_SOFT)[0]
+    return hinge_forms.shut(k, P, np.linalg.norm(V - at, axis=1) < k["fill"], at, up, posed, ln)
 
 
 def moves(bones: list[dict], V: np.ndarray, F: np.ndarray, J: np.ndarray, W: np.ndarray, ks: list[dict]) -> dict:
