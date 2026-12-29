@@ -36,6 +36,8 @@ if not os.environ.get("HIFIPUSHIE_TEST_SCRATCH"):  # (a process a test started: 
 # The run ledger stays off the real data disk, and no test's write measures or sweeps the checkout's own workspace
 os.environ["HIFIPUSHIE_DATA"] = os.path.join(os.environ["HIFIPUSHIE_TEST_SCRATCH"], "data")
 os.environ["HIFIPUSHIE_DISK"] = "0"
+# (the smoke export's memory peaks: in the real record they would push out the real jobs' and lower their estimates)
+os.environ["HIFIPUSHIE_HEAVY_PEAKS"] = os.path.join(os.environ["HIFIPUSHIE_TEST_SCRATCH"], "heavy_peaks.json")
 
 
 @pytest.fixture(autouse=True)
