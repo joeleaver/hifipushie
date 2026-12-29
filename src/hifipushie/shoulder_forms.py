@@ -34,6 +34,7 @@ FORMS = {
 }
 FAIR = (0.40, 0.16)  # the armpit's skin evened out: over how far round it, and how smooth (upper-arm lengths)
 TOP_FAIR = (0.75, 0.14)  # and with the arm overhead: the corner between the shoulder's top and the arm
+LAST_FAIR = (0.60, 0.12)  # a broad body's armpit once more, after the webs and strokes
 # Webs: skin that spans between two places in a straight line in the pose, where a skinned one is pinched in: a round
 # bar just under both landmarks and the skin pushed out onto it. {name: (two landmarks, bar radius, bulge, grow)}
 WEBS = {
@@ -52,6 +53,16 @@ MASSES = {
     "lat": ((0.15, 0.0, -0.45), (0.075, 0.0, 0.0), 0.42, (100, 175)),    # the shoulder blade and back muscle swung out
     "arm": ((0.25, 0.0, 0.75), (-0.05, 0.0, 0.0), 0.30, (115, 175)),
 }
+# A broad-shouldered body (the shoulder joint's distance out from the middle, in upper-arm lengths: women and the child
+# measured 0.64-0.68, men 0.74-0.75) has a wider gap from neck to arm overhead, which the masses leave as a flat shelf, and
+# a blade further from the arm. BROAD's masses are added to the others in its share, and its swells: the skin round a
+# point pushed away from it {name: (centre, amount (out, front, up), radius, grow)}: the deltoid bunched into the gap.
+BROAD_FROM = (0.69, 0.73)
+BROAD = {
+    "blade": ((-0.15, -0.32, -0.45), (0.12, -0.04, 0.03), 0.28, (90, 170)),  # its lower corner swung out and back
+    "root": ((0.28, 0.0, 0.10), (0.04, 0.0, 0.0), 0.34, (115, 175)),
+}
+SWELLS = {"deltoid": ((-0.02, 0.0, 0.26), (1.25, 0.4, 0.9), 0.32, (115, 175))}
 
 SPREAD = 0.10   # upper-arm lengths over which the bar's push is evened out along the skin (a stroke's: a quarter of it)
 
@@ -68,7 +79,7 @@ def _frame(bones: list[dict], side: str) -> dict:
     front = np.array([0.0, -1.0, 0.0])
     front = front - (front @ d) * d - (front @ out) * out
     return {"s": s, "d": d, "len": ln, "sg": sg, "out": out, "front": front / np.linalg.norm(front),
-            "half": abs(s[0]), "names": [b["name"] for b in bones]}
+            "half": abs(s[0]), "neck": at[P + "Neck"][2], "names": [b["name"] for b in bones]}
 
 
 def landmark(fr: dict, V: np.ndarray, N: np.ndarray, lm: tuple) -> int:
@@ -105,11 +116,25 @@ def shape(bones: list[dict], side: str, V: np.ndarray, F: np.ndarray, T: np.ndar
     own = V[:, 0] * fr["sg"] > -0.02
     joint = collar[:3, :3] @ fr["s"] + collar[:3, 3]
     way = np.array([fr["sg"], -1.0, 1.0]) * ln
+    face = _sstep((V[:, 2] - fr["neck"]) / (0.3 * ln) - 0.6)  # the head stays itself: its eyes, teeth and hair are other pieces
     Q = P
     for name, (c, move, r, span) in MASSES.items():
         if only is None or name in only:
             near = np.exp(-(np.linalg.norm(Q - joint - way * c, axis=1) / (r * ln)) ** 2)
-            P = P + (grow(elev, span) * near * own)[:, None] * way * move
+            P = P + (grow(elev, span) * near * own * (1 - face))[:, None] * way * move
+    broad = float(_sstep((fr["half"] / ln - BROAD_FROM[0]) / (BROAD_FROM[1] - BROAD_FROM[0])))
+    head = _sstep((V[:, 2] - fr["neck"]) / (0.25 * ln))  # none of the head goes with a shoulder
+    limb = _sstep((V[:, 0] * fr["sg"] / fr["half"] - 0.15) / 0.50) * (1 - head)
+    Q = P
+    for name, (c, move, r, span) in BROAD.items():
+        if only is None or name in only:
+            near = np.exp(-(np.linalg.norm(Q - joint - way * c, axis=1) / (r * ln)) ** 2)
+            P = P + (broad * grow(elev, span) * near * own * (1 - head))[:, None] * way * move
+    for name, (c, amount, r, span) in SWELLS.items():
+        if only is None or name in only:
+            off = P - (joint + way * c)
+            near = np.exp(-(np.linalg.norm(off, axis=1) / (r * ln)) ** 2)
+            P = P + (broad * grow(elev, span) * near * limb)[:, None] * off * amount
     for lm, (reach, smooth), span in ((("a", 0.20, 180), FAIR, (40, 90)), (("a", 0.02, 0), TOP_FAIR, (110, 165))):
         far = np.linalg.norm(V - V[landmark(fr, V, Nr, lm)], axis=1) / (reach * ln)
         P += (1 - _sstep(far))[:, None] * grow(elev, span) * (spread(V, F, P, smooth * ln) - P)
@@ -133,4 +158,9 @@ def shape(bones: list[dict], side: str, V: np.ndarray, F: np.ndarray, T: np.ndar
         P += _bar(V, F, P, line, r * ln, ln, grow(elev, span) * own, 0.0)
     forms = [([landmark(fr, V, Nr, x) for x in lms], h * grow(elev, span), w)
              for name, (lms, h, w, span) in FORMS.items() if only is None or name in only]
-    return lay(V, F, P, forms, ln, own, 0.25 * SPREAD)
+    P = lay(V, F, P, forms, ln, own, 0.25 * SPREAD)
+    if not broad:
+        return P
+    reach, smooth = LAST_FAIR
+    far = np.linalg.norm(V - V[landmark(fr, V, Nr, ("a", 0.20, 180))], axis=1) / (reach * ln)
+    return P + (1 - _sstep(far))[:, None] * broad * grow(elev, (110, 165)) * (spread(V, F, P, smooth * ln) - P)
