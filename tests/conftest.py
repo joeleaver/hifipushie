@@ -4,6 +4,7 @@
   (artist.py sets HIFIPUSHIE_ASSETS; one test leaving it at a temp dir failed most of the tests after it). So is
   the MCP tool registry (a test's tool or enable_all leaked into find_tool / toolsets), and a hifipushie module
   attribute patched with test code goes back at its module's end; patched at import, the run refuses to start.
+- No run outside the machine's shared limit: a plain pytest moves itself into bin/capped's slice (run_slice.py).
 - No hangs: each phase of a test (setup, call, teardown) has a time limit, stdlib only: SIGALRM raises SuiteTimeout
   in the main thread, again every 10 s if something swallows it. A hang inside C code never returns to Python to see the signal, so faulthandler is the backstop: past
   3 x the limit + 120 s it prints every stack and ends the whole run (exit 1, no summary: bin/suite reports it aborted).
@@ -24,6 +25,10 @@ import time
 from pathlib import Path
 
 import pytest
+
+import run_slice
+
+run_slice.join()  # (before anything heavy is imported or started: a plain pytest obeys the shared CPU and memory limit)
 
 # A worktree has no workspace/_templates: the third-party packs from the main checkout's, unless the run names its own.
 def _main_checkout() -> Path:
