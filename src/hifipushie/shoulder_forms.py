@@ -28,12 +28,12 @@ FORMS = {
     "triceps": ([("a", 0.35, 200), ("a", 0.70, 200)], 0.040, 0.15, (30, 85, 0.6)),
     "chest_cord": ([("f", 0.50, -0.26), ("f", 0.82, -0.18), ("a", 0.30, 110)], 0.040, 0.09, (50, 120, 1.0)),
     "chest_groove": ([("f", 0.72, 0.02), ("f", 0.90, -0.02), ("a", 0.30, 70)], -0.025, 0.055, (40, 90, 0.6)),
-    "hollow": ([("a", 0.10, 170), ("a", 0.34, 160)], -0.060, 0.09, (60, 140, 1.0)),
+    "hollow": ([("a", 0.10, 140), ("a", 0.34, 135)], -0.045, 0.08, (60, 140, 1.0)),
     "blade": ([("b", 0.62, -0.36), ("b", 0.80, -0.52)], 0.022, 0.13, (50, 150, 1.0)),
     "blade_edge": ([("b", 0.34, -0.10), ("b", 0.42, -0.50)], -0.015, 0.08, (50, 130, 1.0)),
 }
 FAIR = (0.40, 0.16)  # the armpit's skin evened out: over how far round it, and how smooth (upper-arm lengths)
-STILL_FAIR = (0.75, 0.24)  # and with the arm overhead, the collar bone still: the corner between the shoulder's top and the arm
+TOP_FAIR = (0.75, 0.14)  # and with the arm overhead: the corner between the shoulder's top and the arm
 # Webs: skin that spans between two places in a straight line in the pose, where a skinned one is pinched in: a round
 # bar just under both landmarks and the skin pushed out onto it. {name: (two landmarks, bar radius, bulge, grow)}
 WEBS = {
@@ -42,6 +42,16 @@ WEBS = {
 }
 # the trapezius: a round bar under the skin from the neck's side to the shoulder tip, the skin pushed out onto it
 TRAP = {"neck": (0.26, 0.10, 0.30), "tip": (0.92, 0.06, 0.10), "r": 0.17, "lift": 0.05, "grow": (80, 150)}
+
+# Masses: what the bones carry with them that a turned joint does not: the whole neighbourhood (trunk and arm alike, so
+# nothing crosses) moved. {name: (centre from the posed shoulder joint (out, front, up), move, radius, all upper-arm lengths, grow)}
+MASSES = {
+    "top": ((-0.18, 0.0, 0.12), (-0.02, 0.0, 0.15), 0.36, (115, 175)),   # the shoulder's top, bunched up beside the jaw
+    "corner": ((-0.13, 0.0, 0.20), (-0.05, 0.0, 0.12), 0.20, (115, 175)),  # where it curves up into the arm
+    "root": ((0.28, 0.0, -0.02), (0.19, 0.0, 0.0), 0.33, (115, 175)),    # the arm's root, as wide as the arm
+    "lat": ((0.15, 0.0, -0.45), (0.075, 0.0, 0.0), 0.42, (100, 175)),    # the shoulder blade and back muscle swung out
+    "arm": ((0.25, 0.0, 0.75), (-0.05, 0.0, 0.0), 0.30, (115, 175)),
+}
 
 SPREAD = 0.10   # upper-arm lengths over which the bar's push is evened out along the skin (a stroke's: a quarter of it)
 
@@ -86,16 +96,23 @@ def _bar(V, F, P, line, r, ln, share, up):
 
 
 def shape(bones: list[dict], side: str, V: np.ndarray, F: np.ndarray, T: np.ndarray, M: np.ndarray, elev: float,
-          collar: np.ndarray, only: set | None = None, still: bool = False) -> np.ndarray:
+          collar: np.ndarray, only: set | None = None) -> np.ndarray:
     """The posed skin T (its rest V, F) with the forms laid on it. elev: the arm's elevation from hanging (deg);
-    collar: the 4x4 the shoulder tip rides; still: the collar bone has not risen with the arm."""
+    collar: the 4x4 the shoulder tip rides."""
     from .correctives import vertex_normals
     fr = _frame(bones, side)
     ln, Nr, P = fr["len"], vertex_normals(V, F), T.copy()
     own = V[:, 0] * fr["sg"] > -0.02
-    for lm, (reach, smooth) in [(("a", 0.20, 180), FAIR)] + [(("a", 0.02, 0), STILL_FAIR)] * still:
+    joint = collar[:3, :3] @ fr["s"] + collar[:3, 3]
+    way = np.array([fr["sg"], -1.0, 1.0]) * ln
+    Q = P
+    for name, (c, move, r, span) in MASSES.items():
+        if only is None or name in only:
+            near = np.exp(-(np.linalg.norm(Q - joint - way * c, axis=1) / (r * ln)) ** 2)
+            P = P + (grow(elev, span) * near * own)[:, None] * way * move
+    for lm, (reach, smooth), span in ((("a", 0.20, 180), FAIR, (40, 90)), (("a", 0.02, 0), TOP_FAIR, (110, 165))):
         far = np.linalg.norm(V - V[landmark(fr, V, Nr, lm)], axis=1) / (reach * ln)
-        P += (1 - _sstep(far))[:, None] * grow(elev, (40, 90)) * (spread(V, F, P, smooth * ln) - P)
+        P += (1 - _sstep(far))[:, None] * grow(elev, span) * (spread(V, F, P, smooth * ln) - P)
     if only is None or "trap" in only:
         g = grow(elev, TRAP["grow"])
         rest = lambda c: fr["s"] * [0, 1, 1] + [fr["sg"] * c[0] * fr["half"], c[1] * ln, c[2] * ln]

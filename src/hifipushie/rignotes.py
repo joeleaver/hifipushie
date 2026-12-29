@@ -25,8 +25,8 @@ ENGINES = {
 KNOWN_GAPS = [  # what the weights + correctives don't fix (2026-12-28, bare Tess and Garrett, docs/state/body_rig.md)
     "A person's deep bends (knee and elbow past 120 deg, hips at 90): the skin inside the fold presses flat but a few faces still "
     "cross there, with a small pinch where the fold ends.",
-    "A person's raised arm: clips must turn the Shoulder joint (the collar bone) up with the arm: 8 deg of an arm 80 deg from "
-    "hanging, 18 of 120, 34 of 170. The correctives are solved so; lifted overhead by the Arm joint alone the shoulder holds but looks stiffer.",
+    "A person's raised arm needs the collar bone's rise with it (the step above). Without that step, a clip that lifts the Arm "
+    "joint alone does not read as a real body overhead.",
     "A person's arm raised forward (not to the side) has no corrective of its own: it is bent by its weights alone.",
 ]
 
@@ -39,7 +39,7 @@ def write(info: dict, out_dir: Path, aname: str) -> tuple[Path, Path] | None:
             "rest": rig.get("rest"), "twist": rig.get("twist", []), "twist_recipe": rig.get("twist_recipe"),
             "bend": rig.get("bend", []), "bend_recipe": rig.get("bend_recipe"),
             "correctives": rig.get("correctives", []), "corrective_recipe": rig.get("corrective_recipe"),
-            "head": rig.get("head"), "engines": ENGINES, "known_gaps": KNOWN_GAPS,
+            "collar": rig.get("collar"), "head": rig.get("head"), "engines": ENGINES, "known_gaps": KNOWN_GAPS,
             "face_shapes": {k: v for k, v in (info.get("face_shapes") or {}).items()
                             if k in ("rest", "rest_how", "correctives")},
             "axes": "Blender axes (Z up, the character faces -Y); glTF axes = (x, z, -y)"}
@@ -49,6 +49,10 @@ def write(info: dict, out_dir: Path, aname: str) -> tuple[Path, Path] | None:
          "twist and bend helpers). The skeleton, skin weights and morph targets are in the GLB and work in any engine; "
          "the drivers below are what glTF can't carry. Without them the character still deforms, a little worse at "
          "rolled forearms, bent elbows / knees and raised arms.", "", f"Axes: {data['axes']}.", ""]
+    if data["collar"]:
+        L += ["## Collar bone under a raised arm (run first)", "", data["collar"]["step"], "",
+              "| arm's elevation (deg) | collar bone's rise (deg) |", "|---|---|"]
+        L += [f"| {a:g} | {b:g} |" for a, b in data["collar"]["elevation_deg_to_collar_rise_deg"]] + [""]
     if data["twist"]:
         L += ["## Twist joints", "", str(data["twist_recipe"].get("what") if isinstance(data["twist_recipe"], dict)
                                          else data["twist_recipe"]), "", "| joint | driver | share |", "|---|---|---|"]

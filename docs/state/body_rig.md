@@ -2,7 +2,7 @@
 
 ## Current best (2026-12-28)
 - Production rig (Mixamo joints, twist + bend helpers) unchanged; its weights unchanged. New: pose correctives for people
-  (`correctives_fill.is_person`: body source "makehuman" or "human") are `correctives_fill.py`'s: shoulder raise 50 / 85 / 112 (collar bone rising, muscle forms: C564) + 170 for a still collar bone (C566), elbow 60 / 100 / 135,
+  (`correctives_fill.is_person`: body source "makehuman" or "human") are `correctives_fill.py`'s: shoulder raise 50 / 85 (collar bone rising, muscle forms: C564) and one at each body's full reach (188 total; masses C568); a clip's still collar bone is turned by collar.py (C566), elbow 60 / 100 / 135,
   wrist 60 both ways, hip 90, knee 55 / 130 (its 90 key is the old one), per side; knee, elbow, wrist forms: hinge_forms.py (C567). Same drivers (json rig.correctives), same morph-target format.
 - Blind reviews, shuffled pairs, old | new: Tess and Garrett, whole pose set 24 of 30 for the new (knees lost); knees, elbows,
   seat again after the knee was rebuilt (C547) 11 of 16. Six other builds 12 of 21: every clear win (11) is
@@ -23,10 +23,10 @@
   shoulder top with a knob on the man's back; thin = hollow groin, hips like pads; child, short, tall = as Tess.
 
 ## Open faults, ranked by what shows
-1. Garrett's arm thins more below the shoulder than a real man's; a small dent at his shoulder tip at 120 with the collar bone still. His
+1. Garrett's arm thins more below the shoulder than a real man's; his shoulder top is a little flat between neck and arm overhead. His
    neck-to-shoulder line is level with the arms out (a ridge there swelled his neck). Only these two bodies looked at.
 2. Knee: calf less full than a real one, shin line soft. Knee and elbow past ~90 deg: a small pinch at the end of the fold, a few faces still cross inside it; an elbow at 135 stretches a little more than with the old key.
-3. Wrist: no creases; bent back it was judged without a reference. Seat: no gluteal fold.
+3. Tess's elbow at 130 is lumpy with a ragged pinch in the crook; a dip above the kneecap on both. Wrist: no creases; bent back it was judged without a reference. Seat: no gluteal fold.
 4. One leg raised alone: up to 4x stretch by the crotch (2.6x before the hips shared the middle; 5.7x with no fix).
 5. Arm raised forward, and hips past 90: only partly helped (no key of their own).
 
@@ -49,11 +49,11 @@ His body is approved: changing it needs Joe's yes, and his garments were fitted 
 - Models: br_tess, br_garrett (bare copies of dt_tess, gc_garrett), br_s_* (body shapes; `shapes.py`, `rest.py`, `bmi.py`).
 
 ## NEXT
-Joe judges the bending as a whole (r/joe2_* shoulders, joe3_* knees, joe4_* elbows, joe5 wrists; one joint again: `jgo.sh`).
+Joe judges the bending as a whole (raised arm redone after Joe's no: r/joe6_*, `uz.sh`; joe2_* arms out, joe3_* knees, joe4_* elbows, joe5 wrists; one joint again: `jgo.sh`).
 No tests, no landing before his yes. Then: read the diff, merge main, smoke run, tell the coordinator.
 
 ## History
-docs/notes/codified.md C547-C554, C558-C567.
+docs/notes/codified.md C547-C554, C558-C568.
 - NECK + SHOULDERS: Joe asked for Garrett's shoulders 18 deg lower, then the neck first. base.head.neck_lift + shoulderdrop.proportion
   (reseats pinned joints): 15 mm on br_garrett_n15: collar line 14 mm lower, throat hollow only 2, hump gone, slope 20 deg by the tape with NO drop, poses as clean as
   before; + 18 deg (br_garrett_n15d18) = 28, bottle shoulders. Joe picked NECK FIX ONLY: saved with body_rig/scripts/apply_garrett.py --save once landed; then clothes refitted.

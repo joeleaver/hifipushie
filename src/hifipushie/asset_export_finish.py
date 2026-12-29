@@ -68,6 +68,8 @@ def _finish(ex):
                         "bend": ex.rig_bend.bend_table(ex.rigged["bones"]), "bend_recipe": asset.BEND_RECIPE,
                         **({"correctives": __import__("hifipushie.correctives", fromlist=["table"]).table(ex.corr_keys),
                             "corrective_recipe": asset.CORRECTIVE_RECIPE} if ex.corr_keys else {}),
+                        **({"collar": __import__("hifipushie.collar", fromlist=["recipe"]).recipe()}
+                           if any(k["motion"] == "Arm_raise" and k.get("fill") for k in ex.corr_keys or []) else {}),
                         "head": (f"rigid: {ex.hf['how']}; falloff to the neck over {ex.hf['band'] * 1e3:.0f} mm below; "
                                  "face-shape vertices, teeth, tongue and eyes Head 1.0") if ex.hf else "not rigid"}}
                if ex.rigged else {}),

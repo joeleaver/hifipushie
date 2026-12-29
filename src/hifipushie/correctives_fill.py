@@ -21,7 +21,7 @@ from .skin_fill import _rot, fill
 # length x that radius)}. "palm": the axis across the hand (index -> little finger knuckle); "hinge": the rest bend's
 # own. A shorter smoothing keeps the bone's shape (elbow, knee: with `corner`); 0.45 rounds (shoulder, wrist, hip).
 FILL = {
-    "Arm_raise": ("Arm", (0.0, 1.0, 0.0), -1.0, (50.0, 85.0, 112.0), 0.75, 0.45),
+    "Arm_raise": ("Arm", (0.0, 1.0, 0.0), -1.0, (50.0, 85.0), 0.75, 0.45),
     "Hand_flex": ("Hand", "palm", 1.0, (60.0,), 0.40, 0.45),
     "Hand_extend": ("Hand", "palm", -1.0, (60.0,), 0.40, 0.45),
     "UpLeg_flex": ("UpLeg", (1.0, 0.0, 0.0), -1.0, (90.0,), 0.55, 0.45),
@@ -41,11 +41,9 @@ CORNER_LEN = 1.8    # spread over this x the limb's radius each way along it,
 CORNER_TURN = 0.4   # and turns within this x the radius
 CAP = {"Leg": 0.75}  # a deep-bent knee turns twice, half each time, this x the radius above and below the joint: the
 #                      kneecap's flat face lies between (one turn made a point of it on every build); an elbow is a point
-COLLAR = ((30.0, 0.0), (80.0, 8.0), (120.0, 18.0), (170.0, 34.0))  # (the arm's elevation from hanging, how far the
+COLLAR = ((30.0, 0.0), (80.0, 8.0), (120.0, 18.0), (170.0, 34.0), (188.0, 40.0))  # (the arm's elevation from hanging, how far the
 #   collar bone has risen by then), deg: what a person's shoulder does; the arm's keys are solved with it so
-STILL = 170.0  # an arm lifted so far (from hanging) by its own joint alone, the collar bone left still, has a key of its own:
-#   that joint only ever turns past the other keys when the collar bone has not taken its share
-STILL_RISE = 1.0  # there the skin over the shoulder is drawn as if the collar bone had risen, by this share of what it should
+REACH_UP = 188.0  # an arm at full reach, leaning in over the head: the raised arm's last key, whatever the body's rest pose
 RAISED_TOP = 0.95    # upper-arm lengths: the region of a raised arm's fill above the shoulder joint
 RAISED_BLEND = 0.8   # and the height over which it takes over from the one below
 MIDLINE = 0.04  # m each side of the body's middle over which a left and a right move share the skin
@@ -111,30 +109,14 @@ def raised(bones: list[dict], k: dict, V, F, J, W) -> tuple:
     at = np.asarray(next(b["head"] for b in bones if b["name"] == k["joint"]), float)
     seg = np.asarray(next(b["head"] for b in bones if b["name"] == k["joint"].replace("Arm", "ForeArm")), float) - at
     sh = rig.PREFIX + k["side"] + "Shoulder"
-    Mt, tip = (Mv, Mb[[b["name"] for b in bones].index(sh)]) if not k.get("still") else \
-        _as_if_risen(bones, k, J, W, jt, sh)
-    T2, s2, _ = target(bones, {**k, "fill": RAISED_TOP * np.linalg.norm(seg)}, V, F,
-                       np.einsum("nij,nj->ni", Mt, h)[:, :3], Mt)
+    T2, s2, _ = target(bones, {**k, "fill": RAISED_TOP * np.linalg.norm(seg)}, V, F, P0, Mv)
     sel = sel | s2
     top = rig_bend._sstep((V[:, 2] - at[2]) / (RAISED_BLEND * np.linalg.norm(seg)) + 0.5)
     P1 = P1 + top[:, None] * (T2 - P1)
-    T = shoulder_forms.shape(bones, k["side"], V, F, P1, Mv, elevation(bones, k["side"]) + k["deg"] + jt[sh][1], tip,
-                             still=bool(k.get("still")))
+    T = shoulder_forms.shape(bones, k["side"], V, F, P1, Mv, elevation(bones, k["side"]) + k["deg"] + jt[sh][1],
+                             Mb[[b["name"] for b in bones].index(sh)])
     T = P1 + side_share(bones, k["joint"], V)[:, None] * (T - P1)
     return T, sel | (np.linalg.norm(T - P0, axis=1) > 1e-4), held, P0, Mv
-
-
-def _as_if_risen(bones, k, J, W, jt, sh) -> tuple:
-    """(each vertex's skinning matrix, the shoulder tip's) of a still collar bone's key with the collar bone's own skin
-    turned up as it should have been, half of that at the arm's bend helper, the arm left where its joint has it."""
-    from .correctives import _skin_mats
-    names, up = [b["name"] for b in bones], STILL_RISE * collar_rise(elevation(bones, k["side"]) + k["deg"])
-    M = _skin_mats(bones, J, W, jt)[1].copy()
-    for nm, share in ((sh, 1.0), (rig.PREFIX + k["side"] + "ArmBend", 0.5)):
-        if nm in names:
-            i = names.index(nm)
-            M[i] = _skin_mats(bones, J, W, {**jt, sh: (k["axis"], share * up)})[1][i]
-    return np.einsum("nk,nkij->nij", W, M[J]), M[names.index(sh)]
 
 
 def key_turns(bones: list[dict], k: dict) -> dict:
@@ -145,7 +127,7 @@ def key_turns(bones: list[dict], k: dict) -> dict:
         whole = e
         for _ in range(30):
             whole = e + collar_rise(whole)
-        t[rig.PREFIX + k["side"] + "Shoulder"] = (k["axis"], 0.0 if k.get("still") else collar_rise(whole))
+        t[rig.PREFIX + k["side"] + "Shoulder"] = (k["axis"], collar_rise(whole))
     return rig_twist.drive_twist(bones, t)
 
 
@@ -206,11 +188,11 @@ def fill_keys(bones: list[dict]) -> list[dict]:
             if np.linalg.norm(a) < 1e-9:
                 continue
             a, prev = a / np.linalg.norm(a) * sign, None
-            still = STILL - elevation(bones, side) if mo == "Arm_raise" else None
-            for d in (*degs, still) if still and still > degs[-1] + 5 else degs:
+            top = REACH_UP - collar_rise(REACH_UP) - elevation(bones, side) if mo == "Arm_raise" else 0.0
+            for d in (*degs, top) if top > degs[-1] + 5 else degs:
                 nm = f"corr_{side}{jn}_{mo.split('_')[1]}{int(round(d))}"
                 out.append({"name": nm, "joint": full, "side": side, "axis": a, "deg": float(d), "prev": prev,
-                            "frame": None, "motion": mo, "spread": spread, "hinge": ax == "hinge", "still": d == still,
+                            "frame": None, "motion": mo, "spread": spread, "hinge": ax == "hinge",
                             "fill": k_r * float(np.linalg.norm(at[seg[1]] - at[seg[0]]))})
                 prev = nm
     return out
