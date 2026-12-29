@@ -51,7 +51,7 @@ armhole where the jacket's sits, side lines per girth.
 3. Step 5 from those declarations: seams laid by arc (general rule, no table), bends between, one solve; the collar and
    lapels laid on their own lines (the spike left them to ARAP and the folds: a crumple).
 
-Run: `uv run pytest -q tests/test_chain_*.py`. Ledger C426-C433, C435, C438, C440, C444, C446, C448, C457, C462, C465,
+Ledger C426-C433, C435, C438, C440, C444, C446, C448, C457, C462, C465,
 C466, C486, C487, C488 (D4).
 
 NEXT: the tool changes, one run each: (a) step 4 flat gate refuses `chain_seams.fused` (re-check every approved

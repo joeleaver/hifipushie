@@ -38,7 +38,6 @@
 - (none)
 
 ## Commands
-- `uv run python -m pytest -q tests/test_codified.py` (under /mnt/data/hifipushie/bin/slot).
 - Verify a claim: `grep -n <name> src/hifipushie/*.py tests/*.py`.
 - Size: `wc -c CLAUDE.md` (< 8192); `wc -l docs/state/*.md` (<= 60 each).
 

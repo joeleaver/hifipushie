@@ -339,6 +339,9 @@ def decal_face(name, part, res=4096):
 def decal(name, part, concept, concept_pts, k=4, colours=None, graphic=None, inset=0.003, res=4096, why=""):
     """redraw the part's graphic from the concept (corners concept_pts, in the order decal_face numbers them) or lay
     a given RGBA graphic (canvas space of decal_face), onto the map at res"""
+    if not graphic and len(concept_pts) != 3:  # (the face has three numbered corners: four points warped it anyhow)
+        raise ValueError(f"concept_pts: {len(concept_pts)} points given, texrepaint_decal takes exactly 3: the corners "
+                         "texrepaint_face numbers, in its order, read off the concept")
     from . import texrepaint_decal as Dc
     d = folder(name); st = _state(d); surf = Surface.load(d)
     t2 = surf.texels(st["image"], 2048); F = Dc.face(t2, surf, part)

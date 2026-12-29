@@ -1,6 +1,8 @@
 # STATE: Tess export (assembly agent) -- rewritten 2026-10-19 after r72
 
 ## Current best
+- 2026-12-28: Joe approved a NEW head, `tfge_4` (Google photo-fit start; replaces tp_k19). Body, skin, hair, coat and the exports below
+  still carry the old one, so an export's head gate refuses until they are moved to it (skin and hair re-seat, each with its own look).
 - RC = **rc2n**: /mnt/data/hifipushie/assembly/exp/rc2n_tess/rc2_tess.glb + _LOD1/2/3.glb, report rc2_tess.json.
   Model workspace/rc2_tess: base.head_approved "head/tess" (approved head tp_k19, gate checked at export), skin
   tp_k19_s28 (= skin's tp_k19_a0), frozen s18 garments (coat / sweater / jeans, FROZEN_KEYS + color/detail/roughness/sheen,

@@ -75,7 +75,7 @@ scale {"extent": "y", "value": 1.3} or {"pair_gap": 0.82}; flip if the front cam
 ### `hardsurf_look`
 hardsurf_look(name, mesh="high", views=None, centre=None, scale=None, step=0.05, style="colour")
 
-Gridded orthographic views of the framed fused mesh (mesh high) or the built parts to read positions off (same
+Gridded orthographic views of the framed fused mesh (mesh="high") or the built parts (mesh="parts.glb") to read positions off (same
 viewer as retopo_look: views front|back|side|side_r|top|below|3q; centre + scale frame a part).
 
 ### `hardsurf_vote`
@@ -113,7 +113,8 @@ batten, a longer axle) and OVERLAPPING pairs (read them: an axle in its hub is m
 hardsurf_bake(name, res=2048, depth_tol=0.012)
 
 Bake every part into one atlas: colour PROJECTED from the point cloud's renders at the fused-mesh point each texel
-covers (vertex-colour fallback, push-pull fill, metals cleaned), normals from the fused mesh per part `nmap`.
+covers (vertex-colour fallback where no render sees it, push-pull fill, metals cleaned), normals from the fused mesh per part
+`nmap`. Needs the renders: hardsurf_start's `views` (views.npz), refused without.
 
 ### `hardsurf_rig`
 hardsurf_rig(name, joints, lod_ratio=0.35)

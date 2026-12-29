@@ -6,6 +6,7 @@ result changes. Without systemd (another OS, a container) the run goes on unlimi
 import os
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -39,11 +40,14 @@ def join() -> bool:
             "OOMPolicy", "s", "continue", "0"]
     try:
         subprocess.run(["systemctl", "--user", "set-property", "--runtime", SLICE, *LIMITS], capture_output=True, timeout=10)
-        subprocess.run(move, capture_output=True, timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+        said = subprocess.run(move, capture_output=True, text=True, timeout=10).stderr.strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        said = str(e)
     for _ in range(40):  # (the call answers when the job is queued, a moment before the process has moved)
         if inside():
             return True
+        if said:
+            break
         time.sleep(0.05)
+    print(f"run_slice: NOT in {SLICE}, this run has no CPU or memory limit: {said or 'the move never happened'}", file=sys.stderr)
     return False

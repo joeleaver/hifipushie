@@ -21,7 +21,11 @@ Start, then four solves, against the same from the class mean. Median landmark e
 - Blind votes (heads made before the ear fix, three voters, low confidence): Garrett Google's start 2 and Google's fit alone 1;
   Tess the class mean start 2 and Google's start 1. Joe preferred Google's Tess ("much more recognizable, and human-like"):
   his eye decides, and it became the default.
-- Still weak on Tess: ears stand out from the front, a faint crease beside the nose, the nose a little heavy.
+- Tess's ears and nose were first called too prominent by eye. Laid over her pictures, both outlines are hers within about 1 mm: a
+  hairless clay head under hard light makes them look big. Check the outline before calling such a fault.
+- Still there on Tess: a small crease just behind the nostril's wing in the side view. Filling the wing or easing the start of the
+  smile line removes it but draws a nose-to-mouth line that ages her; giving the patch its starting shape, or filling the groove with
+  headage's nasolabial op, does not remove it. Three blind reviewers each put the unedited head first for the whole face.
 
 ## Guards
 - Ears (C555, `earfold.py`): the fit's many small components pushed the inner folds of an ear through each other (135 crossing

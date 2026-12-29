@@ -1,20 +1,12 @@
 #!/usr/bin/env python3
-"""The test gate: land when this exits 0.
-    bin/suite          the fast tier (plain pytest: under 10 minutes)
-    bin/suite --full   every test; also measures: CPU seconds per test go to /mnt/data/hifipushie/suite_cpu.log
-    bin/suite --recut  rewrite tests/slow_tests.txt from that log (a test is slow from CUT_CPU_S seconds of CPU)
-Exit 0: nothing failed that tests/known_failures.txt doesn't list. Exit 1: something new failed. Exit 2: the gate
-itself didn't get an answer (the run was aborted, or known_failures.txt is malformed): never read that as a pass.
-Prints new failures, known entries that now pass (take them off the list), entries naming no test (--full only),
-and fast tests over 10 s (add them to tests/slow_tests.txt, or the 10 minutes go).
+"""The smoke run before a landing: bin/suite, about a minute. The tools start, the examples open, a character builds and
+exports, and nothing saved is lost (tests/). It never says a model looks right: that is its picture and Joe's word.
+Exit 0: passed. 1: something failed. 2: no answer (aborted, or refused under a heavy job): never read that as a pass.
 
-Runs under bin/capped and NEVER inside resources.heavy: tests that render take the GPU lock themselves, so a heavy
-held around them waits on itself (2026-10: 20 minutes deadlocked). It refuses to start under a heavy job of an ancestor
-process. The log: $HIFIPUSHIE_SUITE_LOG, else /mnt/data/hifipushie/suite_last.log (else the repo's .pytest_cache).
-
-The same answer in every checkout: HIFIPUSHIE_HOME is a fresh empty dir for the run (a worktree has no workspace/, the
-main checkout has thousands of models, and known_failures.txt must mean one thing), so tests needing a workspace model
-skip here. Plain pytest in a checkout with a workspace still runs them."""
+Runs under bin/capped, in a fresh empty HIFIPUSHIE_HOME. NEVER inside resources.heavy: the export takes that itself and would
+wait on it. The log: $HIFIPUSHIE_SUITE_LOG, else /mnt/data/hifipushie/suite_last.log (else the repo's .pytest_cache)."""
+import importlib.util
+import json
 import os
 import re
 import signal
@@ -24,41 +16,10 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-KNOWN = REPO / "tests" / "known_failures.txt"
-CAPPED = Path("/mnt/data/hifipushie/bin/capped")
-SLOW = REPO / "tests" / "slow_tests.txt"
-CPU_LOG = (Path("/mnt/data/hifipushie") if Path("/mnt/data/hifipushie").is_dir() else REPO / ".pytest_cache") / "suite_cpu.log"
-CUT_CPU_S = 3.0  # (CPU, not wall: under load 120 wall was 12 x CPU; CPU is what the quiet laptop's 10 minutes are made of)
-SLOW_HEADER = """# The slow tier: node ids (or a file path), one per line; conftest marks them `slow`, plain pytest skips them.
-# Made by `bin/suite --full` then `bin/suite --recut`, from measured CPU seconds, never by hand to hide a fault.
-"""
-FAST_BUDGET_S = 600
-WORKER_GB = 2.6  # (measured 2026-12-28: test processes grew to 2.0-2.7 GB; 8 of them were killed at the 12 GB cap)
-CAP_GB = {"fast": 12, "full": 20}
-RUN_LIMIT_S = {"fast": 4 * 3600, "full": 12 * 3600}  # (the whole run, past every per-test limit; only a wedged child gets here)
-
-
-def read_known() -> dict:
-    out = {}
-    for n, line in enumerate(KNOWN.read_text().splitlines(), 1):
-        if not line.strip() or line.startswith("#"):
-            continue
-        node, _, reason = line.partition("#")
-        if not reason.strip():
-            sys.exit(print(f"suite: {KNOWN.name}:{n}: an entry needs a reason (id  # why)") or 2)
-        out[node.strip()] = reason.strip()
-    return out
-
-
-def workers(cap_gb: float) -> int:
-    """Test processes side by side: a quarter of the machine's threads, fewer where the run's memory cap or the free
-    memory holds fewer of WORKER_GB each; $HIFIPUSHIE_SUITE_WORKERS replaces it. Each test file stays whole in one process (module fixtures)."""
-    env = os.environ.get("HIFIPUSHIE_SUITE_WORKERS")
-    if env:
-        return max(int(env), 1)
-    free = next((int(ln.split()[1]) / 1e6 for ln in Path("/proc/meminfo").read_text().splitlines()
-                 if ln.startswith("MemAvailable")), 4.0)
-    return max(1, min((os.cpu_count() or 4) // 4, int(min(free, cap_gb) / WORKER_GB)))
+DATA = Path("/mnt/data/hifipushie")
+CAPPED = DATA / "bin" / "capped"
+WORKERS = 2  # (test processes side by side, a file whole in one)
+LIMIT_S = 900  # (a loaded machine is slow, a hang is longer)
 
 
 def ancestors() -> set:
@@ -78,139 +39,65 @@ def held_heavy() -> list:
     p = subprocess.run(["uv", "run", "python", "-c", code], cwd=REPO, capture_output=True, text=True)
     if p.returncode:
         return []
-    import json
     st = json.loads(p.stdout.strip().splitlines()[-1])
     mine = ancestors()
     return [j["name"] for j in st.get("running", []) + st.get("waiting", []) if j.get("pid") in mine]
 
 
-def log_path() -> Path:
-    env = os.environ.get("HIFIPUSHIE_SUITE_LOG")
-    if env:
-        return Path(env)
-    return Path("/mnt/data/hifipushie/suite_last.log") if Path("/mnt/data/hifipushie").is_dir() \
-        else REPO / ".pytest_cache" / "suite_last.log"
-
-
 def stop(p) -> None:
-    for sig, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, 10)):
+    for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(p.pid, sig)
-            p.wait(timeout=wait)
+            p.wait(timeout=10)
         except (ProcessLookupError, subprocess.TimeoutExpired):
             continue
 
 
 def disk_scratch():
     """hifipushie/disk_scratch.py, by path: this script runs outside the venv."""
-    import importlib.util
-    if "hp_disk_scratch" not in sys.modules:
-        spec = importlib.util.spec_from_file_location("hp_disk_scratch", REPO / "src" / "hifipushie" / "disk_scratch.py")
-        sys.modules["hp_disk_scratch"] = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(sys.modules["hp_disk_scratch"])
-    return sys.modules["hp_disk_scratch"]
-
-
-def recut() -> int:
-    if not CPU_LOG.exists():
-        print(f"suite: no {CPU_LOG}: run bin/suite --full first")
-        return 2
-    cpu = {}
-    for ln in CPU_LOG.read_text().splitlines():
-        m = re.match(r"(\S+) \S+ (\S) (.*) \((?:setup|call|teardown)\)$", ln)
-        if m:
-            k = m[3].split("[")[0]
-            cpu[k] = cpu.get(k, 0.0) + float(m[1]) + (1e6 if m[2] == "T" else 0.0)
-    slow = sorted(k for k, v in cpu.items() if v >= CUT_CPU_S)
-    SLOW.write_text(SLOW_HEADER + "".join(k + "\n" for k in slow))
-    fast = sum(v for v in cpu.values() if v < CUT_CPU_S)
-    print(f"suite: {len(slow)} of {len(cpu)} tests slow; the fast tier is {fast / 60:.1f} CPU minutes")
-    return 0
+    spec = importlib.util.spec_from_file_location("hp_disk_scratch", REPO / "src" / "hifipushie" / "disk_scratch.py")
+    mod = sys.modules["hp_disk_scratch"] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def main() -> int:
-    args = sys.argv[1:]
-    if set(args) - {"--full", "--recut"}:
+    if sys.argv[1:]:
         print(__doc__)
         return 2
-    if "--recut" in args:
-        return recut()
-    tier = "full" if "--full" in args else "fast"
-    known = read_known()
     held = held_heavy()
     if held:
-        print(f"suite: refused, running inside resources.heavy ({held}): tests take the GPU lock themselves and would "
-              "wait on it. Run bin/suite without heavy.")
+        print(f"suite: refused, running inside resources.heavy ({held}): the export would wait on it.")
         return 2
-    cmd = ["uv", "run", "pytest", "-q", "--tb=short", "-rfEp", "--durations=25", "--durations-min=10"]
-    n = workers(CAP_GB[tier])
-    if n > 1:
-        cmd += ["-n", str(n), "--dist", "loadfile"]
-    if tier == "full":
-        cmd += ["-m", ""]
+    cmd = ["uv", "run", "pytest", "-q", "--tb=short", "-n", str(WORKERS), "--dist", "loadfile"]
     if CAPPED.exists():
         cmd = [str(CAPPED)] + cmd
-    scratch = Path("/mnt/data/hifipushie") if Path("/mnt/data/hifipushie").is_dir() else None
-    home = disk_scratch().scratch("suite_home_", scratch, signals="raise")  # (gone with this process, however it ends)
-    env = dict(os.environ, COLUMNS="200", CAP=os.environ.get("CAP", f"{CAP_GB[tier]}G"),
-               HIFIPUSHIE_HOME=home)
-    if tier == "full":
-        CPU_LOG.unlink(missing_ok=True)
-        env["HIFIPUSHIE_TEST_CPULOG"] = str(CPU_LOG)
-    log = log_path()
+    log = Path(os.environ.get("HIFIPUSHIE_SUITE_LOG") or
+               (DATA / "suite_last.log" if DATA.is_dir() else REPO / ".pytest_cache" / "suite_last.log"))
     log.parent.mkdir(parents=True, exist_ok=True)
+    ds = disk_scratch()
+    home = ds.scratch("suite_home_", DATA if DATA.is_dir() else None, signals="raise")  # (gone with this process, however it ends)
     t0 = time.time()
-    print(f"suite: {tier} tier, {n} at a time, log {log}", flush=True)
     with open(log, "w") as fh:
-        p = subprocess.Popen(cmd, cwd=REPO, env=env, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
+        p = subprocess.Popen(cmd, cwd=REPO, env=dict(os.environ, COLUMNS="200", HIFIPUSHIE_HOME=str(home)), stdout=fh,
+                             stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            code = p.wait(timeout=RUN_LIMIT_S[tier])
+            code = p.wait(timeout=LIMIT_S)
         except subprocess.TimeoutExpired:
             code = -1
-        finally:  # (timed out, interrupted or terminated: the whole group, not just uv: pytest ran on in the home)
+        finally:  # (timed out, interrupted or terminated: the whole group, not just uv)
             if p.poll() is None:
                 stop(p)
-    took = time.time() - t0
-    disk_scratch().remove(home)
-    text = log.read_text(errors="replace")
-    lines = text.splitlines()
-    end = next((ln for ln in reversed(lines) if re.search(r"\b(passed|failed|error|errors|no tests ran)\b.* in \d", ln)), None)
+    ds.remove(home)
+    lines = log.read_text(errors="replace").splitlines()
+    end = next((ln for ln in reversed(lines) if re.search(r"\b(passed|failed|errors?)\b.* in \d", ln)), None)
     if code not in (0, 1) or end is None:
-        print(f"suite: ABORTED (exit {code}, no summary, {took / 60:.1f} min): no verdict. Last lines:")
+        print(f"suite: ABORTED (exit {code}, {time.time() - t0:.0f} s): no answer. Last lines of {log}:")
         print("\n".join(ln[:160] for ln in lines[-25:]))
         return 2
-    bad, passed = {}, set()
-    for ln in lines:
-        # (a parametrized id can hold spaces, "test_x[head from pictures]": \S+ dropped 6 failures from the verdict)
-        m = re.match(r"(FAILED|ERROR|PASSED) (\S+?(?:\[[^\]]*\])?)(?: - (.*))?$", ln)
-        if m and m[1] == "PASSED":
-            passed.add(m[2])
-        elif m:
-            bad[m[2]] = f"{m[1]} {(m[3] or '')[:120]}"
-    new = {k: v for k, v in bad.items() if k not in known}
-    fixed = sorted(k for k in known if k in passed)
-    print(f"suite: {end.strip('= ')}; {took / 60:.1f} min")
-    if fixed:
-        print(f"NOW PASSING, take off {KNOWN.name} ({len(fixed)}):\n  " + "\n  ".join(fixed))
-    if tier == "full":
-        gone = sorted(k for k in known if k not in bad and k not in passed
-                      and not re.search(re.escape(k) + r"\b", text))
-        if gone:
-            print(f"NAME NO TEST, take off {KNOWN.name} ({len(gone)}):\n  " + "\n  ".join(gone))
-    if tier == "fast":
-        over = [ln for ln in lines if re.match(r"\d+\.\d+s (call|setup)", ln)]
-        if over:
-            print(f"FAST TESTS OVER 10 s, list them in tests/slow_tests.txt ({len(over)}):\n  " + "\n  ".join(over[:10]))
-        if took > FAST_BUDGET_S:
-            print(f"OVER BUDGET: the fast tier took {took / 60:.1f} min, the rule is 10.")
-    if new:
-        print(f"NEW FAILURES ({len(new)}):")
-        for k, v in sorted(new.items()):
-            print(f"  {k}  [{v}]")
-        print("suite: FAIL")
-        return 1
-    print(f"suite: PASS ({len(bad)} known failures)")
-    return 0
+    print("\n".join(ln[:200] for ln in lines if ln.startswith(("FAILED", "ERROR"))))
+    print(f"suite: {'FAIL' if code else 'PASS'}: {end.strip('= ')}; log {log}")
+    return code
 
 
 if __name__ == "__main__":

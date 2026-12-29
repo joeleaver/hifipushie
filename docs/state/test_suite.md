@@ -1,37 +1,26 @@
-# Test suite
+# Tests: output is the only gate
 
-**Rule (Joe, 2026-12-28):** until Joe accepts how a thing looks, its picture is its test, with one or two quick checks at
-most. Detailed tests come after acceptance. Stored data, file formats, refusals and tool contracts are tested always.
+**Rule (Joe, 2026-12-28), until Joe says the system works:** the only test that counts is the output: a picture beside its
+reference and Joe's yes or no. hifipushie has no test suite. **Agents add no tests**, ask for none in a review, and
+run none but the smoke run. Work goes in quick rounds, a picture each time.
 
-**Gate:** `bin/suite` (fast tier), once per landing, in the background; `bin/suite --full` (all). Exit 0 = nothing new against
-tests/known_failures.txt; 1 = new failures; 2 = no verdict. Never inside resources.heavy (it refuses). Never two at once.
+**Before a landing:** `bin/suite`, once, on the head that lands. Exit 0 = passed; 1 = failed, fix it; 2 = no answer (aborted, or
+started inside resources.heavy), never read as a pass. Read the exit code in its own step before a push.
+- tests/test_smoke.py: the tools start, the saved examples open, a character is saved, built and exported, every save stays
+  in its history and comes back, a pinned garment file keeps its content.
+- tests/test_disk*.py: the disk clean-up never takes saved work, whenever it is killed.
+- Nothing else runs, not even once a day.
 
-**The prune (2026-12-28):** 3871 tests -> 2053 (fast tier 2675 -> 1943), 289 files -> 249. Every file sorted KEEP / MIXED / SMOKE / REMOVE with its
-reason and seconds: /mnt/data/hifipushie/test_prune/table.tsv (totals.txt, DEFERRED.md beside it).
-- Kept in depth: accepted heads and their attach, game export, rigs, the jacket's current route, disk and store, tool
-  contracts, static guards.
-- Cut to smoke or gone: parked garment routes (chain, toile, mark / cut, folds), shirt collars and bands, hair and skin looks,
-  retopo variants, terrain looks.
-- No test now covers: made shirt collars and rib bands, collars / lapels / open fronts on the form, clutter files coming
-  back through the artist runner. Add tests when Joe accepts the look.
-- Known faults whose tests went (still open): fold run-off 26.5 deg and sprung fall ripple 16.9 mm (threads_hard.md);
-  skin:wrinkle_folds has a per-pixel noise mask the shader budget forbids.
+**Reviews:** one read of the diff for code that would crash or lose saved work. No second round over tests.
 
-**Measured:** @MEASURED@
+**How it works:** a fresh empty HIFIPUSHIE_HOME per run, under bin/capped, two test processes. A plain `pytest` moves itself into
+the same CPU and memory limit (tests/run_slice.py).
 
-**How it works:**
-- tests/conftest.py: environment, cwd, tool registry and patched attributes restored after every test and module; limits per
-  phase (60 s, slow 900 s, `@pytest.mark.timeout(s)`) on time the test had a CPU; `network` skip when PyPI is
-  unreachable; `HIFIPUSHIE_TEST_CPULOG=<file>` logs CPU per phase. A file that patches hifipushie at import is refused.
-- tests/slow_tests.txt: slow from 3 CPU s, except the static guards named in its header. `--full` then `--recut` rewrites
-  it whole: put the header's exceptions back after.
-- bin/suite: a fresh empty HIFIPUSHIE_HOME per run (tests needing a workspace model skip: chinread, denselm, readmix,
-  refread, solvereads, nativedefault; they run only from the primary checkout), under capped; each file whole in one process,
-  processes by free memory.
+**What went:** 3871 tests on 2026-12-28. Git has them: `git log --diff-filter=D --oneline -- tests/<file>`, then
+`git show <commit>^:tests/<file>`. Comments in src/ and older notes still name them; a ledger row held only by such a test
+holds as DOC.
 
-**Traps:**
-- The memory guard refuses big builds under 6 GB free: test_recolour_masks and test_tiles can fail for that alone.
-- test_face_shapes / test_facepose set store.HOME at import: collected with workspace tests, those fail with "no model".
-- test_lip_astray.py holds no test: a script run by hand on Tess's export.
+**Known faults whose tests went (still open):** fold run-off 26.5 deg and sprung fall ripple 16.9 mm (threads_hard.md);
+skin:wrinkle_folds has a per-pixel noise mask the shader budget forbids.
 
-NEXT: @NEXT@
+NEXT: nothing here until Joe says the system works.

@@ -48,8 +48,8 @@ texrepaint_regions(name, materials, sigma=None, authority=3.0, min_area_cm2=2.0)
 
 Read the texture as REGIONS: each texel's material from the generated texture and from the art (projected),
 smoothed on the surface (sigma m, default 0.5 % of the height), the art outvoting the texture where it sees the
-texel squarely. materials: [{name, colour [r,g,b], kind (clay|gloss|horn|metal|wood|paint|flat), rough, paint
-[r,g,b], keep_texture, zones [[z0,z1]] (height fractions), ignore (another part's colour: an eyeball, a held
+texel squarely. materials: [{name, colour [r,g,b] (0-255), kind (clay|gloss|horn|metal|wood|paint|flat), rough, paint
+[r,g,b], keep_texture, zones [[z0,z1]] (height fractions), near {"parts": [names], "within": metres}, ignore (another part's colour: an eyeball, a held
 prop)}]. Returns the sheet (concept | texture | texture read |
 concept read | regions per view, contradictions outlined red) and the contradictions: where the texture has one
 material and the art shows another (fixed by the art), plus what no view of the art shows (texture kept).
@@ -79,8 +79,8 @@ corners numbered (top first, clockwise): read the same corners off the concept f
 ### `texrepaint_decal`
 texrepaint_decal(name, part, concept, concept_pts, k=4, colours=None, graphic=None, why="")
 
-Redraw a part's graphic as a clean decal: the concept's graphic warped onto the face (3 corners: affine, 4:
-homography), posterised to k flat colours (or the given colours), shapes smoothed, specks and anti-alias halos
+Redraw a part's graphic as a clean decal: the concept's graphic warped onto the face (concept_pts: exactly 3, the corners
+texrepaint_face numbers), posterised to k flat colours (or the given colours), shapes smoothed, specks and anti-alias halos
 removed, laid on the 4K map. graphic: an RGBA image in the face's canvas instead (e.g. from an image model).
 
 ### `texrepaint_render`

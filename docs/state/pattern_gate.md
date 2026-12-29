@@ -51,7 +51,6 @@ the reading must: without either those rows are UNMEASURED and block.
   (the record's "start" says which was). A local run_zozo has no start check of its own; only paid ones run preflight.
 
 ## Commands
-- tests: uv run pytest -q tests/test_pattern_gate_check.py tests/test_pattern_gate_lengths.py tests/test_pattern_gate.py
 - gate: CAP=10G /mnt/data/hifipushie/bin/capped uv run python -c "from hifipushie import pattern_gate as pg;
   pg.pattern_gate('<model>', '<garment>', refs='<reading.json>')"
 

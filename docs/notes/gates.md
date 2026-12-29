@@ -217,7 +217,7 @@ to judge." It never sees the author's caption or numbers.
 ## Coordinator (2026-10-25; ledger P27-P31)
 - USE THE NEW PROCESS (Joe 2026-10-23): once Joe agrees a new process (the muslin fit, remeasuring, no holds), the next
   round uses it. Landing it on main comes first; no more rounds on the old path "to compare".
-- VERIFY BEFORE PUSH: read the suite's PYTEST_EXIT in its own step (or re-run the suite on the merged main) before any
+- VERIFY BEFORE PUSH: read the smoke run's exit code (bin/suite, docs/state/test_suite.md) in its own step before any
   push; never chain check and push in one command. An agent's report can quote another run's exit.
 - A TRADE-OFF MEANS THE MODEL IS WRONG (Joe 2026-10-23): when two goods trade off in a result (stiffness vs stretch,
   fronts open vs side seam flat), suspect the model before choosing between them (C189, C195).
