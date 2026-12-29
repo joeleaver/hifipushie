@@ -166,9 +166,13 @@ def _overlaps(T, fi, tol):
         return np.zeros((0, 2), np.int64)
     lo, hi = T.min(1), T.max(1)
     h = max(float(np.median((hi - lo).max(1))), float(hi.max()) / 64, 1e-12)
-    a, b = np.floor(lo / h).astype(np.int64), np.floor(hi / h).astype(np.int64)
-    n = b - a + 1
-    cnt = n[:, 0] * n[:, 1]
+    while True:  # small cells keep tiny faces apart; not so small that the long ones fill thousands each
+        a, b = np.floor(lo / h).astype(np.int64), np.floor(hi / h).astype(np.int64)
+        n = b - a + 1
+        cnt = n[:, 0] * n[:, 1]
+        if cnt.sum() <= 16 * len(T):
+            break
+        h *= 1.5
     t = np.repeat(np.arange(len(T)), cnt)
     k = np.arange(len(t)) - np.repeat(np.cumsum(cnt) - cnt, cnt)
     cell = (a[t, 0] + k % n[t, 0]) * (int(b[:, 1].max()) + 1) + a[t, 1] + k // n[t, 0]
