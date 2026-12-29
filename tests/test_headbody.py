@@ -199,9 +199,15 @@ def test_any_body_takes_the_head():
                 assert np.cross(Xq[1] - Xq[0], Xq[2] - Xq[0]) @ np.cross(Xq[2] - Xq[0], Xq[3] - Xq[0]) > 0, (name, "a folded quad at the neck")
         r = onemesh_report.attach_report(b)
         bad = [c["name"] for c in r["checks"] if not c["ok"]]
-        # the one known limit: GNM's neck has its own length, so on a very tall body head + neck stand short over the
-        # shoulders for the stature, and the report says so
-        assert bad == (["top of head over the pit of the throat"] if name == "tall" else []), (name, bad, r["text"])
+        # known, and said by the report: MakeHuman's women have short necks (their own top of head 271 mm over the pit,
+        # ANSUR 294) and seating GNM's head takes 11 to 24 mm more. (Until 2026-12 the pit was read off a vertex that
+        # slides up the skin, which hid it.) base.head.neck_lift is what mends them
+        short = name in ("woman", "very slim", "short")
+        assert bad == (["top of head over the pit of the throat"] if short else []), (name, bad, r["text"])
+        if short:
+            b["head"]["neck_lift"] = 0.025
+            r = onemesh_report.attach_report(b)
+            assert all(c["ok"] for c in r["checks"]), (name, r["text"])
 
 
 OLD_HASH = "4cd5e3e000a60164"
