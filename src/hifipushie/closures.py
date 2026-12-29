@@ -3,7 +3,7 @@
 A closure is a lap held by fastenings, not a seam: the `over` piece runs `band` past the closing line and lies on the
 `under` piece, held where the buttons are. One entry makes everything that used to be written by hand in three places:
 
-  {"name": "front", "kind": "buttons" | "zip" | "hooks" | "tie",
+  {"name": "front", "kind": "buttons" | "zip" | "hooks" | "tie" | "lap",
    "over": piece, "under": piece (the same piece for a cuff or a waistband closed on itself),
    "holes": "buttonhole", "buttons": "button"     marks <holes><n> on `over` paired with <buttons><n> on `under`,
                                                   n = 1.. while both exist; or "at": [[over mark, under mark], ...]
@@ -12,6 +12,11 @@ A closure is a lap held by fastenings, not a seam: the `over` piece runs `band` 
                                                   inner line (so the layered band has a crisp edge) and the finished
                                                   surface stands `lift` proud there (the placket's extra layers)
    "seam": [arc a, arc b], "from", "to"           a zip: the part of a seam it closes (sewn when closed)
+                                                  a lap: the two edges of a slit, never sewn: they lie over each
+                                                  other as far as the band they are gathered into laps on its button
+                                                  (a sleeve's slit at its cuff). Sewn edge to edge instead, the slit
+                                                  holds the band's two ends at one point while its button laps them:
+                                                  no band has that shape, and the cuff crumples (C557)
    "size": m (button diameter, default 0.011), "lift": m (default 0.0008),
    "gap": m (a piece closed on itself worn OPEN: how far its ends stand apart, a collar's stand at the throat),
    "state": "closed" | "open" | {"open_above": mark of `over`} | {"open_top": n} (the n highest fastenings undone:
@@ -31,7 +36,8 @@ import math
 
 import numpy as np
 
-KINDS = ("buttons", "zip", "hooks", "tie")
+KINDS = ("buttons", "zip", "hooks", "tie", "lap")
+UNFASTENED = ("zip", "lap")  # no marks to pair: a zip is sewn along its seam, a lap is held by the band below it
 KEYS = {"name", "kind", "spacing", "over", "under", "holes", "buttons", "at", "edge", "band", "seam", "from", "to", "size", "lift",
         "state", "gap", "finish", "topstitch", "hole", "button"}
 FINISHES = ("box", "french", "facing", "plain")
@@ -106,19 +112,19 @@ def expand(entries: list, pcs: dict) -> tuple[list, list, list, list]:
         pairs = []
         if c.get("at"):
             pairs = [(str(a), str(b)) for a, b in c["at"]]
-        elif kind != "zip":
+        elif kind not in UNFASTENED:
             ho, bu = c.get("holes", "buttonhole"), c.get("buttons", "button")
             n = 1
             while _has(pcs[over], f"{ho}{n}") and _has(pcs[under], f"{bu}{n}"):
                 pairs.append((f"{ho}{n}", f"{bu}{n}"))
                 n += 1
-        spaced = space_marks(c, pcs, pairs) if c.get("spacing") and pairs and kind != "zip" else None
+        spaced = space_marks(c, pcs, pairs) if c.get("spacing") and pairs and kind not in UNFASTENED else None
         for a, b in pairs:
             if not _has(pcs[over], a) or not _has(pcs[under], b):
                 raise ClosureError(f"closure {c['name']!r}: no mark {over}:{a} / {under}:{b} (a mark is a snippet's name - "
                                    "snippets.btn1 = new Snippet('button', p) is 'btn1' - or a point on the outline; a "
                                    "point inside the piece isn't one: C376)")
-        if kind != "zip" and not pairs:
+        if kind not in UNFASTENED and not pairs:
             raise ClosureError(f"closure {c['name']!r}: no fastenings found (marks {c.get('holes', 'buttonhole')}<n> on "
                                f"{over} with {c.get('buttons', 'button')}<n> on {under}, or 'at': [[over mark, under mark]])")
         closed = []
@@ -273,7 +279,7 @@ def measure(V: np.ndarray, M: dict) -> list:
         cl = np.asarray(c["closed"], bool)
         d = np.linalg.norm(V[v[:, 0]] - V[v[:, 1]], axis=1) * 1000 if len(v) else np.zeros(0)
         dc = d[cl] if len(d) else d
-        ok = bool(len(v) and c["lost"] == 0 and (not len(dc) or dc.max() <= GAP_MAX * 1000))
+        ok = c["kind"] == "lap" or bool(len(v) and c["lost"] == 0 and (not len(dc) or dc.max() <= GAP_MAX * 1000))
         rows.append({"name": c["name"], "kind": c["kind"], "over": c["over"], "under": c["under"], "fastenings": int(len(v)),
                      "closed": int(cl.sum()), "lost": int(c["lost"]), "state": c["state"],
                      "gap_mm": [round(float(x), 1) for x in dc],
@@ -284,7 +290,7 @@ def measure(V: np.ndarray, M: dict) -> list:
 def text(rows: list) -> str:
     L = []
     for r in rows:
-        st = "open" if r["state"] == "open" else f"{r['closed']} of {r['fastenings']} closed"
+        st = "lapped, not fastened" if r["kind"] == "lap" else "open" if r["state"] == "open" else f"{r['closed']} of {r['fastenings']} closed"
         gap = "" if r["gap_max_mm"] is None else f", sides {r['gap_max_mm']} mm apart at most (closed <= {GAP_MAX * 1000:.0f})"
         lost = f", {r['lost']} fastenings LOST in the mesh" if r["lost"] else ""
         L.append(f"  {'ok ' if r['ok'] else '!! '}closure {r['name']} ({r['kind']}, {r['over']} over {r['under']}): {st}{gap}{lost}")

@@ -14,6 +14,9 @@ from .tools_cloth import (  # noqa: F401
 from .tools_clutter import (  # noqa: F401
     clutter_kit, look_clutter, make_clutter,
 )
+from .tools_dress import (  # noqa: F401
+    dress_build, dress_look,
+)
 from .tools_export import (  # noqa: F401
     export, export_asset, heavy_queue, heavy_status, judge_asset, pull, rig, sync,
 )

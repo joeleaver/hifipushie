@@ -132,7 +132,7 @@ def workers(per_worker_gb: float, cap: int | None = None, jobs: int | None = Non
 # Conservative defaults (GB) per kind, from measured peaks (CLAUDE.md): a terrain island 5.2, pebble ~9 (16 workers
 # x ~1 GB), the alps block ~17; ZOZO runs capped at 6 GB (+ its Python); a character's export_asset a few GB.
 # Jobs with pools get workers from what they're granted, so the default also sets how fast they run.
-KIND_GB = {"export_asset": 6.0, "terrain_tiles": 16.0, "cloth_blender": 4.0, "cloth_zozo": 7.0, "hair_cycles": 6.0,
+KIND_GB = {"export_asset": 6.0, "terrain_tiles": 16.0, "cloth_blender": 4.0, "cloth_zozo": 7.0, "dress_fit": 2.0, "hair_cycles": 6.0,
            "stand_export": 6.0, "gpu": 0.0, "heavy": 8.0}
 EXPORT_HUMAN_GB = 24.0  # (Garrett export v7e, 2026-10-19) a human character's export (skin bake, hair, cloth, LODs)
 # peaks near this: declared lower, it was OOM-killed sharing the slice with another export. asset_budget.export_gb uses it.

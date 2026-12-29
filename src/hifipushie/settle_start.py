@@ -1,6 +1,8 @@
-"""The fitted garment (pattern_form.on_form) as the solver gets it: `clear` moves it out to the solver's standoff from
-the body, and keeps overlapping fronts in order while it does. The pattern gate reads this same start
-(pattern_gate_start), so what is judged is what is simulated.
+"""The fitted garment (pattern_form.on_form) as the solver gets it: `start(res, g)`. `clear` moves it out to the solver's
+standoff from the body, sewn ends together, makes each stiff band closed round a limb again as the smooth band it is
+(settle_band), opens cloth the fit squeezed on itself or pushed through its neighbour
+(settle_open), and keeps overlapping fronts in order. The pattern gate reads this same start (pattern_gate_start), so what
+is judged is what is simulated.
 
 Why the second half exists: the fit ends with its laps apart by about 1.4 mm (pattern_form.lap_finish). Clearing the body
 afterwards pushes the UNDER front out into the over one: the first shirt fitted for a settle had 0 crossings from the fit
@@ -8,12 +10,17 @@ and 160 crossing vertices after clearing (2026-12-28). The body's standoff is fi
 Order is kept by the SIGNED gap, not by looking for crossings: a lap that swaps whole crosses nowhere."""
 from __future__ import annotations
 
+import hashlib
+import json
+
 import numpy as np
 
 SPARE = 0.0005   # m past the solver's offset + gap, so rounding never starts cloth inside it
 LAP_ROUNDS = 24
 SWAP = 0.02      # m: an over vertex this far BEHIND the under piece is still that lap, swapped (past it, another layer)
 
+NUDGE = 5e-6     # m: past what single precision can blur (settle_scan.UNSURE), far under anything the cloth would show
+NUDGES = 8
 PAST_EDGE = 0.005  # m outward of the under piece's edge: no longer over it (nearer still counts: two hems a few mm
 # apart are one lap, and at 1 mm their ends could still swap)
 
@@ -28,19 +35,97 @@ def standoff(g: dict) -> float:
     return sum(_offsets(g))
 
 
-def clear(M: dict, X: np.ndarray, body, g: dict) -> tuple[np.ndarray, dict]:
-    """(X off the body by `standoff` + SPARE with every lap's over piece at least the contact gap outside its under piece,
-    {closure: {"before_mm", "after_mm": the lap's least signed gap, "crossing", "rounds"}})."""
+_LAST: dict = {}   # the last start by content: the gate, the job's folder and the look read the same one (20-130 s each)
+
+
+def start(res: dict, g: dict) -> tuple[np.ndarray, dict, dict]:
+    """`clear` of an on_form result, its stiff pieces found."""
     from . import cloth
-    F, pid, names = np.asarray(M["F"], np.int64), np.asarray(M["piece"]), list(M["names"])
+    M, body = res["mesh"], res["body"]
+    made = cloth.made_pieces(M, cloth.interfacing(res["pieces"], M))
+    h = hashlib.sha1(json.dumps([g.get("zozo"), list(made), list(M["names"]), M.get("closures"), M.get("folds")], sort_keys=True, default=str).encode())
+    for a in (res["A"], M["uv"], M["F"], M["piece"], M["sew"], M["stitch"], body.V, body.T):
+        h.update(np.asarray(a).tobytes())
+    if (k := h.hexdigest()) not in _LAST:
+        out = clear(M, np.asarray(res["A"], float), body, g, made)
+        _LAST.clear()
+        _LAST[k] = out
+    X, laps, opened = _LAST[k]
+    return X.copy(), laps, opened
+
+
+def off_body(M: dict, X: np.ndarray, body, gap: float) -> np.ndarray:
+    """The whole garment moved out to `gap` from the body, sewn ends as one."""
+    from . import cloth, settle_open
+    F, all_ = np.asarray(M["F"], np.int64), np.ones(len(X), bool)
     bV, bT = np.asarray(body.V, float), np.asarray(body.T, np.int64)
-    X, _ = cloth._clear_exact(np.asarray(X, float), F, np.ones(len(X), bool), bV, bT, gap=standoff(g) + SPARE,
-                              rounds=24, signed=len(bT))
+    X = np.asarray(X, float)
+    join = settle_open._joined(M, X)
+    for _ in range(4):  # (moving a seam as one can leave its other side a little short: look again)
+        out, moved = cloth._clear_exact(X, F, all_, bV, bT, gap=gap, rounds=24, signed=len(bT))
+        if not moved:
+            return X
+        X = settle_open.as_one(X, out, join, all_)
+    return cloth._clear_exact(X, F, all_, bV, bT, gap=gap, rounds=24, signed=len(bT))[0]
+
+
+def apart(M: dict, X: np.ndarray, g: dict, made=()) -> np.ndarray:
+    """Pairs at the edge of crossing, which the solver's two scans may read differently (settle_scan), moved NUDGE clear."""
+    for _ in range(NUDGES):
+        _, E, T = unsure(M, X, g, made)
+        if not len(E):
+            break
+        X = X.copy()
+        for e, t in zip(E, T):
+            n = np.cross(X[t[1]] - X[t[0]], X[t[2]] - X[t[0]])
+            n /= max(np.linalg.norm(n), 1e-30)
+            a, b = ((X[v] - X[t[0]]) @ n for v in e)
+            H = X[e[0]] + np.clip(a / (a - b), 0, 1) * (X[e[1]] - X[e[0]])
+            out = H - X[t].mean(0)
+            out -= (out @ n) * n
+            out /= max(np.linalg.norm(out), 1e-12)
+            back = e[int(abs(a) > abs(b))]                       # the end nearer the plane, back to the side of the other
+            X[e] += NUDGE * out
+            X[back] += NUDGE * n * np.sign(a if abs(a) > abs(b) else b)
+    return X
+
+
+def unsure(M: dict, X: np.ndarray, g: dict, made=()) -> tuple[int, np.ndarray, np.ndarray]:
+    """(crossing pairs the solver's scene check will exempt, the edges and the triangles of the pairs it may not see), on
+    the start as the runner parts it. A pressed fold lying on itself is left out: a tee ran with 13 such pairs in its
+    neckband."""
+    from . import cloth_zozo, folds, settle_scan
+    F, piece = np.asarray(M["F"], np.int64), np.asarray(M["piece"])
+    sew = np.r_[np.asarray(M["sew"], np.int64).reshape(-1, 2), np.asarray(M["stitch"], np.int64).reshape(-1, 2)]
+    held = np.isin(piece, [list(M["names"]).index(n) for n in made])
+    P, _, _ = cloth_zozo.part_stitches(X, F, sew, held, gap=float(dict(g.get("zozo") or {}).get("stitch_gap", 0.002)),
+                                       fixed=np.zeros(len(X), bool))
+    r = settle_scan.solver_scan(P, F)
+    at = r["pairs"][r["unsure"]]
+    E, T = r["edges"][at[:, 0]], F[at[:, 1]]
+    if M.get("folds"):
+        fold = np.asarray(folds.weights(M)) > 0
+        k = ~((piece[E[:, 0]] == piece[T[:, 0]]) & (fold[E].any(1) | fold[T].any(1)))
+        E, T = E[k], T[k]
+    return len(r["pairs"]) - len(at), E, T
+
+
+def clear(M: dict, X: np.ndarray, body, g: dict, made=()) -> tuple[np.ndarray, dict, dict]:
+    """(X off the body by `standoff` + SPARE with every lap's over piece at least the contact gap outside its under piece,
+    {closure: {"before_mm", "after_mm": the lap's least signed gap, "crossing", "rounds"}}, settle_open.relax's report).
+    `made`: the stiff pieces (cloth.made_pieces), which keep their shape where cloth is opened; the report's "bands" says
+    how each one that closes round a limb was built (settle_band.place)."""
+    from . import cloth, settle_band, settle_open
+    F, pid, names = np.asarray(M["F"], np.int64), np.asarray(M["piece"]), list(M["names"])
+    X = off_body(M, X, body, standoff(g) + SPARE)
+    X, bands = settle_band.place(M, X, body, standoff(g) + SPARE, made)
+    X, opened = settle_open.relax(M, X, body, standoff(g) + SPARE, float(dict(g.get("zozo") or {}).get("stitch_gap", 0.002)), made)
+    opened["bands"] = bands
     X, rep = X.copy(), {}
     laps = [(c.get("name", c["over"]), names.index(c["over"]), names.index(c["under"])) for c in M.get("closures") or []
             if c.get("over") != c.get("under") and c.get("over") in names and c.get("under") in names]
     if not laps:
-        return X, rep
+        return apart(M, X, g, made), rep, opened
     from .pattern_form import _body_surface
     ref, want = _body_surface(body), _offsets(g)[1] + SPARE
     rep = {nm: {"before_mm": None, "after_mm": None, "crossing": 0, "rounds": 0} for nm, _, _ in laps}
@@ -64,7 +149,7 @@ def clear(M: dict, X: np.ndarray, body, g: dict) -> tuple[np.ndarray, dict]:
                 moved = True
         if not moved:
             break
-    return X, rep
+    return apart(M, X, g, made), rep, opened
 
 
 def _lap_gap(X, F, pid, ku: int, over, ref) -> tuple[np.ndarray, np.ndarray]:
