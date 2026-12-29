@@ -1,6 +1,11 @@
 # body_rig: how MakeHuman bodies deform when posed
 
-## Current best (2026-12-28)
+## Current best (2026-12-29): LANDED, main 01c5fea8, Joe's yes
+- gc_garrett v11 SAVED = the longer neck (base.head.neck_lift 0.015, 29 joints reseated; nothing else differs from v10, equal to
+  br_garrett_n15). Go back = v10. His clothes still sit on the old body: the clothing session refits them. No DRESSED export with
+  this neck exists (the pattern gate refuses the old shirt on it).
+- Full game export, body only (br_garrett_n15_bare -> body_rig/exp/land_garrett_bare/garrett_bend_trial.glb, 24 correctives): bends
+  as previewed. Body 15,676 triangles of 15,000 undressed (15,917 before this work); sheets r/land2_{arms,joints,head}.png.
 - Production rig (Mixamo joints, twist + bend helpers) unchanged; its weights unchanged. New: pose correctives for people
   (`correctives_fill.is_person`: body source "makehuman" or "human") are `correctives_fill.py`'s: shoulder raise 50 / 85 (collar bone rising, muscle forms: C564) and one at each body's full reach (188 total; masses C568); a clip's still collar bone is turned by collar.py (C566), elbow 60 / 100 / 135,
   wrist 60 both ways, hip 90, knee 55 / 130 (its 90 key is the old one), per side; knee, elbow, wrist forms: hinge_forms.py (C567). Same drivers (json rig.correctives), same morph-target format.
@@ -29,6 +34,18 @@
 4. One leg raised alone: up to 4x stretch by the crotch (2.6x before the hips shared the middle; 5.7x with no fix).
 5. Arms raised FORWARD: never looked at since the raised-arm rework (no key of their own); hips past 90 only partly helped.
 
+## Open faults from the export (not started; keep br_garrett_n15_bare and its GLB until they are settled)
+1. EAR: dark ragged marks on the rim of his right ear, in the exported COLOUR map (not mesh, not detail map). New or old is not
+   settled: older exports are deleted, the October v8 render shows none but had another skin. An export of gc_garrett v10 from
+   before this work would tell.
+2. SHOULDER SHADOWS: arms up, hard dark triangles on top of the right shoulder in EEVEE. Gone with shadows off; no faces cross or
+   show their backs there, but 6 edges by the neck fold over 100 deg with the correctives on (none off). Game engine not checked.
+3. The knee: fault 1 of the list above (the dip above the kneecap, the pinch at the end of the fold), seen in the export too.
+- Not faults: the lip specks (preview render only); a jagged armpit or a line across the elbow = the GLB imported WITHOUT
+  merge_vertices=True (blender_game does it right).
+- bin/suite does not export a rigged person: it passed with a crash in it (01c5fea8). After touching correctives run
+  body_rig/scripts/allkeys.py (every key through the real solve).
+
 ## Garrett's rest shoulders
 High and flat beside his concept: shoulder line 13 deg from the neck out, collar bones level (joint z = collar bone's z).
 Proposal shown to Joe, NOT applied: turn the collar bones down ~10 deg (slope 18) or 18 (slope 22), arms' angle kept.
@@ -48,12 +65,12 @@ His body is approved: changing it needs Joe's yes, and his garments were fitted 
 - Models: br_tess, br_garrett (bare copies of dt_tess, gc_garrett), br_s_* (body shapes; `shapes.py`, `rest.py`, `bmi.py`).
 
 ## NEXT
-Bending accepted. Land (the coordinator, on Joe's yes), then `apply_garrett.py --save` (his neck), then his clothes refitted. Then the faults above.
+His clothes refitted on v11 (clothing session), a dressed export, then the open faults above, ear first.
 Judge with the baked detail drawn (C569): `gv.sh` shoulders, `ev.sh` elbows (both run `fine.py`); `jgo.sh` one joint; `ez.sh` close-up of a crook.
 
 ## History
 docs/notes/codified.md C547-C554, C558-C570.
 - NECK + SHOULDERS: Joe asked for Garrett's shoulders 18 deg lower, then the neck first. base.head.neck_lift + shoulderdrop.proportion
   (reseats pinned joints): 15 mm on br_garrett_n15: collar line 14 mm lower, throat hollow only 2, hump gone, slope 20 deg by the tape with NO drop, poses as clean as
-  before; + 18 deg (br_garrett_n15d18) = 28, bottle shoulders. Joe picked NECK FIX ONLY: saved with body_rig/scripts/apply_garrett.py --save once landed; then clothes refitted.
-  Top of head over the pit, on the FINISHED skin: Garrett 294 (ANSUR 319, -2.1 sd; 296 with the lift), Tess 285 (300), women ~-1.6 sd: in range. NEXT: land, then save it.
+  before; + 18 deg (br_garrett_n15d18) = 28, bottle shoulders. Joe picked NECK FIX ONLY: saved as gc_garrett v11 (2026-12-29).
+  Top of head over the pit, on the FINISHED skin: Garrett 294 (ANSUR 319, -2.1 sd; 296 with the lift), Tess 285 (300), women ~-1.6 sd: in range.
