@@ -29,10 +29,11 @@ Peak = the parent + its child Blenders at one moment. What keeps it low; keep th
 - A primitive that looks up k neighbours per point slices its points (`base_imls.IMLS_POINTS`): a grid chunk is 131,072
   points on each of 8 threads, x 32 neighbours x ~200 bytes = 0.8 GB a thread. Slicing gives the same values, and was
   7 x faster on Garrett's body.
-- The Cycles bake is the export's peak: ~215 bytes per baked point, so a 2K atlas at 2 x 2 points takes ~3.6 GB in
-  Blender whatever the settings. `blender_bake_maps` therefore holds one atlas's image at a time and only the scene
-  objects it bakes; `asset_scene.atlas_maps` reads one atlas's maps back at a time.
-  Baking the atlas in bands would cut it to ~1 GB, but Cycles seeds its jitter by pixel index: every texel's noise is
-  redrawn (measured: mean 0.5 / 255, 99.9% within 4, worst 8), so the textures would no longer be identical.
+- Cycles takes ~215 bytes per point of the image it bakes, whatever the settings: 3.6 GB for a 2K atlas at 2 x 2 points.
+  `blender_bake_maps` bakes at most `STRIP_POINTS` (2048^2, 0.9 GB) at once, a bigger atlas in strips one after another, and
+  holds only the scene objects it bakes; `asset_scene.atlas_maps` reads one atlas's maps back at a time. Cycles seeds its
+  jitter by a point's place in the image, so strips draw other noise than a whole image (Joe's choice): the same texels are
+  covered, and the values differ less than between two seeds of a whole bake (troll, worst texel 14 / 255 against 27; 99.9%
+  within 4 either way), no more at the strips' edges than elsewhere.
 - `asset_bake.bake` turns each map into its PNG's integers as soon as it is finished (100 MB per 2K vector map in
   float64) and frees what only one step needs.

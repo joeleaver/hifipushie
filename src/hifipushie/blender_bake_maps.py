@@ -9,6 +9,9 @@ import bpy
 import numpy as np
 
 
+STRIP_POINTS = 2048 * 2048  # points baked at once: Cycles takes ~215 bytes for each while it bakes (0.9 GB)
+
+
 def box_down(a, k: int):
     """(H, W, C) array averaged over k x k blocks (the edge rows / columns past a whole block dropped): one mip level."""
     H, W = (a.shape[0] // k) * k, (a.shape[1] // k) * k
@@ -130,10 +133,11 @@ def bake_maps(job):
     its own scene mesh selected, so a log never picks up the chinking beside it. Writes <out>/atlas<i>_<map>.npy
     (color, rms, ao, height, blink: rows top first, as the PNGs) and prints timings.
 
-    Memory: Cycles takes ~230 bytes per baked point while it bakes one image, whatever the part's size (measured, Blender
-    5.1: 3.8 GB for 4096^2 = a 2K atlas at 2 x 2). So nothing else that can wait is held then: one atlas's image at a
-    time, the finished ones on disk, and nothing in the file that isn't baked. (Baking in bands would cut it, but Cycles
-    seeds each point's jitter by its place in the image: other pixels.)"""
+    Memory: Cycles takes ~215 bytes per point of the image it bakes, whatever the part's size (measured, Blender 5.1:
+    3.8 GB for 4096^2 = a 2K atlas at 2 x 2). So an atlas over STRIP_POINTS is baked in strips, one after another, and
+    nothing else that can wait is held: the finished maps on disk, nothing in the file that isn't baked. Cycles seeds
+    each point's jitter by its place in the image, so a strip's noise is another draw than a whole image's (Joe's
+    choice, 2026-12-29); each strip has its own seed, or they would all repeat the first one's."""
     from blender_scene import _device, _open
     t0 = time.time()
     _open(job["blend"])
@@ -211,25 +215,31 @@ def bake_maps(job):
     ss = {ai: max(1, min(int(job.get("supersample", 1)), int(job.get("max_px", 8192)) // size))
           for ai, size in job["atlases"].items()}
 
-    def new_image(ai, what):
+    def strips(ai):
+        """[(first row, rows)] of points baked together, from the bottom (v = 0) up, whole texels each."""
         n = job["atlases"][ai] * ss[ai]
-        im = bpy.data.images.new(f"a{ai}_{what}", n, n, alpha=True, float_buffer=True)
+        h = min(n, max(1, STRIP_POINTS // n // ss[ai]) * ss[ai])
+        return [(y, min(h, n - y)) for y in range(0, n, h)]
+
+    def new_image(ai, what, rows):
+        im = bpy.data.images.new(f"a{ai}_{what}", job["atlases"][ai] * ss[ai], rows, alpha=True, float_buffer=True)
         im.colorspace_settings.name = "Non-Color"
         im.generated_color = (0, 0, 0, 0)
         return im
 
-    def read(ai, im):
-        """The image as (size, size, 4) rows top first, ss x ss blocks averaged over the points baked (alpha
-        weighted; alpha = the share baked). The image is freed."""
-        n, s = job["atlases"][ai], ss[ai]
-        a = np.empty((n * s) ** 2 * 4, np.float32)
+    def read(ai, im, out, y0):
+        """The strip `im` (from point row y0) into out, the atlas's (size, size, 4) rows top first: ss x ss blocks
+        averaged over the points baked (alpha weighted; alpha = the share baked). The image is freed."""
+        n, s, rows = job["atlases"][ai], ss[ai], im.size[1]
+        a = np.empty(rows * n * s * 4, np.float32)
         im.pixels.foreach_get(a)
         bpy.data.images.remove(im)
-        a = a.reshape(n * s, n * s, 4)[::-1]  # Blender's rows start at the bottom
+        a = a.reshape(rows, n * s, 4)[::-1]  # Blender's rows start at the bottom
+        out = out[n - (y0 + rows) // s:n - y0 // s]
         if s == 1:
-            return a
-        out = np.zeros((n, n, 4), np.float32)
-        for y in range(0, n, 64):  # a strip at a time
+            out[:] = a
+            return
+        for y in range(0, len(out), 64):  # a few rows at a time
             p = a[y * s:(y + 64) * s]
             m = len(p) // s
             w = (p[..., 3:] > 0).astype(np.float32)
@@ -237,7 +247,6 @@ def bake_maps(job):
             cnt = w.reshape(m, s, n, s, 1).sum((1, 3))
             out[y:y + m, :, :3] = b[..., :3] / np.maximum(cnt, 1)
             out[y:y + m, :, 3] = cnt[..., 0] / (s * s)
-        return out
 
     path = lambda ai, key: f"{job['out']}/atlas{ai}_{key}.npy"  # noqa: E731
     lows = {pt["key"]: _low("low_" + pt["key"], pt["low"]) for pt in job["parts"]}
@@ -264,43 +273,50 @@ def bake_maps(job):
     # Rays only ever hit the selected high mesh, so what the others would add is set-up time, not texels.
     everything = list(scene.objects)
     times = {}
-    # an atlas's parts together (in their own order), so one image is held at a time
-    order = sorted(job["parts"], key=lambda pt: list(job["atlases"]).index(str(pt["atlas"])))
+    uvs = {pt["key"]: np.load(pt["low"])["uv"].astype(np.float64) for pt in job["parts"]}
+    seed = scene.cycles.seed
     for what in WHAT:
         for bn in blink_nodes:
             bn.outputs[0].default_value = 1.0 if what == "color_blink" else 0.0
         for m in {mat for ob in highs.values() for mat in ob.data.materials if mat}:
             _emit(m, "color" if what == "color_blink" else what)
-        t1 = time.time()
-        for i, pt in enumerate(order):
-            hi, lo = highs[pt["key"]], lows[pt["key"]]
-            for ob in everything:
-                ob.hide_render = ob is not hi and ob is not lo
-                ob.select_set(False)
-            hi.hide_render = lo.hide_render = False
-            ai = str(pt["atlas"])
-            if i == 0 or str(order[i - 1]["atlas"]) != ai:
-                tex.image = im = new_image(ai, what)
-            hi.select_set(True)
-            lo.select_set(True)
-            bpy.context.view_layer.objects.active = lo
-            cg = cages.get(pt["key"])
-            if cg is not None:
-                cg.hide_render = False
-            bpy.ops.object.bake(type="EMIT", use_selected_to_active=True, cage_extrusion=pt["extrusion"],
-                                max_ray_distance=pt["ray"], margin=0, use_clear=False, target="IMAGE_TEXTURES",
-                                **({"use_cage": True, "cage_object": cg.name} if cg is not None else {}))
-            if cg is not None:
-                cg.hide_render = True
-            if i + 1 == len(order) or str(order[i + 1]["atlas"]) != ai:
-                np.save(path(ai, what), read(ai, im))
-            print(f"@@progress {what} {i + 1}/{len(job['parts'])} {pt['key']} {time.time() - t1:.0f}s", flush=True)
+        t1, done = time.time(), 0
+        for ai, size in job["atlases"].items():
+            out = np.zeros((size, size, 4), np.float32)
+            here, n = [pt for pt in job["parts"] if str(pt["atlas"]) == ai], size * ss[ai]
+            for k, (y0, rows) in enumerate(strips(ai) if here else []):
+                tex.image = im = new_image(ai, what, rows)
+                scene.cycles.seed = seed + k
+                for pt in here:
+                    hi, lo, uv = highs[pt["key"]], lows[pt["key"]], uvs[pt["key"]]
+                    if rows < n:  # the strip fills the image: v runs over it alone, what lies outside isn't drawn
+                        if uv[:, 1].max() * n < y0 - 1 or uv[:, 1].min() * n > y0 + rows + 1:
+                            continue
+                        uv = np.stack([uv[:, 0], (uv[:, 1] * n - y0) / rows], 1)
+                        lo.data.uv_layers.active.data.foreach_set("uv", uv.astype(np.float32).ravel())
+                        lo.data.update()
+                    for ob in everything:
+                        ob.hide_render = ob is not hi and ob is not lo
+                        ob.select_set(False)
+                    hi.hide_render = lo.hide_render = False
+                    hi.select_set(True)
+                    lo.select_set(True)
+                    bpy.context.view_layer.objects.active = lo
+                    cg = cages.get(pt["key"])
+                    if cg is not None:
+                        cg.hide_render = False
+                    bpy.ops.object.bake(type="EMIT", use_selected_to_active=True, cage_extrusion=pt["extrusion"],
+                                        max_ray_distance=pt["ray"], margin=0, use_clear=False, target="IMAGE_TEXTURES",
+                                        **({"use_cage": True, "cage_object": cg.name} if cg is not None else {}))
+                    if cg is not None:
+                        cg.hide_render = True
+                read(ai, im, out, y0)
+            np.save(path(ai, what), out)
+            done += len(here)
+            print(f"@@progress {what} {done}/{len(job['parts'])} atlas {ai} {time.time() - t1:.0f}s", flush=True)
         times[what] = round(time.time() - t1, 1)
     times["supersample"] = sorted(set(ss.values()))
     for ai in job["atlases"]:
-        if str(ai) not in {str(pt["atlas"]) for pt in order}:  # an atlas nothing is baked onto
-            for what in WHAT:
-                np.save(path(ai, what), np.zeros((job["atlases"][ai],) * 2 + (4,), np.float32))
         aoh = np.load(path(ai, "aoh"))
         np.save(path(ai, "ao"), aoh[..., [0, 3]])  # (value, share baked)
         np.save(path(ai, "height"), aoh[..., [1, 3]])

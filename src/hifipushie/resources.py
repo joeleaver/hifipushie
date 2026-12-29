@@ -134,8 +134,8 @@ def workers(per_worker_gb: float, cap: int | None = None, jobs: int | None = Non
 # Jobs with pools get workers from what they're granted, so the default also sets how fast they run.
 KIND_GB = {"export_asset": 6.0, "terrain_tiles": 16.0, "cloth_blender": 4.0, "cloth_zozo": 7.0, "dress_fit": 2.0, "hair_cycles": 6.0,
            "stand_export": 6.0, "gpu": 0.0, "heavy": 8.0}
-EXPORT_HUMAN_GB = 8.0  # a human character's export (asset_budget.export_gb). Its peak is Cycles baking a 2K atlas at 2 x 2
-# points: 4096^2 x ~215 bytes = 3.6 GB + Blender 0.5 + the scene it bakes ~1, beside the waiting parent ~1.2 = ~6.3; the
+EXPORT_HUMAN_GB = 5.0  # a human character's export (asset_budget.export_gb). Its peak is Cycles baking a strip of an atlas:
+# 2048^2 points x ~215 bytes = 0.9 GB + Blender 0.5 + the scene it bakes ~1, beside the waiting parent ~1.2 = ~3.6; the
 # rest is room for bigger scenes. (24 until 2026-12-29: docs/notes/performance.md "Memory of an export" says what went.)
 SMALL = 0.25        # share of the budget under which a job may pass a waiting job that doesn't fit
 PASS_LIMIT = 3      # how many times a waiting job may be passed by small jobs
