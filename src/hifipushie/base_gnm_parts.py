@@ -276,7 +276,10 @@ def sd_gnm_piece(p: np.ndarray, pr: dict) -> np.ndarray:
         # tongue's front edge came out through the chin as a red bar)
         j = i0[near]
         s0 = ((X[near] - pr["verts"][j]) * pr["normals"][j]).sum(1)
-        lat = np.sqrt(np.maximum(d0[near] ** 2 - s0 ** 2, 0.0)) - 2.5 * pr["h"][j]
+        # (the allowance only has to bridge neighbouring vertices: 2.5 h where they are fine, but behind the last molar the
+        # gum's are 4 mm apart, and 2.5 h grew it 11 mm past its edge, out through the jaw: Tess, 2026-12-29)
+        h = pr["h"][j]
+        lat = np.sqrt(np.maximum(d0[near] ** 2 - s0 ** 2, 0.0)) - np.minimum(2.5 * h, np.maximum(0.0012, 0.75 * h))
         out[near] = np.maximum(np.maximum(s, -s - t), lat)
     return out.reshape(p.shape[:-1])
 
