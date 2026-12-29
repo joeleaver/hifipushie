@@ -37,7 +37,7 @@
 ## Faults from the export (pictures, scripts: /mnt/data/hifipushie/ear_shoulder)
 1. EAR, FIXED (C571): the ear's texture chart lay over itself, so the rim and the dark hollow 15 mm behind it had the same
    texels. OLD: the export from before this work had it on both ears, Tess's too (body, lips, mouth). No chart of any part
-   may overlap itself now (blender_unwrap.py `_unfold`): 0 shared texels on Garrett and Tess, was 2,421 and 7,084.
+   may overlap itself now (blender_unwrap.py `_unfold`): 0 shared texels on Garrett and Tess, was 2,427 and 7,084; new export in out/final, pictures in show/.
 2. SHOULDER SHADOWS, FIXED (C572): the review camera, not the mesh. Every orthographic EEVEE look now fits its clip range
    (blender_clip.py) and shows the real soft arm shadow, as Cycles does. No engine was run. blender_cloth.py's own views
    still have the wide range (clothing session's file).
