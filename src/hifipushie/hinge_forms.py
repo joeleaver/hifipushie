@@ -1,7 +1,8 @@
 """The forms a bent knee, elbow and wrist show, laid on the skin of their correctives as shoulder_forms.py does a raised arm's:
 strokes between landmarks of the limb AT REST. A knee is a flat kneecap between two corners with a dip above it, the
 calf and the thigh swell where they press together; an elbow is a bony point, the forearm bulges just past
-the crook and the biceps draws up into a belly. References: scans of people (docs/notes/codified.md)."""
+the crook and the biceps draws up into a belly; a wrist turns at the blunt corner
+of its small bones, not in an arc. References: scans of people (docs/notes/codified.md)."""
 from __future__ import annotations
 
 import numpy as np
@@ -34,6 +35,17 @@ FORMS = {
         "forearm_in": ([("l", 0.20, -130), ("l", 0.38, -130)], 0.036, 0.12, (5, 70)),
         "biceps": ([("u", 0.34, 180), ("u", 0.55, 180)], 0.085, 0.14, (5, 70)),
         "triceps": ([("u", 0.40, 0), ("u", 0.60, 0)], 0.020, 0.14, (5, 70)),
+    },
+    "Hand_flex": {
+        "carpus": ([("l", 0.06, -35), ("l", 0.06, 35)], 0.034, 0.075, (5, 60)),
+        "above": ([("u", 0.17, -30), ("u", 0.17, 30)], -0.010, 0.09, (5, 60)),
+        "hand_back": ([("l", 0.22, -20), ("l", 0.22, 20)], -0.012, 0.07, (5, 60)),
+        "heel": ([("l", 0.13, 150), ("l", 0.13, -150)], 0.022, 0.06, (5, 60)),
+    },
+    "Hand_extend": {
+        "heel": ([("l", 0.10, -35), ("l", 0.10, 35)], 0.035, 0.06, (5, 60)),
+        "above": ([("u", 0.10, -25), ("u", 0.10, 25)], -0.015, 0.06, (5, 60)),
+        "back": ([("u", 0.0, 150), ("u", 0.0, -150)], -0.016, 0.035, (5, 60)),
     },
 }
 # {motion: [(landmark, reach, length smoothed over)]}: where the fold behind the joint runs out at the limb's sides its skin
