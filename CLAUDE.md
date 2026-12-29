@@ -65,11 +65,12 @@ Test subjects: examples/troll.json (reference), workspace/goblin, fox.
 - Performance invariants (field_at chunking, PartGrid reuse, caches keyed by content): docs/notes/performance.md.
 
 ## Testing
-Gate before landing: `bin/suite` (fast tier; `--full` for all). Exit 0 = nothing new against tests/known_failures.txt;
-1 = new failures; 2 = no verdict. Plain `pytest` skips slow tests, also in a named file: `pytest -m "" tests/test_x.py`.
+Until Joe accepts a look, its picture is the test: one or two quick checks only.
+Gate, once per landing, in the background: `bin/suite` (fast tier; `--full` for all). Exit 0 = nothing new against tests/known_failures.txt;
+1 = new failures; 2 = no verdict. Slow tests too: `pytest -m "" tests/test_x.py`.
 Without restarting the MCP:
 `uv run python -c "from hifipushie import server; ..."`; `look` returns `[Image, str]` (`Image.data` = PNG bytes).
-The running MCP server has the code from when it started. Tooling repros: `uv run python tests/test_tooling.py`.
+A running MCP keeps its old code. Tooling repros: `uv run python tests/test_tooling.py`.
 OpenBLAS is capped at 4 threads in `__init__.py`.
 
 ## Threads (state page -> history)
@@ -92,5 +93,5 @@ OpenBLAS is capped at 4 threads in `__init__.py`.
 - Threads hard: docs/state/threads_hard.md -> codified.md C235
 - Chain garment: docs/state/collar_outline.md -> codified.md C259-C264
 - Garment steps: docs/state/garment_steps.md
-- Tests, organic, disk, drape first (PARKED): docs/state/{test_suite,organic_passes,disk,drape_first}.md
+- Tests, organic, disk, drape first (PARKED): docs/state/
 - No state page: grep docs/notes/<thread>.md.
