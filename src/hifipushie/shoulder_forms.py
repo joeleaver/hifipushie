@@ -19,11 +19,11 @@ from .skin_fill import _cot_laplacian, _sstep
 # {form: (landmarks, height, half width (both in upper-arm lengths), (elevation it starts at, elevation it is whole at, its share
 # with the arm straight up))}
 FORMS = {
-    "deltoid": ([("a", 0.10, 0), ("a", 0.30, 0), ("a", 0.52, 0)], 0.110, 0.19, (30, 85, 0.2)),
+    "deltoid": ([("b", 0.92, 0.20), ("a", 0.12, 0), ("a", 0.38, 0)], 0.060, 0.24, (30, 85, 0.2)),
     "deltoid_back": ([("a", 0.14, -75), ("a", 0.42, -45)], 0.075, 0.13, (30, 85, 0.4)),
     "deltoid_front": ([("a", 0.14, 70), ("a", 0.42, 40)], 0.055, 0.12, (30, 85, 0.5)),
-    "deltoid_groove": ([("b", 0.76, 0.16), ("b", 0.84, 0.0), ("b", 0.88, -0.18)], -0.045, 0.10, (40, 90, 0.5)),
-    "notch": ([("f", 0.76, 0.10), ("b", 0.76, 0.20)], -0.090, 0.15, (40, 85, 0.0)),
+    "deltoid_groove": ([("b", 0.76, 0.16), ("b", 0.84, 0.0), ("b", 0.88, -0.18)], -0.020, 0.12, (40, 90, 0.5)),
+    "notch": ([("f", 0.66, 0.12), ("b", 0.66, 0.22)], -0.085, 0.14, (40, 85, 0.0)),
     "triceps": ([("a", 0.35, 200), ("a", 0.70, 200)], 0.040, 0.15, (30, 85, 0.6)),
     "chest_cord": ([("f", 0.50, -0.26), ("f", 0.82, -0.18), ("a", 0.30, 110)], 0.040, 0.09, (50, 120, 1.0)),
     "chest_groove": ([("f", 0.72, 0.02), ("f", 0.90, -0.02), ("a", 0.30, 70)], -0.025, 0.055, (40, 90, 0.6)),
@@ -32,6 +32,7 @@ FORMS = {
     "blade_edge": ([("b", 0.34, -0.10), ("b", 0.42, -0.50)], -0.015, 0.08, (50, 130, 1.0)),
 }
 FAIR = (0.40, 0.16)  # the armpit's skin evened out: over how far round it, and how smooth (upper-arm lengths)
+STILL_FAIR = (0.75, 0.24)  # and with the arm overhead, the collar bone still: the corner between the shoulder's top and the arm
 # Webs: skin that spans between two places in a straight line in the pose, where a skinned one is pinched in: a round
 # bar just under both landmarks and the skin pushed out onto it. {name: (two landmarks, bar radius, bulge, grow)}
 WEBS = {
@@ -117,15 +118,16 @@ def _bar(V, F, P, line, r, ln, share, up):
 
 
 def shape(bones: list[dict], side: str, V: np.ndarray, F: np.ndarray, T: np.ndarray, M: np.ndarray, elev: float,
-          collar: np.ndarray, only: set | None = None) -> np.ndarray:
+          collar: np.ndarray, only: set | None = None, still: bool = False) -> np.ndarray:
     """The posed skin T (its rest V, F) with the forms laid on it. elev: the arm's elevation from hanging (deg);
-    collar: the 4x4 the shoulder tip rides."""
+    collar: the 4x4 the shoulder tip rides; still: the collar bone has not risen with the arm."""
     from .correctives import vertex_normals
     fr = _frame(bones, side)
     ln, Nr, P = fr["len"], vertex_normals(V, F), T.copy()
     own = V[:, 0] * fr["sg"] > -0.02
-    pit = np.linalg.norm(V - V[landmark(fr, V, Nr, ("a", 0.20, 180))], axis=1) / (FAIR[0] * ln)
-    P += (1 - _sstep(pit))[:, None] * grow(elev, (40, 90)) * (_spread(V, F, P, FAIR[1] * ln) - P)
+    for lm, (reach, smooth) in [(("a", 0.20, 180), FAIR)] + [(("a", 0.02, 0), STILL_FAIR)] * still:
+        far = np.linalg.norm(V - V[landmark(fr, V, Nr, lm)], axis=1) / (reach * ln)
+        P += (1 - _sstep(far))[:, None] * grow(elev, (40, 90)) * (_spread(V, F, P, smooth * ln) - P)
     if only is None or "trap" in only:
         g = grow(elev, TRAP["grow"])
         rest = lambda c: fr["s"] * [0, 1, 1] + [fr["sg"] * c[0] * fr["half"], c[1] * ln, c[2] * ln]
