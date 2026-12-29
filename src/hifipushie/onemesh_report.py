@@ -44,7 +44,7 @@ def _girth(X: np.ndarray, rings=range(14, 25)) -> tuple:
 def attach_report(base: dict) -> dict:
     """How the head sits on the body, as numbers with their anthropometric ranges: {"native", "size" (the head over
     GNM's own evaluation), "head_height", "stature", "heads_tall", "eyes_apart", "eyeball_r" (m), "chin_over_pit",
-    "top_over_pit" (m; the pit of the throat = where the body itself has its suprasternale), "neck": {"head": the head's neck girth at its
+    "top_over_pit" (m; the pit of the throat = the body's suprasternale, on the FINISHED skin), "neck": {"head": the head's neck girth at its
     narrowest ring, "body": the body's own neck there, "ring": GNM's girth at the seam ring}, "checks": [{"name",
     "value", "range" (lo, hi), "ok"}], "flags": [text], "ignored": [keys with no effect], "text"}. A wrong neck or
     head-on-shoulders proportion is a FLAG here, not something to find by eye."""
@@ -66,7 +66,10 @@ def attach_report(base: dict) -> dict:
     stature = float(P[:, 2].max() - P[:, 2].min())
     chin = float(ht["lm68"][8][2])
     hh = float(W[skin][:, 2].max() - chin)
-    pit = float(tpl["pit"][2])
+    mh_rows = np.flatnonzero(a["m2f"] >= 0)
+    # (the vertex as it lies on the finished skin: in the corner of neck and breastbone, looked at on eight bodies. Where
+    # the body had it before the head's bib was laid on is up to 27 mm behind the skin, or under the corner)
+    pit = float(P[int(np.flatnonzero(mh_rows == onemesh.SUPRASTERNALE)[0]), 2])
     bd = onemesh.bound(hd["bound"]["body"], float(hd["bound"].get("toward", 1.0)))
     gh, kr = _girth(W)
     lp = _ring_loop(kr)

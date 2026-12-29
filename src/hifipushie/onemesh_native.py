@@ -165,7 +165,9 @@ def native_size(base: dict) -> dict:
 
 def neck_lift(base: dict) -> float:
     """base.head.neck_lift (m, 0 .. NECK_LIFT_MAX; native heads): the head seated this much higher over the shoulders than
-    its own neck base puts it. The neck it is given is in the bib (`_stretched`): the head stays GNM's."""
+    its own neck base puts it. The neck it is given is in the bib (`_stretched`): the head stays GNM's. It is the neck's
+    SIDES and back that grow, the shoulders and collar line standing lower under the head (by ~0.95 of the lift). The
+    hollow of the throat in front is the bib's and stays with the head: Garrett's 15 mm took it 2 mm down."""
     v = (base.get("head") or {}).get("neck_lift", 0.0)
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0.0 <= v <= onemesh.NECK_LIFT_MAX:
         raise ValueError(f"base.head.neck_lift: metres, 0 .. {onemesh.NECK_LIFT_MAX} (got {v!r})")

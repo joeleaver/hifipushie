@@ -228,8 +228,6 @@ def template(base: dict) -> dict:
         if seal_v is not None:
             seal_field["v"] = list(seal_v)
     nat = hd["bound"].get("native")
-    pit_row = int(np.searchsorted(mh_rows, onemesh.SUPRASTERNALE))
-    pit = V[pit_row].copy()  # the body's OWN pit of the throat: laid on the bib, its vertex slides up the skin (Garrett: 11 mm)
     if nat:  # (headbody) the body's neck and shoulders meet GNM's ring; the head's vertices are not touched
         nb = len(mh_rows) + len(br)
         rest = np.r_[V[:nb], bd["B"][gid[hrow]]]
@@ -269,7 +267,6 @@ def template(base: dict) -> dict:
         V, _, _, carry_fn, _ = retopo_warp._skeleton_warp(V, Jb, {"joints": {k: {"pos": v} for k, v in J2.items()}}, [], girth=girth)
         mv = lambda X: carry_fn(np.atleast_2d(np.asarray(X, float)))[0]  # noqa: E731
         mvh = mv
-        pit = mv(pit)[0]
         if nat:  # (headbody) the head RIDES the styled body, rigid (the pivot's move); the body's neck meets it again
             nb = len(mh_rows) + len(br)
             tr = mv(nat["pivot"])[0] - np.asarray(nat["pivot"], float)
@@ -282,7 +279,7 @@ def template(base: dict) -> dict:
             V[:nb] = _neck_follow(restw, V, faces, nb, ring, freach,
                                      _stretched(np.asarray(ht["gnm_world"], float), nat.get("lift", 0.0)) + tr)
         dz = float(V[:, 2].min())
-        V, pit = V - [0, 0, dz], pit - [0, 0, dz]
+        V = V - [0, 0, dz]
         Jb = {k: np.asarray(v, float) - [0, 0, dz] for k, v in J2.items()}
         if nat:
             Jb["head"] = mvh(head_j)[0] - [0, 0, dz]
@@ -300,7 +297,7 @@ def template(base: dict) -> dict:
                                          np.arange(len(V)) >= len(mh_rows) + len(br), down)
     out = {"name": "human", "P": V, "L": np.array([v for f in faces for v in f]), "S": np.array([len(f) for f in faces]),
            "J": Jb, "bones": bones, "rig": mb["rig"], "chin_z": chin_z, "face": face, "styled": bool(bs),
-           "fid": fid, "head_rows": hrow, "loop_rows": loop_rows, "seal_field": seal_field, "n_body": len(mh_rows) + len(br), "n_mh": len(mh_rows), "pit": pit,
+           "fid": fid, "head_rows": hrow, "loop_rows": loop_rows, "seal_field": seal_field, "n_body": len(mh_rows) + len(br), "n_mh": len(mh_rows),
            # the chin: the head's own landmark (clothes stay under it), and the body's vertex the old path measures at
            "chin_lm": chin_lm, "chin_mh": chin_mh_}
     onemesh._CACHE[key] = out

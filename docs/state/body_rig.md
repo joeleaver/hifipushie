@@ -53,8 +53,8 @@ A collar-bone rhythm: a driver note that turns the Shoulder joint with the arm (
 arm-forward key; then the overhead back crease.
 
 ## History
-docs/notes/codified.md C546-C554.
+docs/notes/codified.md C547-C554, C558-C563.
 - NECK + SHOULDERS: Joe asked for Garrett's shoulders 18 deg lower, then the neck first. base.head.neck_lift + shoulderdrop.proportion
-  (reseats pinned joints): 15 mm on br_garrett_n15 = ANSUR's mean, hump gone, slope 20 deg by the tape with NO drop, poses as clean as
+  (reseats pinned joints): 15 mm on br_garrett_n15: collar line 14 mm lower, throat hollow only 2, hump gone, slope 20 deg by the tape with NO drop, poses as clean as
   before; + 18 deg (br_garrett_n15d18) = 28, bottle shoulders. Joe picked NECK FIX ONLY: saved with body_rig/scripts/apply_garrett.py --save once landed; then clothes refitted.
-  EVERY woman's neck is short by default (29-40 mm; Tess 27; the old report read a slid vertex): Joe's call, not touched. NEXT: land, then save it.
+  Top of head over the pit, on the FINISHED skin: Garrett 294 (ANSUR 319, -2.1 sd; 296 with the lift), Tess 285 (300), women ~-1.6 sd: in range. NEXT: land, then save it.

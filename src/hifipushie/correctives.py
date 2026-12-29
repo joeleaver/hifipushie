@@ -20,7 +20,7 @@ k1 < k2 the first rises 0 -> 1 over 0..k1 and falls 1 -> 0 over k1..k2 while the
 pose driver). Each key is solved alone from the rest: at a key angle only that key is on.
 A PERSON's keys are the FILL's (correctives_fill.py, 2026-12-28: shoulder overhead, wrist, hip, elbow, deep-bent knee);
 the arc target below stays for creatures, stub limbs and a person's knee at 90 degrees (correctives_fill.KEPT).
-Worn parts (briefs, socks) take the skin's rest-frame move at the nearest point of the skin's surface.
+A person's worn parts take the skin's own POSED move where they lie (correctives_fill.worn_target).
 """
 from __future__ import annotations
 
@@ -39,9 +39,9 @@ MOTIONS = {
     "Arm_raise": ("Arm", (0.0, 1.0, 0.0), -1.0, (45.0, 90.0)),
     "UpLeg_flex": ("UpLeg", (1.0, 0.0, 0.0), -1.0, (90.0,)),  # STUB legs only (rig.ARC_GIRTH): the seat
 }
-STUB_ONLY = ("UpLeg_flex",)  # motions a limb gets only when it is a stub (a person's hip keeps none: rig_r5 below)
-# (no hip corrective for a person: the solved buttock flattened and dragged the briefs in every variant, rig_r5; the
-# arc weights alone keep it round. A STUB leg (a pig's, blended into its body) does get one, solved by `_stub_target`.)
+STUB_ONLY = ("UpLeg_flex",)  # ARC motions a limb gets only when it is a stub
+# (no ARC hip corrective for a person: the solved buttock flattened and dragged the briefs in every variant, rig_r5; a
+# person's hip has the FILL's key instead, correctives_fill.FILL. A STUB leg (a pig's, blended into its body) does get one, solved by `_stub_target`.)
 # ARAP relax after the arc target: off. Surface ARAP is a straw: a bent tube with both ends held kinks and flattens
 # (the synthetic leg's knee front went from 5.5 to 2.9 cm off the pivot, tests/test_rig_bend.py), what read as a
 # rounded knee in c1 was that collapse. The arc target keeps every vertex's distance from the pivot.

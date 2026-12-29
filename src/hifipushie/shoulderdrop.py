@@ -63,14 +63,60 @@ def lower(spec: dict, deg: float) -> dict:
     return proportion(spec, shoulder_drop=deg)
 
 
+def _pieces(spec: dict, loose: set, body: set, pos: dict) -> list[tuple]:
+    """The spec's own joints in pieces, joined by its bones: [(joints, [(joint, the joint it hangs on, length)], the
+    body's joints among those)]. A lanyard round the neck is one piece that hangs on none, a sleeve's end one on the arm."""
+    near: dict = {n: [] for n in loose}
+    for bn in (spec.get("bones") or {}).values():
+        a, b = bn.get("a"), bn.get("b")
+        for u, v in ((a, b), (b, a)):
+            if u in loose and (v in loose or v in body):
+                near[u].append((v, max(float(np.linalg.norm(pos[u] - pos[v])), 1e-4)))
+    out, left = [], set(loose)
+    while left:
+        todo, mine = [min(left)], set()
+        while todo:
+            n = todo.pop()
+            if n not in mine:
+                mine.add(n)
+                todo += [v for v, _ in near[n] if v in loose]
+        left -= mine
+        links = [(n, v, d) for n in sorted(mine) for v, d in near[n]]
+        out.append((sorted(mine), links, sorted({v for _, v, _ in links} & body)))
+    return out
+
+
+def _carry(names: list, links: list, held: dict, near: dict) -> dict:
+    """{joint: move} of one worn piece. Hung on the body at joints that move alike, or at none, it goes whole, as rigidly as
+    it was made; hung at joints that move apart (a strap from shoulder to hip) the move runs evenly along it between."""
+    side = lambda n: n.endswith((".L", ".R"))  # noqa: E731
+    ends = np.array(list(held.values()))
+    if len(ends) > 1 and np.ptp(ends, axis=0).max() > 1e-4:
+        at = {n: i for i, n in enumerate(names)}
+        A, B = np.zeros((len(names), len(names))), np.zeros((len(names), 3))
+        for n, v, d in links:
+            A[at[n], at[n]] += 1 / d
+            if v in at:
+                A[at[n], at[v]] -= 1 / d
+            else:
+                B[at[n]] += held[v] / d
+        X = np.linalg.solve(A, B)
+        return {n: X[i] * ([1, 1, 1] if side(n) else [0, 1, 1]) for n, i in at.items()}
+    d = np.array(ends[0] if len(ends) else np.median([near[n] for n in names], axis=0), float)
+    if len({n[-2:] if side(n) else "" for n in names}) > 1 or not side(names[0]):  # over the middle: it stays there
+        d[0] = 0.0
+    return {n: d for n in names}
+
+
 def proportion(spec: dict, shoulder_drop: float | None = None, neck_lift: float | None = None) -> dict:
     """A copy of a one-mesh human's spec with base.style.human.shoulder_drop (degrees) and / or base.head.neck_lift
-    (metres) set, and the limb joints the spec itself pins (arms posed by hand: Garrett) carried along: pinned joints
+    (metres) set, and the joints the spec itself pins (arms posed by hand: Garrett) carried along: pinned joints
     overrule the template's, so the keys alone would leave them, and the skin warped to them, where they were. An
     arm moves whole, its shoulder ONTO the template's (a pinned shoulder 13 mm over its body, left from an earlier
-    body, was a hump beside Garrett's neck); a leg joint by its own joint's move; a joint of the spec's own (a
-    sleeve's end) with the body's joint nearest it, pinned or not. Setting a value back to 0 undoes it, but for a
-    stale shoulder: that stays on its body."""
+    body, was a hump beside Garrett's neck); any other joint of the body by its own joint's move; what is worn (joints of
+    the spec's own: a sleeve's end, a lanyard) piece by piece (`_pieces`, `_carry`): with the body's joints it hangs on,
+    else with those nearest most of it, never bent between them. Setting a value back to 0 undoes it, but for a stale
+    shoulder: that stays on its body."""
     import copy
 
     from . import onemesh, onemesh_head
@@ -82,19 +128,20 @@ def proportion(spec: dict, shoulder_drop: float | None = None, neck_lift: float 
     if neck_lift is not None:
         out["base"].setdefault("head", {})["neck_lift"] = float(neck_lift)
     a, b = (onemesh_head.template(s["base"])["J"] for s in (spec, out))
-    pins = {n: np.asarray(j["pos"], float) for n, j in (spec.get("joints") or {}).items()
-            if n.endswith((".L", ".R")) and "pos" in j}
+    pins = {n: np.asarray(j["pos"], float) for n, j in (spec.get("joints") or {}).items() if "pos" in j}
     move = {}
-    for n, p in pins.items():
+    for n in set(pins) | set(a):
         sh = "shoulder" + n[-2:]
-        if n.startswith(ARM):
+        if n.startswith(ARM) and sh in a:
             move[n] = b[sh] - pins.get(sh, a[sh])
         elif n in a:
             move[n] = b[n] - a[n]
-    for n in set(pins) - set(move):
-        near = min((k for k in a if k[-2:] == n[-2:] or k[-2:] not in (".L", ".R")),
-                   key=lambda k: float(np.linalg.norm(pins.get(k, a[k]) - pins[n])))
-        move[n] = move.get(near, b[near] - a[near])
-    for n, d in move.items():
-        out["joints"][n]["pos"] = [round(float(x), 4) for x in pins[n] + d]
+    loose = set(pins) - set(move)
+    at = lambda n, k: float(np.linalg.norm(pins.get(k, a[k]) - pins[n]))  # noqa: E731
+    near = {n: move[min((k for k in a if n[-2:] not in (".L", ".R") or k[-2:] == n[-2:] or k[-2:] not in (".L", ".R")),
+                        key=lambda k: at(n, k))] for n in loose}
+    for names, links, held in _pieces(spec, loose, set(move), {**a, **pins}):
+        move.update(_carry(names, links, {k: move[k] for k in held}, near))
+    for n in pins:
+        out["joints"][n]["pos"] = [round(float(x), 4) for x in pins[n] + move[n]]
     return out

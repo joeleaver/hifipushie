@@ -33,8 +33,9 @@ style (source "human" only): a style sheet name ("human_feature", "human_cartoon
 exaggerate; legs, arms, torso, shoulders, hips, hands, feet, limbs, waist, chest; shoulder_drop: degrees the collar
 bones turn down, 0..20, no effect where the model stores its own shoulder / elbow / wrist joints unless they are
 moved too: shoulderdrop.proportion does both), each clamped to a range tried on renders. A style is an artistic decision: shape is only part of it (shading, line and paint are not here).
-base.head.neck_lift (attach "native"): metres, 0..0.04, the head seated that much higher, the neck longer, the stature
-kept; the attach report's "top of head over the pit of the throat" says how much is missing.
+base.head.neck_lift (attach "native"): metres, 0..0.04, the shoulders and collar line that much lower under the
+head, the stature kept: a longer neck at the sides and back. The hollow of the throat in front hardly moves, nor does the attach
+report's "top of head over the pit of the throat", which is read there: judge a lift by its picture.
 Returns the body measured against the references for its age and sex.
 
 ### `measure_human`
