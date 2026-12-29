@@ -26,11 +26,11 @@ silhouette errors), not mouse control. North star: tools that let an LLM work li
   docs/notes/* is a frozen archive: read by grep, no new appends except codified.md's one-line rows.
 - Write your STATE page once, at the end of a run, with its NEXT line; commit as you go.
 - Every run has one deliverable and a budget: 90 min, 100 tool calls, 250k tokens. At the budget commit, write STATE and stop.
-  Prove on the cheapest check that can fail; a long job (hang, suite) is a final proof, run once. Crop tool output; never cat.
+  Prove on the cheapest check that can fail; a long job (hang) is a final proof, run once. Crop tool output; never cat.
 - One gate per run: the result beside its reference. Exploring runs have none. Spikes are promoted or deleted when the run ends.
 - Judge renders yourself before forwarding (agents over-rate); reference beside every result; send renders to Joe as files.
 - Bump `store.BUILD_VERSION` whenever meshing output changes. Incremental builds must equal cold builds.
-- Branches: when an agent finishes, the coordinator lands its branch (suite passing) or closes it with a reason and an
+- Branches: when an agent finishes, the coordinator lands its branch (smoke run passing) or closes it with a reason and an
   archive tag, then removes its worktree, BEFORE the next agent starts. A pile of unmerged branches is a failure.
 - Agents start from the latest commit holding every lesson so far, never from one behind a running or unharvested agent.
 - Code files stay around 500 lines: split by responsibility, behaviour-preserving, apart from behaviour changes.
@@ -65,12 +65,12 @@ Test subjects: examples/troll.json (reference), workspace/goblin, fox.
 - Performance invariants (field_at chunking, PartGrid reuse, caches keyed by content): docs/notes/performance.md.
 
 ## Testing
-Until Joe accepts a look, its picture is the test: one or two quick checks only.
-Gate, once per landing, in the background: `bin/suite` (fast tier; `--full` for all). Exit 0 = nothing new against tests/known_failures.txt;
-1 = new failures; 2 = no verdict. Slow tests too: `pytest -m "" tests/test_x.py`.
+Output is the only gate until Joe says the system works: a picture beside its reference, Joe's yes or no
+(docs/state/test_suite.md). Agents add no tests and run none but the smoke run: `bin/suite`, once before a landing (tools start,
+a character builds and exports, saved work is never lost). Exit 0 = passed; 1 = failed; 2 = no answer, not a pass.
 Without restarting the MCP:
 `uv run python -c "from hifipushie import server; ..."`; `look` returns `[Image, str]` (`Image.data` = PNG bytes).
-A running MCP keeps its old code. Tooling repros: `uv run python tests/test_tooling.py`.
+A running MCP keeps its old code.
 OpenBLAS is capped at 4 threads in `__init__.py`.
 
 ## Threads (state page -> history)
