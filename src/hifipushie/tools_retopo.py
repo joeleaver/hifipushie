@@ -165,12 +165,12 @@ def retopo_clean(name: str, colour_from: str | None = None, smooth: int = 0, kee
 @mcp.tool(structured_output=False)
 def retopo_repose(name: str, pivot: list[float], hands: dict, cut: list | dict | None, radius: float, theta: float = 65.0,
                   reach: float = 0.03):
-    """Retopo prep: the fused mesh into its bind stance, before any cage or props: both upper limbs turned out (theta
+    """Retopo prep: the fused mesh into its bind stance, before any cage: both upper limbs turned out (theta
     degrees from hanging, default 65) about the LEFT shoulder pivot [x, y, z] (mirrored for the right). You mark what
     turns: hands {"left": [x, y, z], "right": [x, y, z]}, a point on each; cut, a closed loop of points on the skin along
     the crease round the LEFT limb's root; radius, the farthest its skin lies from the line pivot - hand. Refused, with
     what to change, when that skin can't be told from the body. The body within `reach` metres of the cut is rebuilt
-    smooth. Makes a new mesh, the one before is kept; the cage's scope gets `repose` (turn / unturn / arm_axes).
+    smooth. Makes a new mesh; the cage's scope gets `repose` (turn / unturn / arm_axes).
     Details: guide(topic="retopo_repose")."""
     from . import artretopo_repose as RP, artretopo_study as St
     rep = RP.repose(name, pivot, hands, cut, radius, theta, reach)
@@ -257,8 +257,7 @@ def retopo_armature(name: str, joints: dict | None = None, helpers: list[str] | 
     (z up, facing -y, left +x), kept exactly in the file; with it mesh (final.glb finished elsewhere), rides (loose pieces
     on a bone) and facing ("-z"): guide(topic="retopo_animals").
     joints: build the Mixamo armature (LEFT side for paired joints; jaw + jaw_tip add
-    a Jaw bone; optional "tail": [points], "ears": [points], "lids": {axis, upper: {shut, wide}, lower}), weight it (bone heat, half-angle helpers, the cage's jaw group, empty vertices from their
-    neighbours, at most four bones a vertex, a UV seam's two sides alike; the shares then worked out over all the test poses), parent the accessories, weight LOD1; write rigged.glb and rigged.blend. Details: guide(topic="retopo_armature")."""
+    a Jaw bone; optional "tail": [points], "ears": [points], "lids": {axis, upper: {shut, wide}, lower}), weight it (bone heat, half-angle helpers, at most four bones a vertex), parent the accessories, weight LOD1; write rigged.glb and rigged.blend. Details: guide(topic="retopo_armature")."""
     from . import artretopo_steps as S
     return _txt(S.rig(name, joints, tuple(helpers) if helpers else None, bones=bones, mesh=mesh, rides=rides, facing=facing)) + "\nnext: retopo_rom"
 

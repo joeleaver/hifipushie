@@ -4,9 +4,7 @@ retopo_guide.md. Ledger C514 (provisional until blind runs).
 
 ## Where things are
 - Code: artretopo_*.py (each docstring is the spec; numpy / scipy / PIL; no trimesh / shapely / cv2), blender_artretopo_*.py, tools_retopo.py (18 tools: start, look,
-  slices, measure, check, fit, fit_cylinder, primitives, cage, press, bake, fill, assemble, compare, armature, rom, lod, report), tests/test_artretopo*.py.
-- **Before landing a change to this code** (`artretopo_*`, `blender_artretopo_*`, `tools_retopo.py`): besides `bin/suite`, run its slow tests,
-  which the suite's fast tier skips, on the same head: `/mnt/data/hifipushie/bin/capped uv run pytest -q -m slow tests/test_artretopo*.py`.
+  slices, measure, check, fit, fit_cylinder, primitives, cage, press, bake, fill, assemble, compare, armature, rom, lod, report).
 - Playbook: guide(topic="retopo") = src/hifipushie/retopo_guide.md; worked cages: examples/retopo/{mabel,scraps}_cage.py (topics retopo_mabel / retopo_scraps). Blind kit: docs/blind/artist_retopo.md.
 - Regression: /mnt/data/hifipushie/artretopo/regression/ (run.py, scraps_props.json, mabel/, scraps/).
 

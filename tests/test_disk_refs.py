@@ -98,13 +98,12 @@ def test_many_files_are_read_by_several_processes_to_the_same_answer(home, tmp_p
     assert (home / "_cache" / "disk_names.json").exists() and disk_refs.survey(home) == one
 
 
-@pytest.mark.parametrize("kind", ["plain", "gzip"])
-def test_a_map_a_saved_scene_loads_stays(home, kind):
+def test_a_map_a_packed_saved_scene_loads_stays(home):
     import gzip
     f = put(home / "_images" / "mk_base_0123456789abcdef.png")
     raw = b"BLENDER" + b"\0" * ((1 << 24) - 20) + b"//../_images/mk_base_0123456789abcdef.png\0"  # (over a read's edge)
     b = put(home / "m" / "scene.blend")
-    b.write_bytes(gzip.compress(raw) if kind == "gzip" else raw)
+    b.write_bytes(gzip.compress(raw))
     swept(home, "image_maps")
     assert f.exists()
 

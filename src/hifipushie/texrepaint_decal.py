@@ -6,7 +6,7 @@ into half-letters and warped shapes, so a texture artist REDRAWS them as a clean
   rectify(...)                  what the generated texture shows on that face, front-on (the hallucination, to judge)
   redraw(concept, src_pts, dst_pts, canvas, k)
                                 the concept's graphic warped onto the face canvas (affine from 3 corners or a
-                                homography from 4), then REDRAWN: posterised to its k flat colours (k-means), each
+                                homography from 4: no tool passes 4), then REDRAWN: posterised to its k flat colours (k-means), each
                                 colour's shape smoothed at the canvas resolution (no jaggies, no specks)
   apply(...)                    the decal onto the map's texels on that face (soft edge, inset from the rim)
 The graphic can also come from an image model (oxidegen's edit / generate, given the concept crop): pass it as an

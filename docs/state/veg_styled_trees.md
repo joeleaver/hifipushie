@@ -42,7 +42,6 @@ Three gaps Joe hit on Braynard Racing's storybook oak (pixar), fixed in the styl
 - Thin tube roots: read as spider legs. A 1 x blend join: hard crease at each root's top.
 
 ## Commands
-- Tests: `uv run python -m pytest -m "" tests/test_veg_style_crown_depth.py tests/test_veg_style.py`
 - bin/suite (fast) 2026-11-17: 883 passed; its only 2 new failures (constants outside veg_style.py) fixed and
   re-run green; the tier ran 12.3 min (over the 10 min rule, not from this change's tests: ~40 s).
 - Probe / renders: /mnt/data/hifipushie/vegoak/{probe2,render,render_lumps,render_final,bald}.py (run from the worktree).

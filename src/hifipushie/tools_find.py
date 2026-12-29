@@ -17,8 +17,7 @@ def guide(topic: str = "") -> str:
     """The playbook and reference. topic "" = modelling playbook (read before modelling); its parts: "spec", "blockout",
     "props", "looking", "style", "story", "paint"; a domain: "hair", "cloth", "tee" (tees, shirt bodies),
     "skin", "human", "block_in", "gnm_driving" (a difference you see -> the GNM control),
-    "likeness", "terrain", "vegetation", "clutter", "retopo" (a fused concept sculpt -> a game character; "retopo_animals": four legs, any named skeleton), "hardsurf" (a fused concept sculpt -> a hard-surface prop / vehicle), "tools" (core tools' reference), "example" (two whole specs:
-    a fox, a chair), "traps" (symptom -> real cause), "gates" (describe, measure, look, approve), "tailoring"; or any tool's name (or "tool:<name>") for that tool's full parameters and behaviour. Details: guide(topic="guide")."""
+    "likeness", "terrain", "vegetation", "clutter", "retopo" (concept sculpt -> game character; "retopo_animals": four legs), "hardsurf" (concept sculpt -> prop / vehicle), "tools", "example" (two whole specs), "traps" (symptom -> real cause), "gates" (describe, measure, look, approve), "tailoring"; or any tool's name ("tool:<name>"): its full parameters. Details: guide(topic="guide")."""
     t = topic.strip().lower()
     if t.startswith("tool:"):  # always a tool's section, even where a topic has the tool's name (skin, human, likeness)
         return _tool_section(topic.strip()[5:].strip())

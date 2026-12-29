@@ -55,3 +55,76 @@ moved parts cross the rest). A range blocked at rest means the parts already cro
 ## Checking yourself
 - Overlays and comparisons share ONE camera (frame them by the sculpt), and LOD copies are hidden in renders.
 - Clean is not right: put every result beside the concept and the sculpt.
+
+## Tool reference
+
+### `hardsurf_start`
+hardsurf_start(name, mesh, views=None, concept=None)
+
+Start a hard-surface object: copy the fused mesh (closed PLY), the point cloud's renders (views.npz: colour
+is projected from them at bake) and the concept into its folder; refuses an open or inside-out mesh.
+
+### `hardsurf_frame`
+hardsurf_frame(name, up="y", contact_h=0.06, contacts=None, exclude_centre=None, yaw="pca", yaw0=None, scale=None, flip=False)
+
+Square the fused mesh up on its ground footprint: contacts = the regions contact_h over its lowest point (keep
+the N biggest with `contacts`; `exclude_centre` drops ones within that |x| after the first turn); yaw "pca" |
+"pairs" (left/right contact pairs) | degrees; `yaw0` the first turn when the footprint is near square (warned);
+scale {"extent": "y", "value": 1.3} or {"pair_gap": 0.82}; flip if the front came out at +y.
+
+### `hardsurf_look`
+hardsurf_look(name, mesh="high", views=None, centre=None, scale=None, step=0.05, style="colour")
+
+Gridded orthographic views of the framed fused mesh (mesh="high") or the built parts (mesh="parts.glb") to read positions off (same
+viewer as retopo_look: views front|back|side|side_r|top|below|3q; centre + scale frame a part).
+
+### `hardsurf_vote`
+hardsurf_vote(name, kind, axis, origin=None, t=None, rmax=0.2, values=None, window=None, step=0.006, angles=36)
+
+The evidence as text you can read: kind "turned" (cells (t along axis, r from it) solid at most of `angles`
+directions round origin/axis, t=[t0,t1]) or "width" (a profile: sections at `values` along axis "x"|"y"|"z" over
+window [a0,a1,b0,b1] of the other two axes, voted). '#' > 0.7, '+' > 0.5, '.' > 0.2. Draw profiles off it.
+
+### `hardsurf_fit`
+hardsurf_fit(name, kind, part)
+
+Fit a part to the fused mesh and add it to parts.json (a part with the same name is replaced). kind:
+"turned" {name, origin, axis, t0, t1, rmax, [step, angles, keep, tol], + part keys}: a lathe part from the
+  revolution vote (warns when the vote is weak: thin shell / not round -> draw the profile, kind "part");
+"sweep" {name, profile [[a,b],...], x0, x1, [axis "x", round_r, side (2nd profile), side_from, n]}: a slab;
+"outline_tube" {name, axis, value, window, r}: a tube round a plane's biggest outline pulled in by r (a frame);
+"trace" {start, direction}: measure a tube's centreline + radius (returns it; add it as kind "part");
+"ring" {centre, normal, [rmin, rmax]}: a ring's centre + radius (wheels, rims; returns it);
+"part" {any part dict, hardsurf_parts.TYPES}: add a part you wrote (boxes, plates, radial lugs / studs ...).
+
+### `hardsurf_build`
+hardsurf_build(name, drop=None)
+
+Mesh every part (one object each, artist seams) and report each part's distance from the fused mesh (median /
+95th percentile, mm): far parts are invented on purpose (fine) or misplaced (look). `drop` removes parts first.
+
+### `hardsurf_check`
+hardsurf_check(name, glb="parts.glb", touch=0.004)
+
+Game-ready checks as numbers: FLOATING groups (parts touching nothing within `touch`; attach them: a post, a
+batten, a longer axle) and OVERLAPPING pairs (read them: an axle in its hub is meant).
+
+### `hardsurf_bake`
+hardsurf_bake(name, res=2048, depth_tol=0.012)
+
+Bake every part into one atlas: colour PROJECTED from the point cloud's renders at the fused-mesh point each texel
+covers (vertex-colour fallback where no render sees it, push-pull fill, metals cleaned), normals from the fused mesh per part
+`nmap`. Needs the renders: hardsurf_start's `views` (views.npz), refused without.
+
+### `hardsurf_rig`
+hardsurf_rig(name, joints, lod_ratio=0.35)
+
+Rigid-parts rig + numeric tests. joints: [{name, kind hinge|spinner|slider, parts, pivot, axis, parent,
+range [lo, hi] (deg / m), follows {joint, ratio} (linked: doors, gears, a steering link), static}]. Reports each
+joint's turns (angle / axis / sign) and its CLEAR range (largest values before the moved parts cross the rest).
+
+### `hardsurf_disagree`
+hardsurf_disagree(name, where, sculpt_says, concept_says, call)
+
+Log a place where the fused mesh and the concept (or the game) disagree, and the call you made. The fused mesh
+is evidence, not the spec: splats invent parts, bulge bars, fill under floors.

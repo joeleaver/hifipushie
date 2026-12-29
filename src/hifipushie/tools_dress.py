@@ -17,7 +17,7 @@ def dress_build(name: str, garment: str, garment_spec: dict | None = None, waive
     each key you give replaces that whole key, null removes it. A JOB: pattern, its check, the fit on the body, one sim
     under gravity; call again with the same arguments to wait. A failing check stops it before the sim and says what to
     change; waive={row id: why} accepts a row in your own words. waive={"no_reference": why} accepts every
-    choice there is no picture to compare with. Whole designs to start from: guide(topic="tee")."""
+    choice there is no picture to compare with. Whole designs: guide(topic="tee"); every row: guide(topic="dress_build")."""
     from . import dress_answer, dress_check, dress_job
     if not 0 <= float(wait) <= 280:
         raise ValueError(f"wait {wait}: seconds, 0 .. 280; call again to go on waiting")
@@ -47,7 +47,7 @@ def dress_look(name: str, garment: str, views: list[str] | None = None, focus: s
     """Look at a dress_build garment on the body: raw clay, front, side and back in one picture, the previous build under
     it in the same frame. views: front, side, back, side_r; focus: neck, shoulder, sleeve, cuff or hem, close up;
     compare=None leaves the previous build out; references: picture paths, shown between the two. Before a sim has
-    finished it shows the fitted start and says so."""
+    finished it shows the fitted start and says so. Rules: guide(topic="tee"); full text: guide(topic="dress_look")."""
     from . import dress_answer, dress_job, dress_look as dl
     views = list(views or ("front", "side", "back"))
     if bad := [v for v in views if v not in dl.VIEWS]:

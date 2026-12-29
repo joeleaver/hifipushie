@@ -45,9 +45,8 @@ tools it listed then were deleted in the legacy cuts, C409 / C411). History: doc
 - Saved models decide refusal or warning: measured first (301 hair models; 218 terrains; 21,751 specs).
 
 ## Commands
-- `bin/slot uv run pytest tests/test_find_jobs.py tests/test_front_door.py tests/test_skill_file.py`
-- A fresh measure: write 40-50 jobs in your own words with the tools you expect, count top-three hits with
-  tests/test_find_jobs.py's `ranked`, fix by rule or pin, then add them to FRESH.
+- A fresh measure: write 40-50 jobs in your own words with the tools you expect, count top-three hits of `find_tool`,
+  fix by rule or pin.
 - Rules that bit: a tool-description change runs tests/test_toolsets.py with -m "" (slow tier); a constant goes in
   its family's base module (tests/test_constants_address.py); a new tool goes in the README's row.
 

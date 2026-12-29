@@ -30,7 +30,6 @@ vehicles, furniture, buildings. Playbook: src/hifipushie/hardsurf_guide.md (guid
 
 ## Commands
 - `uv run python examples/hardsurf_hettie_kart.py <fused.ply> <views.npz> <folder>`
-- `uv run pytest -m "" tests/test_hardsurf.py`
 
 ## History
 - The oxidegen spike: artifacts/budget3d_spike/retopo/karts/REPORT.md (oxidegen repo, untracked).
