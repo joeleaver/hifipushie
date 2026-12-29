@@ -168,13 +168,19 @@ def bake_maps(job):
             highs[pt["key"]] = ob
         else:
             highs[pt["key"]] = src
+    blink = any(m.node_tree and m.node_tree.nodes.get("hp_blink") for m in bpy.data.materials)
     keep = set(highs.values())
+    for ob in keep:  # one hung under something that goes stays where it is
+        if ob.parent is not None:
+            M = ob.matrix_world.copy()
+            ob.parent = None
+            ob.matrix_world = M
     for ob in [ob for ob in bpy.data.objects if ob not in keep]:  # hair, garments, lashes, other prefabs: never baked
         bpy.data.objects.remove(ob)
     bpy.data.orphans_purge(do_recursive=True)
     WHAT = ("color", "rms", "aoh")  # ao and painted height share a pass (red, green)
     blink_nodes = [m.node_tree.nodes.get("hp_blink") for m in bpy.data.materials if m.node_tree and m.node_tree.nodes.get("hp_blink")]
-    if blink_nodes:   # the blink-faded layers (crease line, lid occlusion): the base colour WITHOUT them, then a second
+    if blink:   # the blink-faded layers (crease line, lid occlusion): the base colour WITHOUT them, then a second
         WHAT = WHAT + ("color_blink",)   # colour pass WITH them: their own multiplier map (the engine fades it by 1 - eyeBlink)
     if job.get("check_only"):  # (2026-10-18) compile each part's material in every bake pass (an 8 x 8 frame, 1 sample)
         # and stop: Cycles prints "out of SVM stack space" for one too deep, which scene._blender turns into an error naming

@@ -428,7 +428,7 @@ def mesh(grid: Grid, smooth: int = 6):
     if low >= 0:
         raise ValueError("field has no interior: the shape is empty")
     verts = cells * np.r_[(grid.voxel,) * 3] + (grid.origin - grid.voxel)  # (the grid is padded by one cell)
-    faces = faces[:, ::-1]  # skimage winds these inward for our inside-negative field
+    faces = faces[:, ::-1].astype(np.int32)  # skimage winds these inward for our inside-negative field
     if smooth:
         verts = taubin(verts, faces, smooth)
     return verts.astype(np.float32), faces
