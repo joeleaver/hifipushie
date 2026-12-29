@@ -11,6 +11,7 @@ from mathutils import Vector
 
 MARGIN = 0.05       # m past the drawn things' boxes at both ends, and this share of their depth
 MARGIN_SHARE = 0.1
+_was = {}           # camera: (the caller's clip range, the fitted one)
 
 
 def _boxes(scene):
@@ -25,9 +26,15 @@ def _boxes(scene):
 
 
 def fit(scene, cam) -> None:
-    """Fit cam's clip range to the scene, in place; a perspective camera is left as it is. Call it when the camera, the pose
-    and what is hidden are set, just before the render."""
-    if cam.data.type != "ORTHO":
+    """Fit cam's clip range to the scene, in place; a perspective camera gets back the range it had before an
+    orthographic view of the same camera was fitted. Call it when the camera, the pose and what is hidden are set, just
+    before the render."""
+    d = cam.data
+    now, was = (d.clip_start, d.clip_end), _was.get(d.name)
+    # the caller's range: each end as it stands, unless a fit set it
+    own = tuple(o if n == f else n for n, o, f in zip(now, *was)) if was else now
+    if d.type != "ORTHO":
+        d.clip_start, d.clip_end = own
         return
     bpy.context.view_layer.update()
     at, way = cam.matrix_world.translation, -(cam.matrix_world.to_3x3() @ Vector((0, 0, 1))).normalized()
@@ -36,5 +43,6 @@ def fit(scene, cam) -> None:
         return
     lo, hi = min(z), max(z)
     m = MARGIN + MARGIN_SHARE * (hi - lo)
-    cam.data.clip_start = max(lo - m, 0.001)
-    cam.data.clip_end = max(hi + m, cam.data.clip_start + 0.01)
+    d.clip_start = max(lo - m, 0.001)
+    d.clip_end = max(hi + m, d.clip_start + 0.01)
+    _was[d.name] = own, (d.clip_start, d.clip_end)

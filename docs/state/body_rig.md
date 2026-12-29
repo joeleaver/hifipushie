@@ -34,12 +34,13 @@
 4. One leg raised alone: up to 4x stretch by the crotch (2.6x before the hips shared the middle; 5.7x with no fix).
 5. Arms raised FORWARD: never looked at since the raised-arm rework (no key of their own); hips past 90 only partly helped.
 
-## Open faults from the export (not started; keep br_garrett_n15_bare and its GLB until they are settled)
-1. EAR: dark ragged marks on the rim of his right ear, in the exported COLOUR map (not mesh, not detail map). New or old is not
-   settled: older exports are deleted, the October v8 render shows none but had another skin. An export of gc_garrett v10 from
-   before this work would tell.
-2. SHOULDER SHADOWS: arms up, hard dark triangles on top of the right shoulder in EEVEE. Gone with shadows off; no faces cross or
-   show their backs there, but 6 edges by the neck fold over 100 deg with the correctives on (none off). Game engine not checked.
+## Faults from the export (pictures, scripts: /mnt/data/hifipushie/ear_shoulder)
+1. EAR, FIXED (C571): the ear's texture chart lay over itself, so the rim and the dark hollow 15 mm behind it had the same
+   texels. OLD: the export from before this work had it on both ears, Tess's too (body, lips, mouth). No chart of any part
+   may overlap itself now (blender_unwrap.py `_unfold`): 0 shared texels on Garrett and Tess, was 2,421 and 7,084.
+2. SHOULDER SHADOWS, FIXED (C572): the review camera, not the mesh. Every orthographic EEVEE look now fits its clip range
+   (blender_clip.py) and shows the real soft arm shadow, as Cycles does. No engine was run. blender_cloth.py's own views
+   still have the wide range (clothing session's file).
 3. The knee: fault 1 of the list above (the dip above the kneecap, the pinch at the end of the fold), seen in the export too.
 - Not faults: the lip specks (preview render only); a jagged armpit or a line across the elbow = the GLB imported WITHOUT
   merge_vertices=True (blender_game does it right).
@@ -65,7 +66,7 @@ His body is approved: changing it needs Joe's yes, and his garments were fitted 
 - Models: br_tess, br_garrett (bare copies of dt_tess, gc_garrett), br_s_* (body shapes; `shapes.py`, `rest.py`, `bmi.py`).
 
 ## NEXT
-His clothes refitted on v11 (clothing session), a dressed export, then the open faults above, ear first.
+His clothes refitted on v11 (clothing session), a dressed export (it gets both fixes above), then the knee.
 Judge with the baked detail drawn (C569): `gv.sh` shoulders, `ev.sh` elbows (both run `fine.py`); `jgo.sh` one joint; `ez.sh` close-up of a crook.
 
 ## History

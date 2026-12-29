@@ -165,7 +165,7 @@ def _overlaps(T, fi, tol):
     if len(T) < 2:
         return np.zeros((0, 2), np.int64)
     lo, hi = T.min(1), T.max(1)
-    h = max(float((hi - lo).mean()), float(hi.max()) / 64, 1e-12)
+    h = max(float(np.median((hi - lo).max(1))), float(hi.max()) / 64, 1e-12)
     a, b = np.floor(lo / h).astype(np.int64), np.floor(hi / h).astype(np.int64)
     n = b - a + 1
     cnt = n[:, 0] * n[:, 1]
@@ -197,19 +197,21 @@ def _overlaps(T, fi, tol):
 
 def _halves(bm, idx, a, b):
     """A chart's faces shared out between faces a and b, each to the one it is nearer to along the surface."""
-    inside, side, heap = set(int(i) for i in idx), {}, [(0.0, a, 0), (0.0, b, 1)]
-    while heap:
-        d, i, s = heapq.heappop(heap)
-        if i in side:
-            continue
-        side[i] = s
+    inside, side, heap = set(int(i) for i in idx), {a: 0, b: 1}, []
+
+    def reach(i, d):
         c = bm.faces[i].calc_center_median()
         for e in bm.faces[i].edges:
-            if e.seam:
-                continue
-            for g in e.link_faces:
+            for g in e.link_faces if not e.seam else ():
                 if g.index in inside and g.index not in side:
-                    heapq.heappush(heap, (d + (g.calc_center_median() - c).length, g.index, s))
+                    heapq.heappush(heap, (d + (g.calc_center_median() - c).length, g.index, side[i]))
+    reach(a, 0.0)  # (both have their face before either spreads: neither half is ever empty)
+    reach(b, 0.0)
+    while heap:
+        d, i, s = heapq.heappop(heap)
+        if i not in side:
+            side[i] = s
+            reach(i, d)
     lab = np.array([side.get(int(i), 0) for i in idx])
     return idx[lab == 0], idx[lab == 1]
 
