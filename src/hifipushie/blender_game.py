@@ -29,6 +29,9 @@ import os
 from pathlib import Path
 from mathutils import Matrix, Quaternion, Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import blender_clip  # noqa: E402
+
 job = json.load(open(sys.argv[sys.argv.index("--") + 1]))
 P = "mixamorig:"
 
@@ -830,6 +833,7 @@ def preview_frames():
                 cam.matrix_world = Matrix.Translation(Vector(v["center"]) + d * 50) @ Matrix((right, up, d)).transposed().to_4x4()
                 cam_d.ortho_scale = v["scale"]
             scene.render.filepath = v["out"][:-4] + (f"_p{i}" if poses is not None else "") + ".png"
+            blender_clip.fit(scene, cam)
             bpy.ops.render.render(write_still=True)
             print(f"wrote {scene.render.filepath}", flush=True)
 
@@ -1019,6 +1023,7 @@ for pz in job.get("shots", []):
         look = at + shift
         cam.matrix_world = Matrix.Translation(eye) @ (look - eye).to_track_quat("-Z", "Y").to_matrix().to_4x4()
         scene.render.filepath = f"{job['out']}_{pz['name']}_{v}.png"
+        blender_clip.fit(scene, cam)
         bpy.ops.render.render(write_still=True)
         print(f"wrote {scene.render.filepath} (retargeted {nret}, twist {ntw})", flush=True)
         if job.get("audit"):

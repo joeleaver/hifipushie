@@ -26,6 +26,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blender_clip  # noqa: E402
 import blender_hair  # noqa: E402
 
 
@@ -1472,6 +1473,7 @@ def render(job):
                     ob.visible_shadow = bool(v["card_shadow"]) and job.get("card_shadow") is not False
                 elif ob.get("hp_card"):
                     ob.visible_shadow = False
+        blender_clip.fit(scene, cam)
         t = time.time()
         bpy.ops.render.render(write_still=True)
         print(f"@@frame {time.time() - t:.2f}", flush=True)

@@ -16,6 +16,9 @@ import bpy
 import mathutils
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blender_clip  # noqa: E402
+
 VIEWS = {"front": (0, -1, 0), "back": (0, 1, 0), "side": (1, 0, 0), "side_r": (-1, 0, 0), "3q": (-0.8, -1, 0.45),
          "3qb": (0.7, 1, 0.3), "top": (0, -0.001, 1)}
 
@@ -158,6 +161,7 @@ def render(j):
         d = mathutils.Vector(VIEWS[v]).normalized(); cam.location = c + d * 5
         cam.rotation_euler = (c - cam.location).to_track_quat("-Z", "Y").to_euler()
         sc.render.filepath = os.path.join(j["out_dir"], f"{j['tag']}_{v}.png")
+        blender_clip.fit(sc, cam)
         bpy.ops.render.render(write_still=True)
 
 
