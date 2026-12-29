@@ -4,14 +4,6 @@ import numpy as np
 from hifipushie import hair, hair_grow, hair_spec
 
 
-def test_a_read_groom_remembers_its_reads_and_a_copy_does_not():
-    seen: set = set()
-    g = hair_grow.Read({"volume": {"top": 0.03}, "length": 1, "tiers": {}}, seen)
-    assert g["volume"]["top"] == 0.03 and g.get("flow") is None and seen == {"volume", "flow"}
-    plain = {**g}
-    assert type(plain) is dict and plain["length"] == 1 and "length" not in seen  # (a copy is not a read)
-
-
 def _grow(monkeypatch, groom):
     """hair_grow.grow with the head work stubbed out: only which groom keys it reads matters here."""
     from hifipushie import hair_loose_grow, hair_tied
@@ -36,9 +28,3 @@ def test_beside_loose_or_tied_hair_the_solid_keys_are_not_read_and_the_answer_sa
     assert hair_spec.unread({"tie": {}, "tiers": {}}, reads) == [
         "groom.tiers is written but was NOT READ when the locks were grown: the generated tiers are not grown beside "
         "loose or tied hair (nothing takes its place)"]
-
-
-def test_a_key_the_grow_read_is_never_reported():
-    assert hair_spec.unread({"volume": {}, "length": {}, "flow": {}, "tiers": {}}, {"volume", "length", "flow", "tiers"}) == []
-    assert hair_spec.unread({"parting": {}, "seed": 3}, set()) == []  # (only the solid locks' keys are this check's)
-    assert set(hair.SOLID_KEYS) <= set(hair.GROOM)

@@ -6,13 +6,12 @@ hand, ran, measured and nudged: a round per translation (tee t4: hip length 3 ro
 input (design.targets), one definition each (cloth_checklist.json design_targets), mapped to what makes them and
 solved on the draft (design_targets), measured by the gate with the same definition (cloth_check.target_rows)."""
 
-import copy
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from hifipushie import cloth, cloth_check as cc, design_targets as dt, garment_design as gd, pattern_blocks as pb
+from hifipushie import cloth, design_targets as dt, garment_design as gd, pattern_blocks as pb
 
 from test_pattern_draft import MM as _MM
 

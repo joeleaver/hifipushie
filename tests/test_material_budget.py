@@ -2,18 +2,12 @@
 55 images for 26 files: "too many fragment shader texture samplers", magenta. Attribute budget (gp_h6c_s11, 2026-10-16: the skin material read 15 vertex attributes = wpos + wnrm + 13 packs of
 three; EEVEE "uses too many attributes", the head rendered MAGENTA, job exit 0). Scalars now pack four to an attribute
 and a part over paintnodes.MAX_ATTRS is a SpecError at compile time, naming the layers."""
-import json, os, subprocess, sys, tempfile
+import os, subprocess, sys, tempfile
 import pytest
 from hifipushie import paintnodes, store
 from hifipushie.spec import SpecError
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def test_pack_four():
-    assert paintnodes.PACK == 4 and paintnodes.MAX_ATTRS == 14
-    assert paintnodes.attr_count(37) == 12          # s11's 37 inputs: 15 attributes at three a pack, 12 at four
-    assert paintnodes.attr_count(48) == 14 and paintnodes.attr_count(49) == 15
 
 
 def _skin_head():

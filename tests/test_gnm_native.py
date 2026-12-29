@@ -1,7 +1,7 @@
 """GNM-native heads (gnmnative, 2026-10-12): GNM's OWN eyeball (its two-sphere eye at its joint; limbus / cornea
 from the identity's eyes_* components, the pupil from the expression's pupils_000) and GNM's OWN mouth (teeth and
 gums, tongue, mouth bag; one evaluation of GNM's bases for every component), the override that keeps old models
-(base.head.eye_radius, base.head.interior), the fallback (a style that pushed the lips), and the face shapes on it.
+(base.head.eye_radius, base.head.interior), and the face shapes on it.
 
 Run: uv run pytest tests/test_gnm_native.py   (needs the GNM asset pack; ~2 min: one MakeHuman body is built)."""
 from __future__ import annotations
@@ -9,7 +9,6 @@ from __future__ import annotations
 import copy
 import os
 import tempfile
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -20,7 +19,7 @@ os.environ.setdefault("HIFIPUSHIE_HOME", _TMP)
 from hifipushie import assets, base, humans, lidrings, sdf  # noqa: E402
 from hifipushie import sdf_shapes
 from hifipushie import onemesh_head
-from hifipushie import faceshapes_apply, faceshapes_gnm
+from hifipushie import faceshapes_apply
 from hifipushie import base_gnm_parts, base_identity, base_implied, base_measures
 from hifipushie import spec as specmod  # noqa: E402
 from hifipushie.spec import empty_spec  # noqa: E402
@@ -55,50 +54,6 @@ def _head(sp):
 
 
 # ---- GNM's eye as data -------------------------------------------------------------------------------------------
-
-def test_gnm_eye_is_two_spheres_and_the_components_move_it():
-    g = base_identity._gnm_data()
-    T = g["template_vertex_positions"].astype(float)
-    J = g["template_joint_positions"].astype(float)
-    inm = [str(n) for n in g["identity_names"]]
-    enm = [str(n) for n in g["expression_names"]]
-    e = base_gnm_parts.gnm_eyes(T, g)
-    for q, j in zip(e, (2, 3)):
-        assert np.linalg.norm(q["c"] - J[j]) < 2e-5                 # the scleral sphere sits on GNM's eye joint
-        assert 0.01450 < q["r"] < 0.01465                           # the paper's ~14.6 mm, held
-        assert 0.0058 < q["limbus"] < 0.0063                        # N(6.0, 0.44) mm
-        assert 0.0070 < q["cornea_r"] < 0.0090 and q["apex"] > q["r"] + 0.0012
-        assert abs(q["pupil"] - 0.5) < 0.02 and q["axis"][2] > 0.999
-    # eyes_000 = the limbus; the ball's radius stays (eyelid compatibility)
-    B = g["vertex_identity_basis"][inm.index("eyes_000")]
-    lo, hi = base_gnm_parts.gnm_eyes(T - 2 * B, g)[0], base_gnm_parts.gnm_eyes(T + 2 * B, g)[0]
-    assert hi["limbus"] - lo["limbus"] > 0.0012 and abs(hi["r"] - lo["r"]) < 0.00015
-    # pupils_000 = dilation, nothing else
-    P = g["expression_basis"][enm.index("pupils_000")]
-    small, big = base_gnm_parts.gnm_eyes(T - P, g)[0], base_gnm_parts.gnm_eyes(T + P, g)[0]
-    assert small["pupil"] < 0.36 < 0.62 < big["pupil"] and abs(big["limbus"] - small["limbus"]) < 2e-5
-    # a head component only carries the ball (with its joint): same radius, same limbus
-    c = np.zeros(len(inm))
-    c[:170] = np.random.default_rng(3).normal(size=170)
-    V = T + np.tensordot(c, g["vertex_identity_basis"], 1)
-    Jc = J + np.tensordot(c, g["joint_identity_basis"], 1)
-    q = base_gnm_parts.gnm_eyes(V, g)[0]
-    assert np.linalg.norm(q["c"] - Jc[2]) < 3e-5 and abs(q["r"] - e[0]["r"]) < 2e-5 and abs(q["limbus"] - e[0]["limbus"]) < 3e-5
-
-
-def test_loose_pieces_are_gnms_own_shapes():
-    g = base_identity._gnm_data()
-    T = g["template_vertex_positions"].astype(float)
-    assert np.abs(base_gnm_parts._gnm_pieces(T, T, g) - T).max() < 1e-12      # nothing of ours on the head: exactly GNM's
-    # the skin warped by a field of ours (a stretch across + a shear): the pieces stay similar to GNM's own
-    W = T * [1.08, 1.0, 0.97] + 0.02 * T[:, [1]] * [0, 0, 1.0]
-    P = base_gnm_parts._gnm_pieces(W, T, g)
-    for ids, anc in base_gnm_parts._gnm_piece_sets(g):
-        A, Bq = T[ids] - T[ids].mean(0), P[ids] - P[ids].mean(0)
-        k = np.sqrt((Bq ** 2).sum() / (A ** 2).sum())
-        assert np.abs(Bq - k * A).max() < 1e-9 and 0.95 < k < 1.1   # a translation and one scale: no squash, no turn
-    q = base_gnm_parts.gnm_eyes(P, g)[0]
-    assert abs(q["limbus"] / q["r"] - 0.00604 / 0.01458) < 0.004    # still GNM's eye, proportions kept
 
 
 # ---- the built head ----------------------------------------------------------------------------------------------
@@ -142,25 +97,9 @@ def test_default_eyeball_is_gnms_and_the_lids_lie_on_it():
     assert np.linalg.norm(f2 - f) > 0.002 and abs(np.linalg.norm(f2 - c) - ht["eye_r"]) < 1e-4
 
 
-def test_limbus_and_pupil_are_identity_and_expression():
-    sp = _spec()
-    eg = base_implied.eye_native(sp)
-    want = 2000 * eg["limbus"] - 0.8                                 # an iris 0.8 mm smaller
-    li = base_implied.limbus_identity(sp, want)
-    assert -3 < li["eyes_000"] < -0.5
-    sp2 = _spec(identity={"eyes_000": li["eyes_000"]})
-    e2 = base_implied.eye_native(sp2)
-    assert abs(2000 * e2["limbus"] - want) < 0.06                    # mm
-    assert abs(_head(sp2)["eye_r"] - _head(sp)["eye_r"]) < 2e-5      # the ball did not change
-    with pytest.raises(ValueError):
-        base_implied.limbus_identity(sp, 2000 * eg["limbus"] + 4.0)          # no eye in GNM's population
-    sp3 = _spec(expression={"pupils_000": -1.0})
-    assert base_implied.eye_native(sp3)["pupil"] < 0.36 and abs(base_implied.eye_native(sp3)["limbus"] - eg["limbus"]) < 2e-5
-
-
 # ---- the mouth ---------------------------------------------------------------------------------------------------
 
-def test_mouth_mode_and_fallback():
+def test_mouth_mode():
     sp = _spec()
     b = sp["base"]
     ht = _head(sp)
@@ -172,17 +111,6 @@ def test_mouth_mode_and_fallback():
     assert base_gnm_parts.mouth_mode({**b, "head": {**b["head"], "mouth": "none"}}) == "none"
     with pytest.raises(ValueError):
         base_gnm_parts.mouth_mode({**b, "head": {**b["head"], "mouth": "ours"}})
-    # a style that pushes the lips off GNM's surface: GNM's teeth no longer fit; said, and the kit / nothing instead
-    pushed = _spec(shape={"push": [{"lm": [51, 57], "radius": 0.026, "amount": 0.006, "dir": [0, 1, 0]}]})
-    hp = _head(pushed)
-    assert hp["mouth_off"] > 0.003 and base_gnm_parts.mouth_mode(pushed["base"], hp) == "none"
-    note = base_gnm_parts.mouth_note(pushed["base"], hp)
-    assert note and "moved the lips" in note
-    assert not [p for p in specmod.compile_prims(pushed) if p.name.startswith("gnm_")]
-    pk = copy.deepcopy(pushed)
-    pk["base"]["head"]["interior"] = {"teeth": True, "tongue": True}
-    pk["base"]["head"]["mouth"] = "gnm"
-    assert base_gnm_parts.mouth_mode(pk["base"], _head(pk)) == "kit" and "kit" in base_gnm_parts.mouth_note(pk["base"], _head(pk))
 
 
 def test_gnm_mouth_pieces_in_the_field():
@@ -206,34 +134,6 @@ def test_gnm_mouth_pieces_in_the_field():
     body = [p for p in prims.values() if p.part == "body"]
     T_ = np.r_[mp["teeth_upper"]["verts"], mp["teeth_lower"]["verts"]]
     assert (sdf.field_at(body, T_, clip=False) < 0).all()
-
-
-def test_jaw_open_moves_gnms_own_pieces_and_opens_the_bag():
-    sp0 = _spec()
-    face = faceshapes_apply.face_of(sp0)
-    assert isinstance(face, faceshapes_gnm.GnmFace) and face.gnm_mouth
-    cf = face.shape_coeffs("jawOpen")
-    assert cf and all(k.startswith("lower_face_region") for k in cf)
-    sp1 = _spec(expression=cf)
-    e0, e1 = specmod.expand_mirror(sp0), specmod.expand_mirror(sp1)
-    h0 = base_measures.head_of({"joints": e0["joints"]}, sp0["base"])
-    h1 = base_measures.head_of({"joints": e1["joints"]}, sp1["base"])
-    m0, m1 = base_gnm_parts.gnm_mouth(h0), base_gnm_parts.gnm_mouth(h1)
-    up = np.asarray(m0["frame"][2])
-    lo = (m1["teeth_lower"]["verts"] - m0["teeth_lower"]["verts"]) @ up
-    assert lo.min() < -0.006                                         # the lower row drops with GNM's jaw ...
-    # ... the upper row stays (to the error of telling the neutral from the posed skin: 0.6 mm at this 14 deg jaw)
-    assert np.abs(m1["teeth_upper"]["verts"] - m0["teeth_upper"]["verts"]).max() < 0.001
-    assert ((m1["tongue"]["verts"] - m0["tongue"]["verts"]) @ up).mean() < -0.003          # the tongue rides the jaw
-    assert m1["gap"] > 0.008 and "mouth_fill" not in e1["blobs"]
-    # the cavity: outside the head's field behind the parted lips (GNM's sock closes it), flesh beyond the sock
-    prims = specmod.compile_prims(sp1)
-    body = [p for p in prims if p.part == "body"]
-    M, out = np.asarray(m1["frame"][0]), np.asarray(m1["frame"][1])
-    assert sdf.field_at(body, (M - 0.012 * out)[None], clip=False)[0] > 0.001
-    own = np.asarray(base_identity._gnm_data()["groups"]["mouth_sock"])[m1["sock"]["ids"]] > 0.5
-    c = m1["sock"]["verts"][own].mean(0)
-    assert sdf.field_at(body, (c - 0.06 * out)[None], clip=False)[0] < 0        # behind the bag: the head again
 
 
 def test_face_shapes_on_gnms_own_mouth():
@@ -307,21 +207,3 @@ def test_size_is_held_and_the_iris_is_its_weak_ruler():
     w = psd ** 2 / (psd ** 2 + sr.SIZE_IRIS_SIG ** 2)
     comb = 1 / np.sqrt(1 / psd ** 2 + 1 / sr.SIZE_IRIS_SIG ** 2)
     assert 0.03 < w < 0.6 and comb < min(psd, sr.SIZE_IRIS_SIG)
-
-
-def test_inner_lip_paint_covers_the_rolls_not_the_outer_lips():
-    """The inner rolls (GNM's rings from the mouth loop to the contact ring) get the wet inner-lip colour by GNM
-    vertex: hidden in the closed neutral, the bake filled them with skin and every parting shape showed a brown
-    fringe. The outer vermilion stays the skin's."""
-    from scipy.spatial import cKDTree
-    from hifipushie import skin_features_mouth
-    sp = _spec()
-    head = base_measures.head_of({"joints": specmod.expand_mirror(sp)["joints"]}, sp["base"])
-    val = skin_features_mouth.inner_lip_values(head)
-    W = np.asarray(head["gnm_world"], float)
-    t = cKDTree(W)
-    lm = head["lm68"]
-    inner = [t.query(lm[i])[1] for i in (61, 62, 63, 65, 66, 67)]
-    outer = [t.query(lm[i])[1] for i in (50, 51, 52, 56, 57, 58)]
-    assert val[inner].min() > 0.25 and val[outer].max() == 0.0
-    assert 100 < (val > 0.99).sum() < 2000

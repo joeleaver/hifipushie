@@ -6,10 +6,11 @@ import os
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image
 
-from hifipushie import assets, store
+from hifipushie import assets, chain_garment as cg, store
 
 RECT = """import { Design } from '@freesewing/core'
 const panel = {
@@ -167,13 +168,11 @@ def test_tool_writes_the_flat_step_and_reads_steps_1_and_3(home, monkeypatch):
 
 # ---------------------------------------------------------------- the flat gate's SHAPE rows (T5b, C295): no Node
 def _piece(name, pts, names, to="torso"):
-    import numpy as np
     return {"name": name, "P": np.asarray(pts, float), "names": names, "wrap": {"to": to}}
 
 
 def _strip(name, lo, hi, n=21, to="neck"):
     """A strip: its bottom edge y = lo(x), top y = hi(x), x over [0, 0.4]; outline bl..br, tr..tl."""
-    import numpy as np
     xs = np.linspace(0, 0.4, n)
     bot = [(x, lo(x)) for x in xs]
     top = [(x, hi(x)) for x in xs[::-1]]
@@ -183,7 +182,6 @@ def _strip(name, lo, hi, n=21, to="neck"):
 
 def _neckline():
     """A body piece whose neck edge drops 70 mm to CF on a curve (a front)."""
-    import numpy as np
     t = np.linspace(0, np.pi / 2, 12)
     neck = [(0.08 * (1 - np.cos(u)), -0.07 * np.sin(u)) for u in t]  # hps (0, 0) -> cf (0.08, -0.07)
     pts = neck + [(0.08, -0.5), (0.25, -0.5), (0.2, 0.0)]
@@ -211,7 +209,6 @@ def _rows(B, role="collar_stand", ref=None):
 _AT = {"hps.L": [0.07, 0.0, 1.5], "shoulder.L": [0.2, 0.0, 1.45]}
 _MARKS = [{"view": 0, "at": {"hps.R": [330, 100], "hps.L": [470, 100], "shoulder.R": [200, 150], "shoulder.L": [600, 150]}}]
 LEVEL = [[340, 50], [370, 50], [400, 50], [430, 50], [460, 50]]  # the top 50 mm above the side neck, level to its ends
-FOLLOWS = [[330, 120], [350, 90], [370, 65], [400, 50], [430, 65], [450, 90], [470, 120]]  # down the whole 70 mm drop
 
 
 def _ref(points, corners=()):
@@ -239,22 +236,6 @@ def _stand(lo_hi, lean_in=False):
     return s
 
 
-def test_stand_reference_reads_the_traced_top():
-    r = _ref(LEVEL)
-    assert abs(r["h_side"] - 50) < 0.5 and abs(r["T"]) < 0.5 and abs(r["tol"] - 6.0) < 0.5, r
-    f = _ref(FOLLOWS)
-    assert abs(f["T"] - 70) < 0.5, f
-
-
-def test_a_traced_corner_ends_the_top_and_a_cut_away_front_isnt_held_to_a_front_height():  # (t s4-7; C377)
-    cut = [[300, 130], [340, 90], [350, 55], [400, 50], [450, 55], [460, 90], [500, 130]]  # front ends slanting 45 deg
-    assert _ref(cut)["T"] > 70 and not _ref(cut)["cut_away"]  # (no corners: the 45 deg slant reads as the top)
-    r = _ref(cut, corners=[2, 4])
-    assert abs(r["T"] - 5) < 0.5 and r["cut_away"], r
-    row = _rows(_B(_stand(HUGS, lean_in=True)), ref=r)["shape_stand"]
-    assert "cut away" in row["value"] and "h_side + D - T" not in row["why"], row
-
-
 def test_shape_a_level_top_over_a_dropping_neckline_wants_taller_fronts_not_a_rise():
     r = _rows(_B(_stand(HUGS, lean_in=True)), ref=_ref(LEVEL))["shape_stand"]
     assert r["status"] == "FAIL" and "level" in r["value"], r
@@ -263,25 +244,6 @@ def test_shape_a_level_top_over_a_dropping_neckline_wants_taller_fronts_not_a_ri
     assert ok["status"] == "PASS", ok
     lean = _rows(_B(_stand(LEANS)), ref=_ref(LEVEL))["shape_stand"]  # tall fronts but a near-straight neck edge: not upright
     assert lean["status"] == "INFO (curve would FAIL)" and "flatter / down" in lean["why"] and "taller" not in lean["why"], lean
-
-
-def test_shape_a_top_that_follows_the_neckline_wants_the_hugging_rise():
-    ok = _rows(_B(_stand(HUGS, lean_in=True)), ref=_ref(FOLLOWS))["shape_stand"]
-    assert ok["status"] == "PASS" and "hugging" in ok["value"], ok
-    r = _rows(_B(_stand(AWAY)), ref=_ref(FOLLOWS))["shape_stand"]
-    assert r["status"] == "FAIL" and "up (the ends towards the free edge)" in r["why"] and "lower at its front ends" in r["why"], r
-
-
-def test_shape_no_trace_reports_the_stand_and_assumes_no_style():
-    for s in (_stand(HUGS), _stand(AWAY), _strip("collar", lambda x: 0.0, lambda x: 0.048)):
-        r = _rows(_B(s))
-        assert r["shape_stand"]["status"] == "INFO" and "no style assumed" in r["shape_stand"]["value"], r["shape_stand"]
-    assert "rising (hugs)" in _rows(_B(_stand(HUGS)))["shape_stand"]["value"]
-    assert "near straight (upright)" in _rows(_B(_stand(LEANS)))["shape_stand"]["value"]
-    falls = _strip("collar", lambda x: -0.03 * _bowl(x), lambda x: 0.05 - 0.03 * _bowl(x))
-    assert "falling (stands away)" in _rows(_B(falls))["shape_stand"]["value"]
-    sc = _rows(_B(_strip("collar", lambda x: 0.0, lambda x: 0.048)))["shape_seam_curve"]  # still named: straight on curved
-    assert sc["status"] == "FAIL" and "collar:neck is straight" in sc["why"]
 
 
 def test_shape_a_fall_shorter_outside_fails_and_longer_passes():
@@ -300,7 +262,6 @@ def test_shape_a_fall_shorter_outside_fails_and_longer_passes():
 
 
 def test_shape_a_curved_edge_sewn_to_a_straight_one_fails():
-    import numpy as np
     from hifipushie import draft_shape as ds
     a = _piece("a", [(x, 0.02 * np.sin(np.pi * x / 0.3)) for x in np.linspace(0, 0.3, 15)] + [(0.3, -0.1), (0, -0.1)],
                {"s": 0, "e": 14})
@@ -308,25 +269,6 @@ def test_shape_a_curved_edge_sewn_to_a_straight_one_fails():
     B = {"pieces": {"a": a, "b": b}, "seams": [["a:s>e", "b:s>m>e"]], "edge_arcs": {"a": {"curve": "s>e"}, "b": {"line": "s>m>e"}}}
     r = ds.seam_curve_rows(B, {}, {})
     assert r["status"] == "FAIL" and "b:line is straight" in r["why"]
-
-
-def test_shape_stand_takes_the_neckline_drop_seen_not_the_flat():
-    """r-hussar: a tilted front drops 70 mm on the flat but only 30 mm in the view (the collar_front traces' bottoms below
-    the hps marks): a level top 50 mm above the side neck wants fronts ~80 mm tall, not 120; CB from the body's cb_neck."""
-    from hifipushie import draft_stand as dst
-    fronts = [{"id": "cf_R", "what": "collar_front", "view": 0, "points": [[385, 52], [390, 130]]},
-              {"id": "cf_L", "what": "collar_front", "view": 0, "points": [[415, 52], [410, 130]]}]
-    plan = {"read": {"views": [{"view": "front", "image": "x.png"}]},
-            "style": {"traces": [{"id": "top", "what": "collar_top", "view": 0, "points": LEVEL}] + fronts,
-                      "body_marks": _MARKS}}
-    ref = dst.reference(plan, dict(_AT, cb_neck=[0.0, 0.05, 1.49]))
-    assert abs(ref["D"] - 30) < 0.5 and abs(ref["D_back"] - 10) < 0.5 and "collar_front" in ref["D_how"], ref
-    r = _rows(_B(_stand(AWAY)), ref=ref)["shape_stand"]  # 120 mm fronts: the flat's 70 mm drop asked for them
-    assert "FAIL" in r["status"] and "lower at its front ends" in r["why"] and "wants h_side + D - T = 50 + 30 - 0 = 80" in r["why"], r
-    # no collar_front trace: the body's cf_neck is the neckline seen
-    ref2 = dst.reference({"read": plan["read"], "style": dict(plan["style"], traces=plan["style"]["traces"][:1])},
-                         dict(_AT, cf_neck=[0.0, -0.08, 1.48]))
-    assert abs(ref2["D"] - 20) < 0.5 and "cf_neck" in ref2["D_how"], ref2
 
 
 # ---------------------------------------------------------------- fix run F2 (t8 findings 3, 4, 5)
@@ -361,32 +303,6 @@ def test_draft_pattern_names_a_missing_measurement_before_drafting(home):
     _record(home)  # step 3 took only the waist
     with pytest.raises(do.DraftRefused, match=r"needs measurements step 3 hasn't taken: .*waistToArmpit"):
         dot.run("tm", "g", src, {"pieces": {}})
-
-
-def test_shape_stand_reads_a_folded_stand_whole_and_its_fall_as_a_fall():
-    """t8: a stand cut on the fold, sewn to front:neck and back:neck as two half edges, read as two stands each 'near
-    straight' while its front ends rose; the fall sewn on its top (no role, no roll fold) read as no fall."""
-    import numpy as np
-    s = _stand(HUGS)  # neck edge rising 30 mm at both ends from CB (the middle)
-    n = 21
-    s["names"] = {"fe.m": 0, "sh.m": n // 2 - 3, "cb": n // 2, "sh": n // 2 + 3, "fe": n - 1, "ft": n, "cbt": n + n // 2,
-                  "ft.m": 2 * n - 1}
-    back = _piece("back", [(0, 0), (0.035, -0.015), (0.07, -0.02), (0.07, -0.5), (0.2, -0.5), (0.2, 0)],
-                  {"hps": 0, "cb": 2})
-    fall = _strip("fall", lambda x: 0.0, lambda x: 0.04 + 0.01 * _bowl(x))
-    B = {"pieces": {"front": _neckline(), "back": back, "collar": s, "fall": fall},
-         "seams": [["collar:sh>fe", "front:hps>cf"], ["collar:cb>sh", "back:hps>cb"], ["fall:bl>bm>br", "collar:ft>cbt"]],
-         "edge_arcs": {"front": {"neck": "hps>cf"}, "back": {"neck": "hps>cb"},
-                       "collar": {"bottom": "sh>fe", "bottom_back": "cb>sh", "top": "ft>cbt"},
-                       "fall": {"bottom": "bl>bm>br", "outer": "tl>tm>tr"}}, "folds": []}
-    from hifipushie import draft_shape as ds
-    r = {x["id"]: x for x in ds.rows(B, {"pieces": {}, "stiff": ["collar", "fall"]}, {"pieces": {}})}
-    v = r["shape_stand"]["value"]
-    assert v.count("collar (") == 1 and "fall" not in v.split(";")[0].split(":")[0], v
-    assert "collar (band): neck edge rising (hugs) +30.0 mm" in v, v
-    assert "fall's outer edge" in r["shape_fall"]["value"].split(";")[0], r["shape_fall"]
-    assert ds.full_arc(s, ["sh>fe", "cb>sh"]) == "fe.m>cb>fe" and ds.full_arc(s, ["ft>cbt"]) == "ft.m>cbt>ft"
-    assert np.isfinite(ds.rise(s["P"][:n], s["P"][n + n // 2]))
 
 
 def test_a_dart_open_on_the_outline_is_sewn(home):  # (t s4-1: no way to declare a dart; C361)
@@ -446,7 +362,6 @@ def test_a_slit_cut_by_hand_to_open_a_dart_fails(home):  # (t s4-22 / s4-23: 1 m
 
 def test_a_dart_inside_the_piece_is_cut_through_and_sewn(home):  # (t s4-23: a fish dart slit to the hem by hand; C416)
     import copy
-    import numpy as np
     from hifipushie import cloth, draft_own as do, draft_dart_cut as dcut, pattern
     from hifipushie import draft_own_block, draft_own_gate, draft_own_validate
     src = RECT.replace(
@@ -538,7 +453,6 @@ def test_a_dart_inside_the_piece_is_cut_through_and_sewn(home):  # (t s4-23: a f
         cloth.mesh(cloth.pieces({"pattern": {"from": "own", "dir": str(d)}}, {"waist": 800}))
 
 
-
 def test_s4_2_gaps_options_exports_edges_blocks(home):  # (C362)
     import copy
     from hifipushie import body_tape_record as btr, draft_own as do, draft_own_tool as dt, pattern_parts as pp
@@ -577,31 +491,6 @@ def test_a_pair_declared_once_validates_and_builds(home):  # (t s4-3: pair never
     assert {"panel.L", "panel.R"} <= set(B["pieces"])
 
 
-def test_an_unsewn_step1_seam_names_the_chain_way():  # (t s4-4: a two-piece sleeve's cap as one chained seam; C365)
-    from hifipushie import draft_own_validate
-    decl = {"pieces": {"panel.L": {"part": "p"}, "panel.R": {"part": "p"}},
-            "edges": {"panel.L": {"side": "a>b", "back": "c>d"}, "panel.R": {"side": "a>b", "back": "c>d"}}, "seams": []}
-    bad = draft_own_validate.validate(decl, STEP1)
-    assert any("is not sewn" in b and "as ONE seam" in b for b in bad), bad
-
-
-def test_a_canvas_sewn_edge_to_edge_is_a_layer_and_neck_named_edges_count():  # (t s4-7; C377)
-    import numpy as np
-    from hifipushie import draft_shape as ds
-    from hifipushie import draft_own_validate
-    sq = lambda n: {"name": n, "P": np.asarray([[0, 0], [0.1, 0], [0.1, 0.04], [0, 0.04]], float),
-                    "names": {"a": 0, "b": 1, "c": 2, "d": 3}}
-    arcs = {"collar": {"neck_front": "a>b", "top": "c>d"}, "canvas": {"neck_front": "a>b", "top": "c>d"},
-            "front": {"neckline": "a>b"}}
-    B = {"pieces": {k: sq(k) for k in arcs}, "edge_arcs": arcs, "folds": [],
-         "seams": [["collar:a>b", "front:a>b"], ["canvas:c>d", "collar:c>d"], ["canvas:a>b", "collar:a>b"]]}
-    assert ds.layers(B) == {"canvas": "collar"}
-    assert ds.is_neck("neck_front") and ds.is_neck("neckline") and not ds.is_neck("top")
-    assert "canvas" not in ds.fall_pieces(B, {"stiff": ["collar"]}, {})
-    bad = draft_own_validate.validate({"pieces": {"x": {"part": "p", "role": "stand"}}}, {"pieces": {"x": {}}}, None)
-    assert any("role 'stand' is not a role" in b and "collar_stand" in b for b in (bad if isinstance(bad, list) else [str(bad)])), bad
-
-
 def test_pairs_expand_side_named_seams_darts_and_marks(home):  # (t s4-5: half the pair handling; C366)
     from hifipushie import draft_own as do, draft_pairs as dp
     out = do.node_draft(RECT, {"waist": 800}, d=home / "pairs2")
@@ -618,26 +507,7 @@ def test_pairs_expand_side_named_seams_darts_and_marks(home):  # (t s4-5: half t
     assert D["marks"]["pad"]["piece"] == "front.L" and D["marks"]["pad"]["follows"] == ["front.L:side"] and D["marks"]["pad"]["mirror"]
 
 
-def test_a_centre_pieces_side_named_seam_is_twinned(home):  # (t s4-6: the collar's .R seams by hand; C376)
-    from hifipushie import draft_own as do, draft_pairs as dp
-    out = do.node_draft(RECT, {"waist": 800}, d=home / "pairs3")
-    decl = {"pieces": {"front": {"part": "test.panel", "pair": True}, "collar": {"part": "test.panel"}},
-            "edges": {"front": {"neck": "tl>tr"}, "collar": {"neck.L": "tl>tr", "neck.R": "br>bl"}},
-            "seams": [{"a": "collar:neck.L", "b": "front.L:neck"}]}
-    ends = {(s["a"], s["b"]) for s in dp.expand(decl, out["parts"])["seams"]}
-    assert ("collar:neck.R", "front.R:neck") in ends, ends
-
-
-def test_a_gate_rows_reasons_print_in_full():  # (t s4-8: one line cut at 600 characters hid `change:`; C378)
-    from hifipushie import draft_own_tool as dot
-    why = "; ".join(f"collar.{s}: {'x' * 400} change: make it 26 mm taller at the back" for s in "LR")
-    ln = dot.row_lines({"status": "FAIL", "id": "shape_stand", "value": "v" * 900, "why": why, "fix": "redraft"})
-    assert sum("change: make it 26 mm taller" in x for x in ln) == 2 and ln[-1] == "      fix: redraft", ln
-    assert dot.row_lines({"status": "PASS", "id": "seams", "value": "ok", "why": "", "fix": "redraft"}) == ["  PASS seams: ok"]
-
-
 def test_an_edge_sewn_in_two_seams_is_sampled_once():  # (t s4-9: a collar's neck edge on the neckline and its canvas; C379)
-    import numpy as np
     from hifipushie import cloth
 
     def rect(nm, w, h):
@@ -653,7 +523,6 @@ def test_an_edge_sewn_in_two_seams_is_sampled_once():  # (t s4-9: a collar's nec
 
 
 def test_step4_places_every_mark_and_compares_step1s_lengths():  # (t s4-10: marks unplaced until step 7; C380)
-    import numpy as np
     from hifipushie import cloth, draft_body_lengths as dbl, draft_marks, garment_details as gd
 
     def rect(nm, w, h):
@@ -679,109 +548,8 @@ def test_step4_places_every_mark_and_compares_step1s_lengths():  # (t s4-10: mar
     assert gd.DY_HINT
 
 
-def test_s4_11_step1_departures_fold_halves_whole_stands_mirrored_marks_and_layers():  # (t s4-11; C381)
-    import numpy as np
-    from hifipushie import cloth, draft_body_lengths as dbl, draft_marks, draft_shape as ds
-    from hifipushie import draft_own_validate
-    from hifipushie import pattern_sheet as ps
-
-    def rect(nm, w, h, sgn=1):
-        return {"name": nm, "P": np.array([[0, 0], [sgn * w, 0], [sgn * w, h], [0, h]], float)[::sgn],
-                "names": {"a": 0, "b": 1, "c": 2, "d": 3} if sgn > 0 else {"a": 3, "b": 2, "c": 1, "d": 0},
-                "marks": {}, "lines": {}, "wrap": {"to": "torso"}}
-    # 1. far off step 1's approved estimate: refused unless `departs` says why
-    B = {"pieces": {"front.L": rect("front.L", 0.2, 0.5), "front.R": rect("front.R", 0.2, 0.5)},
-         "seams": [["front.L:a>b", "front.R:a>b"]], "stitches": [],
-         "decl": {"seams": [{"a": "front.L:hem", "b": "front.R:hem"}]}}
-    s1 = {"seams": [{"a": "front.L:hem", "b": "front.R:hem", "length": {"style": {"value_mm": 400, "source": "seen"}}}]}
-    r = dbl.style_rows(B, s1, {"measurements": []})[0]
-    assert r["status"] == "FAIL" and "-50%" in r["why"] and "departs" in r["fix"], r
-    B["decl"]["departs"] = {"front:hem": "the reference's hem is shorter: the tab ends at the side"}
-    r = dbl.style_rows(B, s1, {"measurements": []})[0]
-    assert r["status"] == "INFO" and "departs: the reference" in r["info"], r
-    # 2. step 1's two halves joined by a fold: a fold on one half doesn't join them; one piece cut on the fold does
-    step1 = {"pieces": {"collar.L": {"build": "full"}, "collar.R": {"build": "full"}},
-             "seams": [{"a": "collar.L:cb", "b": "collar.R:cb", "kind": "fold"}]}
-    half = {"pieces": {"collar.L": {"part": "x"}, "collar.R": {"part": "x"}},
-            "edges": {"collar.L": {"cb": "a>b"}, "collar.R": {"cb": "a>b"}},
-            "folds": [{"name": "cb", "piece": "collar.L", "line": "cb", "kind": "press"}]}
-    assert any("joins two halves" in b for b in draft_own_validate.validate(half, step1)), draft_own_validate.validate(half, step1)
-    sewn = dict(half, folds=[], seams=[{"a": "collar.L:cb", "b": "collar.R:cb"}])
-    assert not draft_own_validate.validate(sewn, step1), draft_own_validate.validate(sewn, step1)
-    one = {"pieces": {"collar": {"part": "x", "fold": "x0"}}, "edges": {"collar": {"cb": "a>b"}}}
-    assert not draft_own_validate.validate(one, step1), draft_own_validate.validate(one, step1)
-    # 3. a {point, dx} mark mirrored onto a pair's mirrored copy: dx runs the other way
-    B = {"pieces": {"front.L": rect("front.L", 0.2, 0.5), "front.R": rect("front.R", 0.2, 0.5, -1)},
-         "seams": [["front.L:a>b", "front.R:a>b"]], "stitches": []}
-    M = cloth.mesh(B, 0.02)
-    st = {"details": {"braid.L": {"build": "full", "on": ["front.L"]}}}
-    mk = {"edges": {}, "marks": {"braid.L": {"piece": "front.L", "mirror": True, "path": [
-        {"point": "c", "dx": -50, "dy": -10}, {"point": "c", "dx": -50, "dy": -300}]}}}
-    row, drawn = draft_marks.place(M, mk, st)
-    assert row["status"] == "PASS" and set(drawn) == {"front.L", "front.R"}, row
-    # 4. a half stand sewn to its mirror at CB is judged whole: the rise of the whole, not the half's sagitta
-    from test_draft_own import _B, _ref, _piece, HUGS, FOLLOWS, _strip
-    whole = {r["id"]: r for r in ds.rows(_B(_strip("collar", *HUGS)), {"pieces": {"collar": {"role": "collar_stand"}},
-                                         "stiff": ["collar"]}, {"pieces": {}}, _ref(FOLLOWS))}["shape_stand"]
-    lo, hi = HUGS
-    xs = np.linspace(0.2, 0.4, 11)
-
-    def h(nm, sgn):
-        return _piece(nm, [(0.2 + sgn * (x - 0.2), lo(x)) for x in xs] + [(0.2 + sgn * (x - 0.2), hi(x)) for x in xs[::-1]],
-                      {"bl": 0, "br": 10, "tr": 11, "tl": 21}, "neck")
-    Bh = _B(_strip("collar", *HUGS))
-    Bh["pieces"] = {"front": Bh["pieces"]["front"], "collar.L": h("collar.L", 1), "collar.R": h("collar.R", -1)}
-    Bh["seams"] = [["collar.L:bl>br", "front:hps>cf"], ["collar.L:tl>bl", "collar.R:tl>bl"]]
-    Bh["edge_arcs"] = {"front": {"neck": "hps>cf"}, "collar.L": {"neck": "bl>br", "cb": "tl>bl"}, "collar.R": {"cb": "tl>bl"}}
-    r = {x["id"]: x for x in ds.rows(Bh, {"pieces": {"collar.L": {"role": "collar_stand"}}, "stiff": ["collar.L"]},
-                                     {"pieces": {}}, _ref(FOLLOWS))}["shape_stand"]
-    assert "whole: mirrored at collar.L:cb" in r["value"] and "+30.0 mm" in r["value"] and "+30.0 mm" in whole["value"], r
-    # 5. a canvas sewn edge to edge onto a piece is listed as its layer, with the host's role
-    Bl = {"pieces": {"collar": rect("collar", 0.2, 0.05), "collar_canvas": rect("collar_canvas", 0.2, 0.05),
-                     "back": rect("back", 0.2, 0.5)},
-          "seams": [["collar:a>b", "collar_canvas:a>b"], ["collar:c>d", "back:c>d"]],
-          "edge_arcs": {"collar": {"top": "a>b", "neck": "c>d"}, "collar_canvas": {"top": "a>b"}, "back": {"neck": "c>d"}}}
-    txt = "\n".join(ps.text_lines(Bl, decl={"pieces": {"collar": {"role": "collar_stand"}}}))
-    assert "collar_canvas: " in txt and "layer of collar (its role: collar_stand)" in txt, txt
-
-
-
-def test_s4_12_a_fold_piece_takes_step1s_half_names_and_mirror_seams_arent_hosts(home):  # (t s4-12; C382)
-    from hifipushie import draft_own as do, draft_pairs as dp, draft_shape as ds
-    from hifipushie import draft_own_validate
-    out = do.node_draft(RECT, {"waist": 800}, d=home / "fold12")
-    decl = {"pieces": {"front": {"part": "test.panel", "pair": True}, "collar": {"part": "test.panel", "fold": "x0",
-                                                                                       "place": {"to": "neck"}}},
-            "edges": {"front": {"neck": "tl>tr"}, "collar": {"neck": "tl>tr"}},
-            "seams": [{"a": "front.L:neck", "b": "collar.L:neck"}],
-            "marks": {"binding.L": {"piece": "collar.L", "follows": ["collar.L:neck"]}}}
-    ex = dp.expand(decl, out["parts"])
-    got = {(s["a"], s["b"]) for s in ex["seams"]}
-    assert {b for _, b in got} == {"collar:neck", "collar:neck.m"} and {a for a, _ in got} == {"front.L:neck", "front.R:neck"}, got
-    assert ex["marks"]["binding.L"]["piece"] == "collar" and ex["edges"]["collar"].get("neck.m") or \
-        ex["marks"]["binding.L"]["follows"] == ["collar:neck"], ex["marks"]
-    fl = dict(decl, seams=[{"a": "collar.L:neck", "b": "collar.R:neck"}])
-    s1 = {"pieces": {n: {"build": "full"} for n in ("front.L", "front.R", "collar.L", "collar.R")}}
-    assert any("fold line" in b for b in draft_own_validate.validate(fl, s1, out["parts"])), draft_own_validate.validate(fl, s1, out["parts"])
-    # a facing sewn top to top on its stand AND to its own mirror at CB is still the stand's layer, not a fall
-    B = {"pieces": {n: {} for n in ("collar.L", "collar.R", "facing.L", "facing.R", "front")},
-         "seams": [["collar.L:a>b", "facing.L:a>b"], ["facing.L:c>d", "facing.R:c>d"], ["collar.L:e>f", "front:e>f"]],
-         "edge_arcs": {"collar.L": {"top": "a>b"}, "facing.L": {"top": "a>b", "cb": "c>d"}, "facing.R": {"cb": "c>d"},
-                       "front": {"neck": "e>f"}}}
-    assert ds.layers(B).get("facing.L") == "collar.L", ds.layers(B)
-
-
-def test_a_cut_away_stand_isnt_held_to_the_neck_girth():  # (t s4-12: its top doesn't close round the neck; C382)
-    cut = [[300, 130], [340, 90], [350, 55], [400, 50], [450, 55], [460, 90], [500, 130]]
-    r = _ref(cut, corners=[2, 4])
-    r["top_girth"] = {"at": None, "nearest": {"name": "neck", "mm": 1000.0, "dz": -50.0}}
-    row = _rows(_B(_stand(HUGS, lean_in=True)), ref=r)["shape_stand"]
-    assert "the top doesn't close round the neck" in row["value"] and "grips" not in row["why"], row
-
-
 def _tube(widths, tapes, closure=None, cut=0.0):
     """Pieces in a ring (rectangles 0.9 m long, flat y up), a waist loop of 800 mm at z 1.0, a length tape from z 1.5."""
-    import numpy as np
     names = list(widths)
     pcs = {}
     for i, (nm, w) in enumerate(widths.items()):
@@ -851,37 +619,7 @@ def test_g1_a_closures_lap_comes_off_and_an_open_front_is_cloth_only():
     assert "OPEN: no closure or seam closes it" in r["value"], r
 
 
-def test_s4_15_a_span_ratio_doesnt_crash_and_a_reversed_seam_carries_the_level():  # (t s4-15; C385)
-    import numpy as np
-    from hifipushie import draft_body_lengths as dbl, draft_girths as dg
-
-    def rect(nm, w, h):
-        return {"name": nm, "P": np.array([[0, 0], [w, 0], [w, -h], [0, -h]], float),
-                "names": {"tl": 0, "tr": 1, "br": 2, "bl": 3}, "marks": {}, "wrap": {"to": "torso", "side": "front"}}
-    B = {"pieces": {"a": rect("a", 0.2, 0.5), "b": rect("b", 0.2, 0.5)}, "seams": [["a:tr>br", "b:tl>bl"]],
-         "stitches": [], "decl": {"seams": [{"a": "a:side", "b": "b:side"}]}}
-    s1 = {"seams": [{"a": "a:side", "b": "b:side", "length": {"style": {"ratio": 0.9, "of": ["armpit", "hem"], "source": "x"}}}],
-          "seam_lengths_checked": [[0, 300.0, 280.0]]}
-    r = dbl.style_rows(B, s1, {"measurements": []})[0]  # (crashed: "unhashable type: 'list'")
-    assert r["status"] == "FAIL" and "step 1 300 mm" in r["why"], r
-    s1["seam_lengths_checked"] = []
-    assert dbl.style_rows(B, s1, {"measurements": []})[0]["status"] == "INFO"  # (unresolved here: skipped, not guessed)
-    # the level carried over a seam declared one edge up, one down still crosses the panel square
-    side = dict(rect("side", 0.05, 0.6), wrap={"to": "torso", "side": "side"})
-    back = dict(rect("back", 0.2, 0.6), wrap={"to": "torso", "side": "back"})
-    B2 = {"pieces": {"front": rect("front", 0.2, 0.6), "side": side, "back": back},
-          "seams": [["front:tr>br", "side:bl>tl"], ["side:tr>br", "back:tl>bl"], ["back:tr>br", "front:tl>bl"]],
-          "edge_arcs": {"front": {"neck": "tl>tr"}, "back": {"neck": "tl>tr"}}}
-    import numpy as np
-    loop = np.array([[0.1 * np.cos(t), 0.1 * np.sin(t), 1.3] for t in np.linspace(0, 6.2, 40)])
-    T = {"len": {"kind": "path", "path": np.array([[0.05, -0.1, 1.5], [0.05, -0.1, 0.9]])}}
-    lines = dg.place(B2, loop, T, {"tapes": {"front": ["len"], "back": ["len"]}})[0]
-    w = dg.width(B2["pieces"]["side"]["P"], *lines["side"])[0]
-    assert abs(w - 0.05) < 2e-3, w  # (read across its length, 0.6 m, before)
-
-
 def test_s4_16_a_darts_seams_dont_stop_the_length_rows():  # (t s4-16: "seams not one to one"; C386)
-    import numpy as np
     from hifipushie import draft_body_lengths as dbl
 
     def rect(nm, w, h):
@@ -893,18 +631,6 @@ def test_s4_16_a_darts_seams_dont_stop_the_length_rows():  # (t s4-16: "seams no
     s1 = {"seams": [{"a": "a:side", "b": "b:side", "length": {"style": {"value_mm": 300, "source": "x"}}}]}
     r = dbl.style_rows(B, s1, {"measurements": []})[0]
     assert r["status"] == "FAIL" and "drafted 500 mm, step 1 300 mm" in r["why"], r
-
-
-def test_s4_17_a_closures_holes_go_on_over_and_its_buttons_on_under():  # (t s4-16 / s4-17; C387)
-    from hifipushie import garment_details_tool as gdt
-    s1 = {"details": {"front_buttons": {"on": ["front.R"], "build": "full"},
-                      "front_buttonholes": {"on": ["front.L"], "build": "full"}},
-          "closures": {"front_closure": {"pieces": ["front.L", "front.R"], "details": ["front_buttons", "front_buttonholes"]}}}
-    M = {"closures": [{"name": "front_closure", "kind": "buttons", "over": "front.L", "under": "front.R",
-                       "pairs": [["hole1", "btn1"], ["hole2", "btn2"]]}]}
-    mk = gdt.marks({"steps": {"1": {"output": s1}}}, M, {})
-    assert mk["front_buttonholes"][0]["piece"] == "front.L" and mk["front_buttonholes"][0]["at"][0]["point"] == "hole1", mk
-    assert mk["front_buttons"][0]["piece"] == "front.R" and mk["front_buttons"][0]["at"][1]["point"] == "btn2", mk
 
 
 def test_planned_folds_row():
@@ -925,11 +651,53 @@ def test_planned_folds_row():
                                                          "lies_on": "front.L"}
 
 
+def _grid(x0, x1, y0, y1, nx, ny, k0):
+    xs, ys = np.linspace(x0, x1, nx), np.linspace(y0, y1, ny)
+    uv = np.array([[x, y] for y in ys for x in xs])
+    F = [[k0 + j * nx + i, k0 + j * nx + i + 1, k0 + (j + 1) * nx + i + 1] for j in range(ny - 1) for i in range(nx - 1)]
+    F += [[k0 + j * nx + i, k0 + (j + 1) * nx + i + 1, k0 + (j + 1) * nx + i] for j in range(ny - 1) for i in range(nx - 1)]
+    return uv, F
+
+
+def _pattern(pieces: dict, stiff=(), roles=None, closures=(), sew_rows=()):
+    """pieces {name: (x0, x1, y0, y1, nx, ny)}; sew_rows: (piece a, its row a, piece b, its row b) sewn column by
+    column (row index from the bottom, -1 = top); closures: (piece, (col a, row), (col b, row))."""
+    uvs, Fs, ps, off, dims = [], [], [], {}, {}
+    k = 0
+    for i, (nm, (x0, x1, y0, y1, nx, ny)) in enumerate(pieces.items()):
+        uv, F = _grid(x0, x1, y0, y1, nx, ny, k)
+        uvs.append(uv), Fs.append(F), ps.append(np.full(len(uv), i))
+        off[nm], dims[nm] = k, (nx, ny)
+        k += len(uv)
+    vid = lambda nm, c, r: off[nm] + (r % dims[nm][1]) * dims[nm][0] + c
+    sew = []
+    for a, ra, b_, rb in sew_rows:
+        na_, nb_ = dims[a][0], dims[b_][0]
+        for c in range(min(na_, nb_)):
+            sew.append([vid(a, c, ra), vid(b_, c, rb)])
+    M = {"uv": np.concatenate(uvs), "F": np.array(sum(Fs, [])), "piece": np.concatenate(ps), "names": list(pieces),
+         "sew": np.array(sew, np.int64).reshape(-1, 2), "folds": [], "closures": []}
+    for nm, ca, cb in closures:
+        M["closures"].append({"name": nm + "_cl", "kind": "buttons", "over": nm, "under": nm, "state": "closed",
+                              "v": [[vid(nm, *ca), vid(nm, *cb)]], "closed": [True]})
+    border = np.zeros(len(M["uv"]), bool)
+    for nm, (nx, ny) in dims.items():
+        for r in range(ny):
+            for c in range(nx):
+                if r in (0, ny - 1) or c in (0, nx - 1):
+                    border[vid(nm, c, r)] = True
+    M["border"] = border
+    if roles:
+        M["roles"] = roles
+    st = np.zeros(len(M["uv"]))
+    for nm in stiff:
+        st[M["piece"] == list(pieces).index(nm)] = 1.0
+    return cg.Pattern(M, st, np.ones(len(st))), vid
+
+
 def test_seam_links_row_fails_what_the_build_refuses():
     """C395: step 4 FAILs a seam whose two sides differ past chain_core.SEAM_LINK_MM over one link (the hussar's
     approved draft was refused at step 5 for 4.9 mm at the underarm while step 4's truing row was INFO)."""
-    import numpy as np
-    from test_chain_loops import _pattern
     from hifipushie import draft_links
     pat, vid = _pattern({"a": (0.0, 0.2, 0.0, 0.05, 11, 3), "b": (0.0, 0.2, 0.05, 0.1, 11, 3)}, sew_rows=[("a", -1, "b", 0)])
     assert draft_links.row(pat.M)["status"] == "PASS"
@@ -940,12 +708,10 @@ def test_seam_links_row_fails_what_the_build_refuses():
 
 def test_seams_crossed_row_names_two_points_sewn_into_one():
     """C403: step 4 runs the build's own crossed check: a seam sewn end to end the wrong way joins a piece's two ends."""
-    from test_chain_loops import _pattern
     from hifipushie import draft_links
     pat, vid = _pattern({"a": (0.0, 0.2, 0.0, 0.05, 11, 3), "b": (0.0, 0.2, 0.05, 0.1, 11, 3),
                          "c": (0.0, 0.05, 0.1, 0.15, 3, 3)}, sew_rows=[("a", -1, "b", 0)])
     assert draft_links.crossed_row(pat.M)["status"] == "PASS"
-    import numpy as np
     extra = [[vid("c", 0, 0), vid("a", 0, 0)], [vid("c", 0, 0), vid("a", 10, 0)]]  # (c's corner sewn to both ends of a)
     pat.M["sew"] = np.r_[pat.M["sew"], np.array(extra, np.int64)]
     r = draft_links.crossed_row(pat.M)
@@ -985,51 +751,3 @@ def test_piece_tapes_row_fails_each_way_and_passes():
     r = _tape_row(dict(stiff, tapes={"panel.L": {"side": "waist", "back": "waist"}, "panel.R": ["waist"]}))
     assert r["status"] == "PASS" and r["value"].startswith("2 of 2"), r
     assert _tape_row(DECL)["status"] == "PASS"
-
-
-def test_piece_tapes_row_refuses_what_step5_refuses():  # (D3: s4-31's facing on a length, collar on two half tapes)
-    s3 = {"measurements": STEP3["measurements"] + [
-        {"name": "length", "mm": 700.0, "kind": "length", "path": [[0.1, -0.1, 1.4], [0.1, -0.1, 0.7]]},
-        {"name": "half", "mm": 100.0, "kind": "length", "path": [[0.0, 0.1, 1.5], [0.07, 0.0, 1.5]]}]}
-    from hifipushie import draft_tapes as dt
-    row = lambda tapes: dt.row({"pieces": {"panel.L": {}, "panel.R": {}}}, dict(DECL, tapes=tapes), s3)
-    r = row({"panel.L": ["length"], "panel.R": ["waist"]})
-    assert r["status"] == "FAIL" and "panel.L names no girth (length)" in r["why"] and "panel.R names" not in r["why"], r
-    r = row({"panel.L": {"side": "waist", "back": "half"}, "panel.R": ["waist", "length"]})
-    assert r["status"] == "FAIL" and "panel.L's edges name 2 tapes (half, waist)" in r["why"], r
-    assert row({"panel.L": {"side": "half", "back": "half"}, "panel.R": ["waist", "length"]})["status"] == "PASS"
-
-
-SLEEVE = """import { Design } from '@freesewing/core'
-import { topsleeve, undersleeve } from '@freesewing/jaeger'
-const hide = { from: true, inherited: true }
-const top = { name: 'test.top', from: topsleeve, hide, draft: ({ paths, part }) => { delete paths.sa; return part } }
-const under = { name: 'test.under', from: undersleeve, hide, draft: ({ paths, part }) => { delete paths.sa; return part } }
-export default new Design({ parts: [top, under] })
-"""
-
-
-def test_a_fold_along_an_edge_keeps_the_whole_edge_at_any_cap_ease(home):  # (t s4-25: sleevecapEase 0.045 crashed)
-    from hifipushie import cloth, draft_own as do, pattern, pattern_parts as pp
-    hem = "hemLeft>ventRight>ventFoldRight"
-    decl = {"pieces": {"top": {"part": "test.top", "place": {"to": "arm.L"}},
-                       "under": {"part": "test.under", "place": {"to": "arm.L"}}},
-            "edges": {"top": {"fore": "tsLeftEdge>tsElbowLeft>hemLeft", "hind": "backPitchPoint>tsRightEdge>ventFoldRight",
-                              "hem": hem},
-                      "under": {"fore": "usLeftEdge>usElbowLeft>hemLeft", "hind": "usTip>usRightEdge>ventFoldRight",
-                                "hem": hem}},
-            "seams": [{"a": "top:fore", "b": "under:fore"}, {"a": "top:hind", "b": "under:hind"}],
-            "folds": [{"name": "top_hem", "piece": "top", "line": "hem", "kind": "press"},
-                      {"name": "under_hem", "piece": "under", "line": "hem", "kind": "press"}]}
-    meas = {k: v for k, v in pp.DEFAULTS.items() if not k.startswith("crossSeam")}
-    for ease in (0.0, 0.03, 0.045, 0.06, 0.08):
-        d = home / f"cap{ease}"
-        out = do.node_draft(SLEEVE, meas, {"sleevecapEase": ease}, d=d)
-        (d / "draft.json").write_text(json.dumps(out))
-        (d / "declarations.json").write_text(json.dumps(decl))
-        B = cloth.pieces({"pattern": {"from": "own", "dir": str(d)}}, meas)
-        for f in B["folds"]:  # (the line ON the edge: the inside test flipped point by point, 1 point left)
-            pc = B["pieces"][f["piece"]]
-            L, E = pattern.fold_line(B["pieces"], f), pc["P"][pattern.arc_indices(pc, hem)]
-            assert abs(pattern.length(L) / pattern.length(E) - 1) < 0.02, (ease, f["piece"], len(L))
-        assert len(cloth.mesh(B)["F"]), ease

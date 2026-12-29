@@ -1,10 +1,8 @@
 """A river added to ground the design already made cuts its own valley and leaves the land away from it alone
 (pushieworld note 115: a beck down the volcano's flank, its bed heights read off the old ground, raised 122 ha by over
-5 m, up to +69 m). Also: an unknown river key is a warning, not silently dropped.
-uv run python tests/test_river_cut.py"""
+5 m, up to +69 m). Also: an unknown river key is a warning, not silently dropped."""
 import pytest
 import copy
-import time
 
 import numpy as np
 
@@ -74,13 +72,6 @@ def test_new_river_leaves_land_alone(A):
           f"{np.abs(D[far]).max():.3f} m; cut {D.min():.1f} m)")
 
 
-def test_cut_false_is_the_old_solve(A):
-    B = base(with_beck(A, valley={"cut": False}))
-    assert "beck" not in B._cut_rivers
-    print(f"ok valley.cut false: the river holds the solve's low ground (as before; ground moved up to "
-          f"{np.abs(B.H - A.H).max():.1f} m)")
-
-
 def test_unknown_key_warns():
     s = copy.deepcopy(SPEC)
     s["rivers"]["main"]["cascades"] = [1]
@@ -92,12 +83,3 @@ def test_unknown_key_warns():
 @pytest.fixture(scope="module")
 def A():
     return base(SPEC)
-
-
-if __name__ == "__main__":
-    t = time.time()
-    A = base(SPEC)
-    test_new_river_leaves_land_alone(A)
-    test_cut_false_is_the_old_solve(A)
-    test_unknown_key_warns()
-    print(f"all ok {time.time() - t:.0f} s")

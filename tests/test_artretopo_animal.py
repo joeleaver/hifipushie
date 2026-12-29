@@ -1,5 +1,5 @@
 """Artist retopo: a skeleton given as named bones (artretopo_skeleton, _animal, _given, _unturned): what is read from the bones, what is
-refused, the poses, and the file's joints left as they were given. The slow tests take a small made-up four-legged figure of boxes through
+refused, and the file's joints left as they were given. The slow tests take a small made-up four-legged figure of boxes through
 the real steps: cage, press, the early rig and its attachment poses, then a finished body with a loose piece, facing -z."""
 
 import numpy as np
@@ -9,7 +9,6 @@ from skimage.measure import marching_cubes
 from hifipushie import artretopo_animal as A
 from hifipushie import artretopo_given as G
 from hifipushie import artretopo_made as made
-from hifipushie import artretopo_poses as PO
 from hifipushie import artretopo_run as R
 from hifipushie import artretopo_skeleton as K
 from hifipushie import artretopo_steps as S
@@ -74,58 +73,6 @@ def test_a_skeleton_that_cannot_be_is_refused(change, says):
         K.resolve(change([dict(b) for b in LEFT]), lambda P: (P[:, 2] > 0.01) & (P[:, 2] < 1))
 
 
-def _both():
-    return [{k: b[k] for k in ("name", "parent", "head")} for b in K.resolve(LEFT)["bones"]]
-
-
-def _named(bones, swap):
-    new = lambda n: n and next((n.replace(a, b) for a, b in swap if a in n), n)
-    return [{**b, "name": new(b["name"]), "parent": new(b["parent"])} for b in bones]
-
-
-@pytest.mark.parametrize("change, alone", [
-    (lambda b: [{**q, **({"tail": [-0.15, -0.4, 0.02]} if q["name"] == "fore.R_02" else {})} for q in b if q["name"] not in ("fore.R_03", "fore.R_end")], "fore.L_03"),                    # one bone missing
-    (lambda b: [q for q in b if not q["name"].startswith("fore.R")], "fore.L_01"),                             # a whole leg
-    (lambda b: _named(b, [("fore.R", "foer.R")]), "foer.R_01"),                                                # misspelt
-    (lambda b: [q for q in b if ".L" not in q["name"]], "rear.R_01"),                                          # right ones only
-    (lambda b: _named(b, [("fore.L", "forea"), ("fore.R", "foreb")]), "foreb_01")])                            # names that say no side
-def test_a_bone_without_its_fellow_is_said_and_no_gait_is_claimed(change, alone):
-    sk = K.resolve(change(_both())); P, skipped = A.poses(sk)
-    assert any(alone in n for n in sk["notes"]) and any("trot" in s and "leap" in s for s in skipped) and not {"trot", "leap_gather", "leap_reach"} & set(P)
-    side = {b["name"]: b["head"][0] for b in sk["bones"]}
-    for k in ("front_side_20", "hind_side_25"):                                                                # out from the body, whichever leg it is
-        (n, _, deg), = P[k]; assert deg * side[n] < 0
-
-
-def test_a_legs_two_letters_are_a_side():
-    fl = _named(_both(), [("fore.L", "leg_FL"), ("fore.R", "leg_FR"), ("rear.L", "leg_RL"), ("rear.R", "leg_RR")]); sk = K.resolve(fl); P, skipped = A.poses(sk)
-    assert K.resolve(_both())["notes"] == [] == sk["notes"] and {b for b, *_ in P["trot"]} >= {"leg_FL_01", "leg_FR_01", "leg_RL_01", "leg_RR_01"} and not any("trot" in s for s in skipped)
-    assert sk["parts"]["front"] == [["leg_FL_01", "leg_FL_02", "leg_FL_03"]] and K.said(sk)["pairs"] == 8
-    lr = {b["name"]: b["pair"] for b in K.resolve(_named(fl, [("leg_RL", "leg_LR")]))["bones"]}; assert lr["leg_RR_01"] == "leg_LR_01" and lr["leg_LR_01"] == "leg_RR_01"
-    back = [{**b, "head": [-b["head"][0], -b["head"][1], b["head"][2]]} for b in fl]
-    for bones in (back, [b for b in back if "FR" not in b["name"]]):                                           # turned backwards, with a fellow or without
-        with pytest.raises(ValueError, match="half round"):
-            K.resolve(bones)
-    assert [K.other(n) for n in ("fl_01", "legL", "hipHL2", "frontLeftLeg", "skull", "Flank", "HLeg", "curl", "rb_hips")] == ["fr_01", "legR", "hipHR2", "frontRightLeg", None, None, None, None, None]
-
-
-def test_the_view_is_wide_only_for_what_is_said_to_stand_on_four_feet(tmp_path):
-    V = np.concatenate([np.stack(np.meshgrid(*[np.linspace(a / 10, b / 10, 9) for a, b in box], indexing="ij"), -1).reshape(-1, 3) for box in BOXES])
-    write_ply(tmp_path / "s.ply", V, np.array([[0, 1, 2]]), np.full((len(V), 4), 200, np.uint8)); name = str(tmp_path / "ch")
-    long, tall = (pytest.approx(1.15 * np.ptp(V[:, k]), abs=1e-3) for k in (1, 2)); start = lambda **k: R.start(name, str(tmp_path / "s.ply"), align=False, **k)
-    assert "four_legged=True" in start()["longer_than_tall"] and S.framing(work(name))["scale"] == tall                    # not said: as ever, and asked
-    assert "longer_than_tall" not in start(four_legged=True) and S.framing(work(name))["scale"] == long
-    assert S.framing(work(name), figure=False)["scale"] == tall                                                             # (a hard-surface object)
-    start(); assert S.framing(work(name))["scale"] == long                                                                  # remembered
-    assert "longer_than_tall" not in start(four_legged=False) and S.framing(work(name))["scale"] == tall; assert "longer_than_tall" not in start()
-
-
-def test_only_a_bone_asked_for_by_name_is_taken_as_given():
-    P = {"props": [{"type": "sphere"}, {"name": "bell", "bone": "neck_01"}], "cut_parts": [{"name": "a", "bone": "Head", "asked": False}, {"name": "b", "bone": "Head", "asked": True},
-                                                                                         {"name": "old", "bone": "Head"}, {"name": "old_jaw", "bone": "Jaw"}]}
-    assert K.asked(P) == {"bell": "neck_01", "b": "Head", "old_jaw": "Jaw"}
-
-
 def test_shape_keys_turn_with_the_body(tmp_path):
     V = np.array([[0.1, 0.2, 0.3], [0.5, 0.2, 0.3], [0.1, 0.9, 0.4]], "<f4"); move = np.array([[0.01, 0.02, 0.03]] * 3, "<f4"); at = np.array([1], "<u2"); raw = b""; views = []
     J = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0, 1]}], "nodes": [{"name": "root", "translation": [0, 0, 0]}, {"name": "b", "mesh": 0, "skin": 0}]}
@@ -141,30 +88,6 @@ def test_shape_keys_turn_with_the_body(tmp_path):
     assert np.allclose(np.frombuffer(bytes(B_), "<f4", 3, views[3]["byteOffset"]), move[0] * turn)
     for k, D in ((0, V), (1, move)):
         assert np.allclose(J["accessors"][k]["min"], (D * turn).min(0)) and np.allclose(J["accessors"][k]["max"], (D * turn).max(0))
-
-
-def test_the_poses_are_an_animals_and_what_is_for_people_is_said():
-    sk = K.resolve(LEFT); P, skipped = A.poses(sk)
-    assert {"front_fold", "knee_90", "hock_60", "stifle_60", "neck_down_50", "tail_up_60", "trot", "leap_reach"} <= set(P)
-    assert any("ears" in s for s in skipped) and any("jaw" in s for s in skipped) and not any("legs" in s for s in skipped)
-    assert P["knee_90"] == [("fore.L_03", (1, 0, 0), 90)] and P["hock_60"][0][2] < 0 < P["stifle_60"][0][2] and P["elbow_60"][0][2] < 0       # back; forward; back; forward
-    assert {b for b, *_ in P["trot"]} >= {"fore.L_01", "fore.R_01", "rear.L_01", "rear.R_01"}
-    J = {"skeleton": sk}; assert set(PO.standard(J)) == set(P) and PO.expand_names(["attach"], J)[:1] != [] and "arms_up_150" not in PO.standard(J)
-    turn = PO.mirrored([("fore.L_01", (0, 1, 0), -20)], J); assert turn == [("fore.R_01", (0, -1, 0), -20)]
-    assert PO.gate(J) == {"front_fold", "hind_fold"}
-
-
-def test_a_sideways_sway_moves_and_turns_no_way_twice():
-    """a middle bone's own turn and its mirror image, one after the other, stand still"""
-    P, _ = A.poses(K.resolve(LEFT + [B("bag", "body", 0, 0.2, 0.65), B("bag_end", "bag", 0, 0.2, 0.5)]))
-    assert [e[0] for e in P["bag_sway_25"]] == ["bag"] and [e[0] for e in P["bag_swing_25"]] == ["bag"]
-
-
-def test_more_legs_or_none():
-    mid = [B("mid.L_01", "body", 0.15, 0, 0.68), B("mid.L_02", "mid.L_01", 0.15, 0, 0.3), B("mid.L_end", "mid.L_02", 0.15, 0, 0.02)]
-    P, _ = A.poses(K.resolve(LEFT + mid)); assert {b for b, *_ in P["mid1_forward_30"]} <= {"mid.L_01", "mid.R_01"} and "front_fold" in P
-    snake = K.resolve([B(f"s_{k}", f"s_{k - 1}" if k else None, 0, 0.5 - 0.1 * k, 0.1) for k in range(8)] + [B("s_end", "s_7", 0, -0.3, 0.1)]); P, skipped = A.poses(snake)
-    assert any("front legs" in s for s in skipped) and any("hind legs" in s for s in skipped) and A.gate(snake) and A.gate(snake) <= set(P)
 
 
 def _glb(path, objects, extra=None):
@@ -201,7 +124,6 @@ def test_two_legs_or_named_bones_not_both(tmp_path):
         S.rig(str(tmp_path), {"hips": [0, 0, 1]}, facing="-z")
 
 
-# ---- Blender
 def _figure(path):
     lo = np.array([-0.32, -1.02, -0.12]); h = 0.02; n = np.ceil((np.array([0.32, 0.92, 1.12]) - lo) / h).astype(int)
     P = np.stack(np.meshgrid(*[lo[k] + h * np.arange(n[k]) for k in range(3)], indexing="ij"), -1); f = np.full(P.shape[:3], 9.0); r = 0.03

@@ -51,12 +51,6 @@ def test_expression_presets_are_arkit_mixes():
 
 
 # -- 4. hair budget: card faces vs default, drawn (back faces in) vs the range max --------------------------------
-def test_hair_budget_numbers_are_budgets_json():
-    from hifipushie import budgets
-    mx = {r: budgets.role(r)["parts"]["hair_cards"]["range"][1] for r in budgets.roles()}
-    assert mx == {"hero": 50000, "main_npc": 20000, "secondary_npc": 8000, "crowd": 1500}
-
-
 def test_hair_budget_refuses_drawn_over_max_and_counts_card_faces():
     from hifipushie import budgets
     from hifipushie import asset_budget

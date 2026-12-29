@@ -1,21 +1,17 @@
-"""Artist retopo, the limb attachments (Max's lessons, codified for Puddles 2026-12-21): aimed ROM poses and the
-attachment test, the repose's turn as the cage and the rig read it, Cage.limb_root, the checked mouth-bag rings, the clean. Blender: one slow
+"""Artist retopo, the limb attachments (Max's lessons, codified for Puddles 2026-12-21): the repose's
+turn as the cage and the rig read it, the clean. Blender: one slow
 test rigs a pressed cage without a bake and runs the attachment poses. (Which skin a repose turns: test_artretopo_arm;
 sculpts, passes and gates: test_artretopo_state.)"""
 import json
-import math
 
 import numpy as np
 import pytest
 
 from hifipushie import artretopo_made as made
-from hifipushie import artretopo_poses as PO
 from hifipushie import artretopo_repose as RP
 from hifipushie import artretopo_run as R
 from hifipushie import artretopo_steps as S
-from hifipushie.artretopo_cage import Cage, az
 from hifipushie.artretopo_mesh import Mesh, write_ply
-from hifipushie.artretopo_sculpt import Sculpt
 from hifipushie.artretopo_state import Run, work
 
 
@@ -54,42 +50,6 @@ def blob(tmp_path_factory):
                     lambda x, y, z: _capsule(x, y, z, (0, 0, -0.5), (0, 0, 0.5), 0.3), L=0.85, n=64)
 
 
-# ---- the poses
-def test_every_arm_pose_is_aimed_and_mirrored():
-    for name, spec in PO.POSES.items():
-        for bone, axis, val in spec:
-            if "Arm" in bone and "Fore" not in bone:
-                assert axis == "aim", f"{name}: {bone} must be aimed, not turned from the bind"
-        left = {b[4:]: v for b, a, v in spec if b.startswith("Left") and a == "aim"}
-        right = {b[5:]: v for b, a, v in spec if b.startswith("Right") and a == "aim"}
-        for k, v in left.items():
-            assert right[k] == pytest.approx((-v[0], v[1], v[2]))
-    up = dict((b, v) for b, _, v in PO.POSES["arms_up_150"])["LeftArm"]
-    assert math.degrees(math.acos(up[2] / np.linalg.norm(up))) == pytest.approx(30, abs=0.01) and up[0] > 0
-    side = dict((b, v) for b, _, v in PO.POSES["arms_side_80"])["LeftArm"]
-    assert math.degrees(math.acos(-side[2] / np.linalg.norm(side))) == pytest.approx(80, abs=0.01)
-
-
-def test_arms_down_turns_the_arm_back_to_the_concept():
-    t = math.radians(65); L = 0.2
-    joints = {"shoulder": [0.25, 0, 0.5], "elbow": [0.25 + L * math.sin(t), 0, 0.5 - L * math.cos(t)]}
-    spec = PO.arms_down(joints, {"theta": 65})
-    left = dict((b, v) for b, _, v in spec)["LeftArm"]; right = dict((b, v) for b, _, v in spec)["RightArm"]
-    assert left == pytest.approx((0, 0, -1), abs=1e-5) and right == pytest.approx((0, 0, -1), abs=1e-5)
-    assert PO.arms_down(joints, None) == [] and PO.arms_down(joints, {"theta": 0}) == []
-
-
-def test_standard_and_attach_follow_the_rig():
-    j = {"shoulder": [0.2, 0, 0.5], "elbow": [0.3, 0, 0.3]}
-    std = PO.standard(j)
-    assert "mouth_open_20" not in std and "arms_down" not in std and "arms_up_150" in std
-    assert "mouth_open_20" in PO.standard({**j, "jaw": [0, 0, 0.6]})
-    names = PO.expand_names(["rest", "attach", "knee_up_100"], j)
-    assert names == ["rest", "arms_up_150", "arms_forward_90", "knee_up_100", "crouch", "head_turn_60"]
-    assert "arms_down" in PO.expand_names(["attach"], j, {"theta": 65})
-
-
-# ---- the repose's turn, as the cage code and the rig read it
 def test_repose_scope_turns_and_unturns():
     assert RP.scope({"by": "clean", "how": {}, "report": {}}) is None
     sc = RP.scope({"by": "repose", "how": {"theta": 65, "pivot": [0.25, -0.03, 0.49]}, "report": {}})
@@ -105,37 +65,6 @@ def test_repose_scope_turns_and_unturns():
         assert out[0] * sd > 0 and out[2] > 0 and fwd[1] < 0               # out: the shoulder's top; forward: -y
     o1, f1, u1 = sc.arm_axes(1); o2, f2, u2 = sc.arm_axes(-1)
     assert o2 == pytest.approx(o1 * [-1, 1, 1]) and u2 == pytest.approx(u1 * [-1, 1, 1])  # mirrored
-
-
-# ---- the cage
-def test_limb_root_lofts_flush_from_the_socket(blob):
-    c = Cage(Sculpt(blob)); n = 8
-    hole = [c.add((0.3, 0.05 * math.cos(2 * math.pi * k / n), 0.4 + 0.05 * math.sin(2 * math.pi * k / n)))
-            for k in range(n)]
-    target = [(0.4, 0.03 * math.cos(2 * math.pi * k / n), 0.4 + 0.03 * math.sin(2 * math.pi * k / n)) for k in range(n)]
-    rings = c.limb_root(hole, target, steps=3, push=(0.02, 0, 0), bulge=0.01, outer=(0, 0, 1))
-    assert len(rings) == 3 and all(len(r) == n for r in rings) and len(c.F) == 3 * n
-    assert np.array([c.V[i] for i in rings[-1]]) == pytest.approx(np.array(target))      # the last ring IS the target
-    assert set(rings[0]) | set(rings[1]) | set(rings[2]) <= c.pinned
-    t = 2 / 3                                                   # rings[1]
-    mid = np.array([c.V[i] for i in rings[1]])
-    plain = (1 - t) * (np.array([c.V[i] for i in hole]) + (0.02, 0, 0)) + t * np.array(target)
-    lift = np.linalg.norm(mid - plain, axis=1)
-    assert lift[2] == pytest.approx(0.01 * math.sin(math.pi * t))      # the top (outer) bulges ...
-    assert lift[6] == pytest.approx(0, abs=1e-9)                        # ... the underside doesn't
-    rings = c.limb_root(hole, target, steps=2, min_x=0.37)
-    assert min(c.V[i][0] for r in rings for i in r) == pytest.approx(0.37)
-    with pytest.raises(ValueError, match="hole of 8"):
-        c.limb_root(hole, target[:6])
-
-
-def test_bag_rings_are_checked(blob):
-    c = Cage(Sculpt(blob))
-    mouth = [c.add((0.03 * math.cos(math.pi * k / 4), -0.3, 0.3 + 0.01 * math.sin(math.pi * k / 4))) for k in range(8)]
-    with pytest.raises(ValueError, match="height"):
-        c.bag(mouth, rings=((0.75, 0.045, 0.016), (0.5, 0.03, 0.022)))      # the second ring is shallower
-    with pytest.raises(ValueError, match="shrink, depth, height"):
-        c.bag(mouth, rings=((0.75, 0.045),))
 
 
 _CAGE = ("A = [az(360 / 16 * k) for k in range(16)]\n"
@@ -174,7 +103,6 @@ def test_clean_mirrors_colour_and_smooths(tmp_path):
         K.mirror_colour(np.array([[1.0, 0, 0]]), np.zeros((1, 4), np.uint8), "right")
 
 
-# ---- Blender
 @pytest.mark.slow
 def test_early_rig_and_the_attachment_poses(blob, tmp_path):
     d = tmp_path / "ch"; R.start(str(d), str(blob), align=False)

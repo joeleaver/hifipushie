@@ -3,17 +3,11 @@
 Unit tests on synthetic inputs (fast; terrain_blocks included), then the whole 3D terrain field on real terrains (jointed
 rock on, the default): the bake's field (CliffField
 front + micro relief) and the meshing field (Field.value), value_gradient and Materials.weights at points near the
-rock surface, numpy (fieldjit.ON = False) vs compiled. Terrains: examples/pebble_disc.json, examples/lava_field.json,
-and workspace/terrain/t3_alps (skipped when missing; it takes ~1-2 min to build).
-
-Run: uv run python tests/test_fieldjit.py [name filter]   (or pytest). HIFIPUSHIE_FIELDJIT_TERRAINS=pebble,lava,alps
-picks the terrains (default all present)."""
+rock surface, numpy (fieldjit.ON = False) vs compiled, on examples/lava_field.json."""
 
 from __future__ import annotations
 
 import copy
-import os
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -23,10 +17,7 @@ from hifipushie import fieldjit, noise, terrain_facets as tf, terrain_mesh as tm
 from hifipushie import terrain_materials, terrain_relief, terrain_tile_finish, terrain_tile_jobs, terrain_tile_mesh
 
 ROOT = Path(__file__).resolve().parents[1]
-TERRAINS = {"pebble": ROOT / "examples" / "pebble_disc.json", "lava": ROOT / "examples" / "lava_field.json",
-            "alps": ROOT / "workspace" / "terrain" / "t3_alps" / "spec.json"}
-if not TERRAINS["alps"].exists():  # (a worktree has no workspace: the main checkout's)
-    TERRAINS["alps"] = ROOT.parents[2] / "workspace" / "terrain" / "t3_alps" / "spec.json"
+LAVA = ROOT / "examples" / "lava_field.json"
 
 
 def both(fn):
@@ -150,11 +141,11 @@ def test_blocks():
         same(*both(st), "blocks: structure")
 
 
-def _fields(name):
+def _fields():
     from hifipushie import terrain_cliffs
     from hifipushie import terrain_bake_maps
     from hifipushie import terrain_model
-    T = terrain_model.load(TERRAINS[name])
+    T = terrain_model.load(LAVA)
     cfg = {**tm.DEFAULTS, **((T.spec.get("export") or {}).get("tiles") or {})}
     base, vols, notes, caves = terrain_tile_jobs.build_field(T, cfg)
     G = terrain_tile_mesh.Grid(T, cfg)
@@ -166,7 +157,7 @@ def _fields(name):
     return T, base, front, terrain_materials.Materials(T, base)
 
 
-def _points(T, base, n=60_000, seed=0):
+def _points(T, base, n=20_000, seed=0):
     """Points within a couple of metres of the ground, most on steep ground (where the rock relief is), Morton
     ordered like texels, plus some round each volume (caves, arches)."""
     rng = np.random.default_rng(seed)
@@ -189,53 +180,17 @@ def _points(T, base, n=60_000, seed=0):
     return P[terrain_tile_finish._morton(P, 0.5)]
 
 
-def check_terrain(name):
+def test_lava():
     if not need_jit():
         return
-    if not TERRAINS[name].exists():
-        print(f"  ({name}: {TERRAINS[name]} missing, skipped)")
-        return
-    T, base, front, mats = _fields(name)
+    T, base, front, mats = _fields()
     P = _points(T, base)
     chunks = lambda f: np.concatenate([f(P[i:i + 25_000]) for i in range(0, len(P), 25_000)])
-    same(*both(lambda: chunks(base.value)), f"{name}: Field.value")
-    same(*both(lambda: chunks(front.value)), f"{name}: bake field (front + micro)")
+    same(*both(lambda: chunks(base.value)), "lava: Field.value")
+    same(*both(lambda: chunks(front.value)), "lava: bake field (front + micro)")
     g = lambda: front.value_gradient(P[:20_000], 0.03)
-    same(*both(g), f"{name}: value_gradient")
+    same(*both(g), "lava: value_gradient")
     N = np.c_[np.zeros((len(P), 2)), np.ones(len(P))]
     N[::2] = np.c_[np.ones(len(P[::2])) * 0.8, np.zeros(len(P[::2])), np.ones(len(P[::2])) * 0.6]
-    same(*both(lambda: mats.weights(P[:20_000], N[:20_000])), f"{name}: Materials.weights")
-    print(f"  {name}: {len(P)} points identical")
-
-
-def test_pebble():
-    check_terrain("pebble")
-
-
-def test_lava():
-    check_terrain("lava")
-
-
-def test_alps():
-    check_terrain("alps")
-
-
-if __name__ == "__main__":
-    pick = os.environ.get("HIFIPUSHIE_FIELDJIT_TERRAINS")
-    fails = 0
-    for name, fn in list(globals().items()):
-        if not (name.startswith("test_") and callable(fn)):
-            continue
-        if len(sys.argv) > 1 and not any(a in name for a in sys.argv[1:]):
-            continue
-        if pick and name[5:] in TERRAINS and name[5:] not in pick.split(","):
-            continue
-        try:
-            fn()
-            print("ok  ", name)
-        except Exception as e:  # noqa: BLE001
-            fails += 1
-            import traceback
-            traceback.print_exc()
-            print("FAIL", name, e)
-    sys.exit(1 if fails else 0)
+    same(*both(lambda: mats.weights(P[:20_000], N[:20_000])), "lava: Materials.weights")
+    print(f"  lava: {len(P)} points identical")

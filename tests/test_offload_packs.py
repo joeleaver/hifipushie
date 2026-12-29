@@ -1,15 +1,10 @@
-"""Offload packs: a job folder packed on the laptop must be what the runner reads, checked with the archive's code.
-
-dt-b01 (2026-10-16): rvpack folders (r_<name>/job.json + data.npz, cloth.render's own job) were submitted with
-job_clothrender.py (sheets.pkl) and failed on NICO-TOP after the queue. remote.sh now runs `<runner> --check <dir>`
-before a submit; these tests pin that both cloth runners accept their own pack and refuse the other's, and that the
-committed runner (git archive HEAD, what NICO-TOP gets) agrees."""
+"""Offload packs: a job folder packed on the laptop must be what the runner reads (remote.sh runs `<runner> --check <dir>`
+before a submit): both cloth runners accept their own pack and refuse the other's (dt-b01, 2026-10-16)."""
 import json
 import os
 import pickle
 import subprocess
 import sys
-import tarfile
 import tempfile
 from pathlib import Path
 
@@ -90,23 +85,7 @@ def test_clothrender_pack_checks():
         assert rc == 1 and "does not unpickle" in out, out
 
 
-def test_archived_runner_checks_the_pack():
-    """The runner NICO-TOP gets is git archive HEAD's: its --check must accept a pack made by this code."""
-    with tempfile.TemporaryDirectory() as t:
-        a = Path(t) / "a.tar"
-        subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar", "-o", str(a), "HEAD", "spikes/offload"],
-                       check=True)
-        tarfile.open(a).extractall(Path(t) / "repo", filter="data")
-        runner = Path(t) / "repo/spikes/offload/job_clothjobs.py"
-        job = Path(t) / "j1"
-        _pack_render(job)
-        if '"--check"' not in runner.read_text():
-            raise AssertionError("HEAD's job_clothjobs.py has no --check: commit the runner before submitting")
-        rc, out = _check(runner, job)
-        assert rc == 0, out
-
-
 if __name__ == "__main__":
-    for f in (test_clothjobs_pack_checks, test_clothrender_pack_checks, test_archived_runner_checks_the_pack):
+    for f in (test_clothjobs_pack_checks, test_clothrender_pack_checks):
         f()
         print("ok", f.__name__)

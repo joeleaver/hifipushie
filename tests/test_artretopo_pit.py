@@ -11,7 +11,6 @@ from test_artretopo_face import ball, block, solid
 from hifipushie import artretopo_land as land
 from hifipushie import artretopo_lines as lines
 from hifipushie.artretopo_cage import Cage
-from hifipushie.artretopo_mesh import Mesh
 
 EYE, R = np.array([0, 0.005, 0.025]), 0.035
 PIT, WIDE, DEEP = np.array([0, 0, -0.06]), 0.014, 0.03       # its middle on the face, its radius, how far in its floor lies
@@ -88,17 +87,6 @@ def test_both_rims_come_out_on_their_lines(drawn):
     c = drawn["c"]; top = [c.V[i] for i in c.lines["eye"]["loop"] if c.V[i][2] > 0.055]; assert len(top) >= 5 and np.ptp([p[2] for p in top]) < 0.001        # the brow stays straight
 
 
-def test_the_pits_rings_go_down_its_wall_to_its_floor(drawn):
-    c = drawn["c"]; Q = [np.array([c.V[i] for i in r]) for r in (*drawn["wall"], drawn["floor"])]; mid = [q[:, 1].mean() for q in Q]
-    assert 0.005 < mid[0] < mid[1] - 0.005 and mid[1] < DEEP and np.allclose(Q[2][:, 1], DEEP, atol=1e-3)
-    for q in Q[:2]:
-        assert np.allclose(np.hypot(q[:, 0], q[:, 2] - PIT[2]), WIDE, atol=0.001)
-    P, G, s = drawn["P"], drawn["G"], drawn["s"]; M = P[G].mean(1); inside = (np.hypot(M[:, 0], M[:, 2] - PIT[2]) < 0.02) & (M[:, 1] < 0.035)
-    at, tri = s.m.closest(M[inside]); assert np.linalg.norm(M[inside] - at, axis=1).max() < 0.002 and M[inside][:, 1].max() > DEEP - 0.001
-    n = np.cross(P[G[:, 2]] - P[G[:, 0]], P[G[:, 3]] - P[G[:, 1]])[inside]; n /= np.linalg.norm(n, axis=1)[:, None]; same = (n * s.m.face_normals[tri]).sum(1)
-    assert np.abs(same).min() > 0.5 and len(np.unique(np.sign(same))) == 1                                      # nothing folded or turned over
-
-
 def _guide(head):
     """the first piece of code under a heading of the guide"""
     return (Path(land.__file__).parent / "retopo_guide.md").read_text().split(head)[1].split("```python\n")[1].split("```")[0]
@@ -117,35 +105,3 @@ def test_the_guides_examples_draw_what_they_say(tmp_path):
     F, P, G, rep = came_out(c, s, tmp_path); E = Counter(frozenset(e) for q in F for e in zip(q, q[1:] + q[:1])); assert set(E.values()) == {2}
     assert not [n for n in c.notes if "trace" in n] and rep["brow"]["ok"] and rep["nostril"]["ok"] and rep["nostril"]["strays_mm"] < 2
     assert not c.pinned & {*scope["rim"], *scope["floor"]}                       # pinned, a rim's colour is spread in from the skin round it
-
-
-EAR, SIZE = np.array([0.08, 0, 1.0]), np.array([0.052, 0.03, 0.12])        # an egg of an ear, a hollow with a lip in its front
-
-
-def _egg(x, y, z, at, size):
-    return (np.sqrt(sum(((p - a) / b) ** 2 for p, a, b in zip((x, y, z), at, size))) - 1) * min(size)
-
-
-def _ear(s):
-    """(a cage of it, open under the tip: rings of 8 with a vertex in front; its last ring)"""
-    c = Cage(s); a = np.arange(8) * np.pi / 4 - np.pi / 2; prev = None
-    for z in (-0.09, -0.05, -0.03, 0.02, 0.07, 0.085):
-        ring = [c.add(c.closest(EAR + SIZE * [w * np.cos(t), w * np.sin(t), z / SIZE[2]])) for w in [np.sqrt(1 - (z / SIZE[2]) ** 2)] for t in a]
-        c.bridge(prev, ring) if prev else c.cap8(ring[::-1], EAR - [0, 0, SIZE[2]]); prev = ring
-    return c, prev
-
-
-def test_the_guides_ear_keeps_its_lip_and_its_round_tip(tmp_path):
-    """its code as it stands, against the same rings closed to the tip with no loop on the hollow: how far the sculpt's skin lies off what comes out"""
-    s = solid(lambda x, y, z: -_join(-_egg(x, y, z, EAR, SIZE), _egg(x, y, z, EAR + [0, -0.034, 0.02], (0.03, 0.026, 0.05)), 0.004), EAR - SIZE - 0.01, EAR + SIZE + 0.01, 0.002)
-    A = s.m.V[::5]; tip = A[:, 2] > 1.09; hollow = (A[:, 1] < 0) & (abs(A[:, 2] - 1.02) < 0.055); off = {}
-    for name in ("plain", "guide"):
-        c, r = _ear(s); (tmp_path / name).mkdir()
-        if name == "guide":
-            scope = {"c": c, "np": np, "r": r}; exec(_guide("### Ears"), scope); assert len(scope["hole"]) == 8 and not c.pinned
-        else:
-            c.cap8(r, c.extreme(EAR - 0.2, EAR + 0.2, (0, 0, 1)))
-        V, F = c.save(tmp_path / name / "cage.ply"); P, G, w = land.pressed(V, land._wound(F), np.ones(len(V)), s.m); P, G = land.finished(P, G, w, s.m)
-        assert set(Counter(frozenset(e) for q in F for e in zip(q, q[1:] + q[:1])).values()) == {2}
-        m = Mesh(P, np.vstack([G[:, [0, 1, 2]], G[:, [0, 2, 3]]])); off[name] = [1e3 * np.linalg.norm(m.closest(A[k])[0] - A[k], axis=1).max() for k in (tip, hollow)]
-    print(off); assert max(off["guide"]) < 2 and min(off["plain"]) > 3

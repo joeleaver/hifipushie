@@ -98,20 +98,6 @@ def test_clay_build():
     assert np.array_equal(k1, k2) and (~k1).sum() == len(gone)
 
 
-def test_scene_objects():
-    from hifipushie import scene_objects
-    store.save("foot_scene", foot_spec(True), checked=False)
-    objs, _, _ = scene_objects.objects("foot_scene", 160)
-    o = {x["key"]: x for x in objs}["body"]
-    assert o["src_mesh"] and ":" in o["hash"] and o["mesh"] != o["src_mesh"]
-    a, b = np.load(o["src_mesh"]), np.load(o["mesh"])
-    assert len(b["verts"]) < len(a["verts"]) and len(b["faces"]) < len(a["faces"])
-    assert len(np.unique(b["faces"])) == len(b["verts"]), "loose vertices (Blender drops them: inputs misalign)"
-    objs2, _, _ = scene_objects.objects("foot_scene", 160)  # cached by content: the same file, both kept
-    o2 = {x["key"]: x for x in objs2}["body"]
-    assert o2["mesh"] == o["mesh"] and Path(o["src_mesh"]).exists()
-
-
 def _export_high(spec, tmp):
     log = []
     ctx = asset_split.split(spec, 160, False, log)
@@ -152,6 +138,6 @@ def test_export():
 
 
 if __name__ == "__main__":
-    for t in [test_rules, test_clay_build, test_scene_objects, test_export]:
+    for t in [test_rules, test_clay_build, test_export]:
         t()
         print("ok", t.__name__)

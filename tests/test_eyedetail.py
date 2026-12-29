@@ -51,16 +51,6 @@ def _eye_head(r=0.012, hole=(0.010, 0.005), y0=-0.0125):
             "eye_r": r, "forward": np.array([0, -1.0, 0]), "tree": cKDTree(V)}
 
 
-def test_lid_lines_find_the_hole():
-    head = _eye_head()
-    head["eyes"] = [np.array([0.0, 0.0, 0.0])]
-    L = lashes.lid_lines(head)[0]
-    top = L["o2"][1] + L["rho"][np.argmax(L["dirs"] @ L["up"])]
-    width = np.ptp(L["o2"][0] + (L["dirs"] @ L["side"]) * L["rho"])
-    assert abs(top - 0.005) < 0.0006, top
-    assert abs(width - 0.020) < 0.0012, width
-
-
 def test_lashes_build():
     head = _eye_head()
     head["eyes"] = [np.array([0.0, 0.0, 0.0])]
@@ -118,12 +108,6 @@ def test_clear_cornea():
     d = base_implied.part_defs({"base": b, "parts": {"eyes_cornea": {"roughness": 0.05}}})
     assert d["eyes_cornea"]["transmission"] == 1.0 and d["eyes_cornea"]["roughness"] == 0.05
     assert base_implied.implied_parts({"base": {"eyes": "eyes", "cornea": True}}) == {"eyes": {"voxel": base.EYE_PART_VOXEL}}   # (only the eyes' own fine voxel)
-
-
-def test_lashes_default_and_off():
-    assert lashes.wanted({"base": {"body": {"source": "human"}, "head": {"seed": 1}}}) is not None
-    assert lashes.wanted({"base": {"body": {"source": "human"}, "head": {"seed": 1}, "lashes": False}}) is None
-    assert lashes.wanted({"base": {"template": "male_stylized"}}) is None
 
 
 if __name__ == "__main__":

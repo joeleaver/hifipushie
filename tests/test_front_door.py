@@ -56,10 +56,3 @@ def test_a_save_and_a_look_of_a_creature_say_what_is_next():
     none, some = next_steps.after_model_look("owl", False), next_steps.after_model_look("owl", True)
     assert none.startswith("next:") and "fit_concept_camera" in none and "set_plan" in none
     assert some.startswith('next: check("owl")') and "review_view" in some
-
-
-def test_the_tools_put_those_lines_last():
-    """put_model, edit_model and look end with the line (the server's instructions promise a next: on every tool)."""
-    src = (Path(specmod.__file__).parent / "tools_model.py").read_text()
-    assert src.count("+ _join_lines(name, joins) + _next_save(name, ") == 2
-    assert "next_steps.after_model_look(name, _has_reference(name, sp_))" in src

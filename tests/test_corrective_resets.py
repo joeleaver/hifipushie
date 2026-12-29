@@ -6,7 +6,6 @@ import ast
 import sys
 from pathlib import Path
 
-from hifipushie import correctives
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "hifipushie"
 FILES = ["blender_game.py", "blender_asset.py"]
@@ -51,14 +50,7 @@ def test_resets_skip_correctives():
     assert not bad, "shape-key resets that would zero pose correctives: " + ", ".join(bad)
 
 
-def test_corrective_names_use_prefix():
-    # correctives.py names its keys corr_<Side><Joint>_<motion><deg>; the guards above test that prefix
-    assert f'f"{PREFIX}' in (SRC / "correctives.py").read_text()
-    assert correctives is not None
-
-
 if __name__ == "__main__":
     test_resets_skip_correctives()
-    test_corrective_names_use_prefix()
     print("ok")
     sys.exit(0)

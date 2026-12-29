@@ -53,25 +53,3 @@ def test_reads_the_gaps_that_were_made():
     assert [r["measure"] for r in res["gaps"][:4]] != [], res["gaps"][0]
     assert set(r["measure"] for r in res["gaps"][:5]) >= {"pupils_apart", "chin_forward"}
     assert '"mm:pupils_apart": +' in face_ruler_orbit.text(res["gaps"])
-
-
-def test_a_measure_the_pictures_do_not_show_is_not_read():
-    cA, cB, _ = _pair()
-    res = face_ruler_solve.read(fr.gnm_head(cA), _views(cB, kinds=("front",), hair=True))
-    got = {r["measure"]: r for r in res["gaps"]}
-    assert got["pupils_apart"]["read"] > 0.9 and abs(got["pupils_apart"]["gap"] - 4.0) < 0.5
-    assert got["tip_forward"]["read"] < 0.5 and got["skull_back"]["err"] > 3.0     # a front picture: no profile in it
-    assert "NOT READ" in face_ruler_orbit.text(res["gaps"])
-
-
-def test_a_fitted_camera_costs_the_absolute_sizes():
-    """With each picture's shift / scale / roll left free the posterior error of a width grows; a local profile step
-    (the lower lip against the upper) stays readable."""
-    cA, cB, _ = _pair()
-    head, views = fr.gnm_head(cA), _views(cB)
-    obs = face_ruler_solve.observe(head, views)
-    a = {r["measure"]: r for r in face_ruler_solve.solve(obs, head, views=views)["gaps"]}
-    b = {r["measure"]: r for r in face_ruler_solve.solve(obs, head, views=views, cam_sd=fr.CAM_SD)["gaps"]}
-    assert b["pupils_apart"]["err"] > 1.5 * a["pupils_apart"]["err"]
-    assert b["skull_back"]["err"] > 1.3 * a["skull_back"]["err"]
-    assert b["lower_lip_forward"]["err"] < 1.0

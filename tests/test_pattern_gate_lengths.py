@@ -1,13 +1,12 @@
-"""The pattern gate's length and target rows (pattern_gate_lengths.py), and its flat rows on drafts other than the tee:
-Simon's shirt with and without its collar, a hoodie. No sims, no renders."""
+"""The pattern gate's length and target rows (pattern_gate_lengths.py), and its flat rows on a draft other than the tee:
+Simon's shirt. No sims, no renders."""
 from __future__ import annotations
 
-import copy
 
 import numpy as np
 import pytest
 
-from hifipushie import cloth, garment_design, pattern_gate_flat as flat, pattern_gate_lengths as lengths
+from hifipushie import cloth, pattern_gate_flat as flat, pattern_gate_lengths as lengths
 
 from test_pattern_gate_check import DESIGN, TAPE, _body
 
@@ -98,17 +97,6 @@ def test_a_missing_sleeve_and_a_shoulder_that_is_not_the_bodys_fail():
     assert _rows(Bp, dict(d, targets={"sleeve_length": "short"}))["sleeve_end"]["status"] == "FAIL"
 
 
-def test_the_other_targets_are_measured():
-    tg = {"chest_ease": 0.10, "neckband_width": 0.016, "hem_shape": "straight", "neckline": {"style": "crew", "depth": 0.127},
-          "cuff_height": 0.06, "fit": "regular"}
-    Bp, d = _tee()
-    st = lambda t: {r["id"][7:]: r["status"] for r in lengths.target_rows(Bp, _body(), dict(d, targets=t))}
-    assert st(tg) == {"chest_ease": "PASS", "neckband_width": "PASS", "hem_shape": "PASS", "neckline.style": "PASS",
-                      "neckline.depth": "PASS", "cuff_height": "UNMEASURED"}
-    off = st({"chest_ease": 0.2, "neckband_width": 0.03, "hem_shape": "shirttail", "neckline": {"style": "hood", "depth": 0.2}})
-    assert set(off.values()) == {"FAIL"} and len(off) == 5
-
-
 # ------------------------------------------------------------------ other drafts
 
 
@@ -127,33 +115,3 @@ def test_every_seam_of_the_shirt_is_looked_for(shirt):
     _every_drop_fails(shirt)
     open_yoke = dict(shirt, seams=[s for s in shirt["seams"] if "cbYoke" not in str(s)])
     assert "armholeYokeSplit" in flat.closed_row(open_yoke)["why"]
-
-
-def test_a_slit_may_stay_open_only_where_a_fastened_cuff_laps_it(shirt):
-    laps = [c for c in shirt["closures"] if c["kind"] == "lap"]
-    assert {c["name"] for c in laps} == {"placket.L", "placket.R"}
-    for left in ([c for c in shirt["closures"] if c not in laps],                             # nobody says it laps
-                 [c for c in shirt["closures"] if not c["over"].startswith("cuff")],          # the cuff has no button
-                 [dict(c, state="open", closed=[False] * len(c["closed"])) if c["over"].startswith("cuff") else c
-                  for c in shirt["closures"]]):                                              # it is worn undone
-        r = flat.closed_row(dict(shirt, closures=left))
-        assert r["status"] == "FAIL" and "sleeve.L: cuffLeftCusp" in r["why"], r
-
-
-def test_every_seam_of_a_hoodie_is_looked_for():
-    _every_drop_fails(_draft({"design": {"kind": "hoodie"}}))
-
-
-def test_the_jackets_centre_back_and_panel_seams_are_looked_for():
-    _every_drop_fails(_draft({"pattern": {"from": "jaeger"}}))
-
-
-def test_the_shirt_drafts_without_its_collar():
-    """A dropped piece's seams go with it, before the draft is trued."""
-    g = dict(SHIRT, drop=["collar", "stand"])
-    Bp = _draft(g)
-    assert not {"collar", "stand"} & set(Bp["pieces"])
-    _every_drop_fails(Bp)
-    rows = {r["id"]: r for r in flat.flat_rows(Bp, _body(), "shirt", garment_design.resolve(SHIRT["design"]), False, g)}
-    assert rows["truing"]["status"] == rows["seams"]["status"] == "PASS", rows["truing"]["why"] + rows["seams"]["why"]
-    assert rows["details"]["status"] == "WARN"

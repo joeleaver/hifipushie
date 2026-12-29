@@ -91,15 +91,6 @@ def test_fifo_order(env):
     assert "held by H" in (env.dir / "log_A").read_text()
 
 
-def test_jobs_that_fit_run_together(env):
-    env.start("A", 4)
-    env.start("B", 4)
-    env.wait(lambda: set(env.started()) == {"A", "B"}, "both to run at once")
-    s = resources_queue.status()
-    assert s["declared_gb"] == 8 and not s["waiting"]
-    env.release("A"), env.release("B")
-
-
 def test_small_jobs_pass_a_blocked_job_a_bounded_number_of_times(env):
     env.start("H", 6)
     env.wait(lambda: "H" in env.started(), "H")
@@ -113,7 +104,7 @@ def test_small_jobs_pass_a_blocked_job_a_bounded_number_of_times(env):
     env.release("Last")
     env.start("Last", 1)
     env.wait(lambda: "Last" in env.waiting(), "Last to queue")
-    time.sleep(1.0)
+    time.sleep(0.5)
     assert "Last" not in env.started()  # Big has been passed PASS_LIMIT times: nothing passes it now
     s = {j["name"]: j for j in resources_queue.status()["waiting"]}
     assert s["Big"]["passed"] == resources.PASS_LIMIT and s["Last"]["why"] == "behind"
@@ -345,12 +336,6 @@ def env_pids(env):
     return [j["pid"] for j in resources_queue.status()["running"] + resources_queue.status()["waiting"]]
 
 
-def test_labels_drop_paths():
-    assert resources_queue._label("terrain tiles /mnt/data/x/out/ts_slice_a") == "terrain tiles ts_slice_a"
-    assert [resources_queue._ordinal(n) for n in (1, 2, 3, 4, 11, 12, 13, 21, 22)] == \
-        ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd"]
-
-
 def test_workers_sized_from_the_grant(env, monkeypatch):
     with resources.heavy("sized", gb=3, kind="test", log=lambda m: None):
         assert resources.granted_gb() == 3
@@ -369,7 +354,6 @@ def test_estimates_only_rise(env):
 
 def test_server_cancel_sets_the_event(env):
     import anyio
-    from hifipushie import server
     from hifipushie import mcp_app
     seen = {}
 

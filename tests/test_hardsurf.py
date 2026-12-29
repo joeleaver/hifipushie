@@ -1,5 +1,4 @@
 """Hard surface from the point cloud: the fitters recover known shapes from synthetic closed sculpts."""
-import json
 import math
 
 import numpy as np
@@ -8,7 +7,6 @@ import pytest
 from hifipushie.artretopo_mesh import Mesh
 from hifipushie.hardsurf_solid import Solid
 from hifipushie import hardsurf_fit as F
-from hifipushie import hardsurf_frame as FR
 from hifipushie import hardsurf_parts as P
 
 
@@ -46,15 +44,6 @@ def merge(*ms):
 STEP = [(0.0, 0), (0.0, 0.10), (0.20, 0.10), (0.20, 0.06), (0.35, 0.06), (0.35, 0)]      # a stepped post
 
 
-def test_solid_volume_of_a_sphere():
-    prof = [(math.cos(a) * 0.2, math.sin(a) * 0.2) for a in np.linspace(math.pi, 0, 40)]
-    prof[0] = (-0.2, 0); prof[-1] = (0.2, 0)
-    S = Solid(lathe_mesh(prof), step=0.004)
-    vol = S.occ.sum() * S.step ** 3
-    assert S.odd_columns == 0
-    assert abs(vol - 4 / 3 * math.pi * 0.2 ** 3) / (4 / 3 * math.pi * 0.2 ** 3) < 0.03
-
-
 def test_turned_recovers_a_stepped_profile_and_ignores_a_touching_bar():
     post = lathe_mesh(STEP)
     bar = lathe_mesh([(0, 0), (0, 0.015), (0.5, 0.015), (0.5, 0)], origin=(-0.25, 0.09, 0.28), axis=(1, 0, 0))   # touches at one side
@@ -73,59 +62,6 @@ def test_turned_recovers_a_stepped_profile_and_ignores_a_touching_bar():
     assert abs(pr[:, 0].max() - 0.35) < 0.005
     d = F.turned(S, "post", (0, 0, 0), (0, 0, 1), -0.02, 0.37, 0.15, step=0.002, angles=48)
     assert "warning" not in d and P.validate(d)
-
-
-def test_turned_traces_a_round_cup_and_warns_on_a_part_that_isnt_round():
-    cup = lathe_mesh([(0, 0), (0, 0.10), (0.15, 0.10), (0.15, 0.094), (0.006, 0.094), (0.006, 0)])  # 6 mm wall
-    d = F.turned(Solid(cup, step=0.003), "cup", (0, 0, 0), (0, 0, 1), -0.01, 0.16, 0.13, step=0.003, angles=36)
-    assert "warning" not in d and any(abs(r - 0.094) < 0.004 for t, r in d["profile"])         # the inside wall traced
-    cyl = lathe_mesh([(0, 0), (0, 0.15), (0.3, 0.15), (0.3, 0)])
-    ell = Mesh(cyl.V * [1, 0.5, 1], cyl.F, weld=False)                                            # 2:1 ellipse
-    d = F.turned(Solid(ell, step=0.003), "ell", (0, 0, 0), (0, 0, 1), -0.01, 0.31, 0.2, step=0.003, angles=36)
-    assert "warning" in d
-
-
-def test_trace_tube_follows_a_bar_and_measures_it():
-    bar = lathe_mesh([(0, 0), (0, 0.02), (0.6, 0.02), (0.6, 0)], origin=(-0.3, 0, 0.1), axis=(1, 0, 0))
-    S = Solid(bar, step=0.002)
-    pts, r = F.trace_tube(S, (-0.2, 0.0, 0.1), (1, 0, 0), step=0.02)
-    assert abs(r - 0.02) < 0.003 and len(pts) > 10
-    assert np.abs(pts[:, 1:] - [0, 0.1]).max() < 0.003
-
-
-def test_sweep_rounds_its_ends_and_blends_a_side_profile():
-    prof = [(0, 0), (0.4, 0), (0.4, 0.1), (0, 0.1)]
-    side = [(0, 0), (0.4, 0), (0.4, 0.16), (0, 0.16)]
-    R_ = F.sweep_rings(prof, -0.2, 0.2, n=32, round_r=0.03, steps=3, mid=4, axis="x", side=side)
-    assert len({len(r) for r in R_}) == 1 and len(R_) == 2 * 4 + 4
-    hz = [max(p[2] for p in r) for r in R_]
-    assert hz[0] < hz[len(R_) // 2] or hz[-1] < max(hz)            # ends inset
-    assert max(hz) > 0.13 and min(hz[3:-3]) < 0.13                   # side profile near the ends, centre in the middle
-    P.validate(F.sweep("slab", prof, -0.2, 0.2, axis="x"))
-
-
-def test_inset_and_resample():
-    sq = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], float) * 0.2
-    q = F.inset(sq, 0.02)
-    assert abs(q[:, 0].min() - 0.02) < 0.003 and abs(q[:, 0].max() - 0.18) < 0.003
-    r = F.resample_closed(sq, 40, (-1, -1))
-    assert len(r) == 40 and np.allclose(r[0], [0, 0], atol=1e-6)
-
-
-def test_frame_squares_up_four_feet_and_scales_to_a_pair_gap():
-    feet = []
-    for x in (-0.3, 0.3):
-        for y in (-0.5, 0.5):
-            feet.append(lathe_mesh([(0, 0), (0, 0.05), (0.3, 0.05), (0.3, 0)], origin=(x, y, 0), axis=(0, 0, 1)))
-    top = lathe_mesh([(0, 0), (0, 0.1), (0.9, 0.1), (0.9, 0)], origin=(0, -0.45, 0.32), axis=(0, 1, 0))
-    m = merge(*feet, top)
-    a = math.radians(30); Rz = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]])
-    mi = Mesh(m.V @ Rz.T * 0.5 + [0.2, 0.1, 0.3], m.F, weld=False)               # turned, shrunk, moved; already z up
-    out, info = FR.square_up(mi, up="z", contact_h=0.02, contacts=4, yaw="pairs", scale={"pair_gap": 1.0})
-    c = np.array([d["centre"] for d in info["contacts"]])
-    assert np.allclose(np.sort(np.abs(c[:, 0])), [0.3] * 4, atol=0.01)
-    assert np.allclose(np.sort(np.abs(c[:, 1])), [0.5] * 4, atol=0.01)
-    assert abs(out.V[:, 2].min()) < 1e-6 and abs(info["scale"] - 2.0) < 0.02
 
 
 def test_the_tools_frame_and_look_at_an_object(tmp_path, monkeypatch):

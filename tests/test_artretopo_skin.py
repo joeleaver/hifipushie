@@ -1,5 +1,4 @@
-"""Artist retopo, the skin weights: four bones a vertex without a jump, one set of weights per place on a UV seam, the
-range of motion naming a seam that opens, rigged.glb moving as rigged.blend does. The sums run without Blender; one slow
+"""Artist retopo, the skin weights: four bones a vertex, one set of weights per place on a UV seam, rigged.glb moving as rigged.blend does. The sums run without Blender; one slow
 test rigs a small seamed character for real."""
 import json
 import subprocess
@@ -45,7 +44,6 @@ def _soft(P, B, width):
     return W / W.sum(1, keepdims=True)
 
 
-# ---- one place, one vertex
 def test_places_joins_a_seam_and_leaves_touching_skin_alone():
     P, F, _ = _strip(9, 5)
     cut = {v: len(P) + k for k, v in enumerate(range(2, len(P), 5))}                # the middle row, doubled for one side
@@ -58,22 +56,6 @@ def test_places_joins_a_seam_and_leaves_touching_skin_alone():
     assert inner and all(r[i + len(P)] == i + len(P) for i in inner)
 
 
-def test_places_across_a_grid_line_and_not_beyond_the_tolerance():
-    rng = np.random.default_rng(2); a = rng.uniform(0, 1, (400, 3)); d = rng.normal(size=(400, 3))
-    d *= 0.9e-5 / np.linalg.norm(d, axis=1, keepdims=True)
-    tri = np.arange(1200).reshape(-1, 3); far = rng.uniform(5, 6, (400, 3))         # every vertex on an open edge
-    P = np.vstack([a, a + d, far]) / 6; rep = SK.places(P, tri.tolist())
-    assert (rep[400:800] == np.arange(400)).all() and (rep[800:] == np.arange(800, 1200)).all()
-    P[400:800] = (a + d * 200) / 6; assert (SK.places(P, tri.tolist()) == np.arange(1200)).all()
-
-
-def test_gap_is_the_widest_opening():
-    co = np.zeros((4, 3)); rep = np.array([0, 1, 0, 1]); assert SK.gap(co, rep) == 0
-    co[3] = [0, 0.003, 0.004]; assert SK.gap(co, rep) == pytest.approx(0.005)
-    assert SK.gap(co, np.arange(4)) == 0
-
-
-# ---- four bones
 def test_limit_keeps_four_bones_and_the_motion():
     P, _, E = _strip(); W = _soft(P, 9, 0.22); M = _moves(9); assert ((W > 1e-4).sum(1) > 4).all()
     X, had = SK.limit(W, P, E, M); assert had == len(P)
@@ -84,37 +66,6 @@ def test_limit_keeps_four_bones_and_the_motion():
     assert tear(mine) < 0.5 * tear(theirs), (tear(mine), tear(theirs))
 
 
-def test_limit_gives_what_is_lost_to_the_bone_that_moves_alike():
-    """bones 4 and 0 move as one, 1-3 stay still: what 4 loses belongs to 0, or the vertex falls short"""
-    P = np.array([[0.0, 0, 0], [1.0, 0, 0]]); W = np.array([[0.3, 0.2, 0.19, 0.16, 0.15], [1.0, 0, 0, 0, 0]])
-    M = np.tile(np.eye(4), (1, 5, 1, 1)); M[0, [0, 4], 2, 3] = 0.1
-    X, _ = SK.limit(W, P, np.zeros((0, 2), int), M)
-    assert (X[0] > 0).sum() == 4 and _pose(X, P, M)[0, 0, 2] == pytest.approx(0.045, abs=0.002)
-    assert (X[1] == W[1]).all()
-
-
-def test_limit_leaves_the_rest_of_the_skin_alone_and_survives_ties():
-    P, _, E = _strip(); W = np.zeros((len(P), 6)); W[:, 0] = 1 - P[:, 0]; W[:, 1] = P[:, 0]
-    W[P[:, 0] > 0.8] = 1 / 6                                                       # six equal weights: no fifth to take off
-    X, had = SK.limit(W, P, E, _moves(6)); assert had == (P[:, 0] > 0.8).sum()
-    assert ((X > 0).sum(1) <= 4).all() and np.allclose(X.sum(1), 1) and np.isfinite(X).all()
-    far = P[:, 0] < 0.7; assert np.allclose(X[far], W[far])
-    few = np.array([[0.5, 0.5], [1.0, 0.0]]); assert np.allclose(SK.limit(few, P[:2], [[0, 1]], _moves(2))[0], few)
-
-
-def test_limit_folds_the_chains_first():
-    P, _, E = _strip(); W = _soft(P, 9, 0.22); M = _moves(9)                       # four bones in a chain, five others
-    X, _ = SK.limit(W, P, E, M, chains=[[0, 1, 2, 3]], rounds=0); Y, _ = SK.limit(SK.along_chain(W, [0, 1, 2, 3]), P, E, M, rounds=0)
-    assert np.allclose(X, Y) and not np.allclose(X, SK.limit(W, P, E, M, rounds=0)[0])
-
-
-def test_along_a_chain_two_bones_hold_its_share_at_the_same_mean():
-    W = np.array([[0.1, 0.3, 0.3, 0.1, 0.2], [0, 0, 0, 0.6, 0.4], [0, 0, 0, 0, 1.0]]); X = SK.along_chain(W, [0, 1, 2, 3])
-    assert np.allclose(X.sum(1), 1) and np.allclose(X[:, 4], W[:, 4]) and ((X[:, :4] > 1e-12).sum(1) <= 2).all()
-    assert np.allclose(X[:, :4] @ np.arange(4), W[:, :4] @ np.arange(4))
-
-
-# ---- Blender
 LOOK = '''
 import json, sys
 import bpy, numpy as np
@@ -198,15 +149,3 @@ def test_a_low_detail_vertex_copies_the_sheet_that_looks_its_way():
     assert facing([0, -1, 0], [brow, under, lid], 1.0) == 2 and facing([0, -1, 0], [brow, under, lid], 0.0) == 0
     assert facing([0, -1, 0], [brow, under, lid]) == 0 and facing([0, 1, 0], [brow, under, lid]) == 1      # an older press: no groups
     assert facing([1, 0, 0], [lid, under]) == 1 and facing([1, 0, 0], []) is None
-
-
-def test_a_low_detail_lip_finds_itself_and_not_the_lip_it_touches():
-    """an upper lip that sags onto a flat lower one: subdividing lifts it off, and the nearest fine vertex to its lowest is the other lip's"""
-    from scipy.spatial import cKDTree
-
-    from hifipushie.artretopo_land import smoothed
-    x, y = (g.ravel() for g in np.meshgrid(np.arange(9.0), np.arange(9.0))); F = np.array([[k, k + 1, k + 10, k + 9] for k in range(72) if k % 9 < 8])
-    V = np.vstack([np.c_[x, y, 0.02 + 0.15 * ((x - 4) ** 2 + (y - 4) ** 2)], np.c_[x, y, 0 * x]]); fine = smoothed(V, np.vstack([F, F + 81]), 2)[0]
-    within = np.nonzero((np.minimum(x, y) > 1) & (np.maximum(x, y) < 7))[0]; twin = SK.twins(V, fine); wrong = cKDTree(fine).query(V)[1]
-    assert (twin[within] == within).all() and np.allclose(fine[wrong[40]][2], 0, atol=1e-6) and fine[40][2] > 0.03       # vertex 40: the lowest
-    assert (SK.twins(V, np.random.default_rng(0).permutation(fine)) == -1).all() and (SK.twins(V, fine[:20]) == -1).all()

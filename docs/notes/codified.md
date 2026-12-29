@@ -3,6 +3,9 @@
 Why: Joe, 2026-10-19: "any durable learning that's not codified should be, now please." Tess took a week, much of it
 rediscovering rules. Every durable lesson gets ONE row here: where it lives now and how hard it is held.
 
+Tests named here may be gone: on 2026-12-28 tests of looks nobody accepted were deleted (docs/state/test_suite.md); git log
+has them. A row whose test is gone holds as DOC, whatever its status says.
+
 Status:
 - ENFORCED: code refuses / fails a test (function cited; grepped on main; re-graded after the 2026-10-19 landing).
 - ENFORCED-BRANCH: the guard exists and is tested, but only on an unmerged worker branch (named). Not yet on main.

@@ -1,11 +1,10 @@
 """Waterfalls (terrain_falls): `rivers.<r>.falls: [{"at", "drop", "width"?}]`: a hard rock lip, a near-vertical face,
 a plunge pool, the water's level stepping at the lip, meta for the game's sheet and spray; a river falling off a sea
-cliff into the sea. uv run python tests/test_falls.py"""
+cliff into the sea."""
 import pytest
 import copy
 import json
 import tempfile
-import time
 from pathlib import Path
 
 import numpy as np
@@ -97,12 +96,12 @@ def _frame(f):
 
 
 @pytest.mark.parametrize("T", ["sea"], indirect=True)
-def test_sea_face(T, field=None):
+def test_sea_face(T, field):
     """A sea-cliff fall in the 3D cliff field (pushieworld note 120): the lip stands to the lip line, the face drops
     vertically there, and no rock stands in the sheet's path above the sea: the grid's own face was a 75-80 deg ramp
     3.5 m long starting upstream of the lip, and the sheet drawn from the lip fell onto it."""
     from hifipushie import terrain_corridors as co, terrain_falls as tf
-    cf, R, *_ = field or _cliff_field(T)
+    cf, R, *_ = field
     f = T.falls[0]
     c, t_, n = _frame(f)
     up, dn, wl = f["lip"][0][2], f["pool"]["xyz"][2], f["width"]
@@ -125,12 +124,12 @@ def test_sea_face(T, field=None):
 
 
 @pytest.mark.parametrize("T", ["sea"], indirect=True)
-def test_face_normals(T, field=None):
+def test_face_normals(T, field):
     """The meshing field's normal on a fall's face points out of it, downstream (the slope correction taken from the
     faced column right up to the face swung 1 -> 0.01 -> 1 across the riser; normals sampled off the surface turned
     against the face: black shards on Kaze's sea-cliff fall at LOD 1-2). The AO's Metric field is only for AO."""
     from hifipushie import terrain_mesh
-    cf, R, G, *_ = field or _cliff_field(T)
+    cf, R, G, *_ = field
     f = T.falls[0]
     c, t_, n = _frame(f)
     up, dn, wl = f["lip"][0][2], f["pool"]["xyz"][2], f["width"]
@@ -152,26 +151,6 @@ def test_face_normals(T, field=None):
     out = g[:, :2] @ t_
     assert (out > 0.3).mean() > 0.97, np.sort(out)[:8]
     print(f"ok face normals: {len(pts)} points on the face, downstream share p5 {np.percentile(out, 5):.2f}")
-
-
-def test_clutter(T):
-    from hifipushie import terrain_stream as ts
-    from hifipushie import terrain_stream_clutter
-    from hifipushie import terrain_materials, terrain_tile_jobs
-    base = terrain_tile_jobs.build_field(T)[0]
-    field = getattr(base, "base", base)
-    mats = terrain_materials.Materials(T, base)
-    C = terrain_stream_clutter.clutter(T, mats, field)
-    kinds = {k: i for i, k in enumerate(ts.KINDS)}
-    big = T.falls[1]
-    pc, R = np.array(big["pool"]["xyz"][:2]), big["pool"]["radius"]
-    lip = np.mean(np.array(big["lip"])[:, :2], 0)
-    d = np.hypot(C[:, 0] - pc[0], C[:, 1] - pc[1])
-    rocks = (C[:, 3] == kinds["river_rock"]) & (d < 1.6 * R)
-    slabs = (C[:, 3] == kinds["slab"]) & (np.hypot(C[:, 0] - lip[0], C[:, 1] - lip[1]) < 0.35 * big["drop"] + 6)
-    assert rocks.sum() >= 3, rocks.sum()
-    assert slabs.sum() >= 1, slabs.sum()
-    print(f"ok clutter at the 12 m fall: {rocks.sum()} boulders round the pool, {slabs.sum()} blocks at the foot")
 
 
 def test_lip_open(T):
@@ -238,12 +217,17 @@ def test_errors():
 
 def test_meta(T):
     out = Path(tempfile.mkdtemp())
-    T.export(out) if hasattr(T, "export") else None
-    mj = out / "meta.json"
-    if mj.exists():
-        m = json.loads(mj.read_text())
-        assert len(m["falls"]) == 2 and "falls_note" in m
-        print("ok meta.json falls")
+    T.export(out)
+    m = json.loads((out / "meta.json").read_text())
+    assert len(m["falls"]) == 2 and "falls_note" in m
+
+
+@pytest.fixture(scope="module")
+def field():
+    """The sea fall's cliff field, shared by the tests of its face."""
+    if "sea" not in _LOADED:
+        _LOADED["sea"] = _load(SPECS["sea"])
+    return _cliff_field(_LOADED["sea"])
 
 
 _LOADED = {}
@@ -256,20 +240,3 @@ def T(request):
     if name not in _LOADED:
         _LOADED[name] = _load(SPECS[name])
     return _LOADED[name]
-
-
-if __name__ == "__main__":
-    t = time.time()
-    test_errors()
-    T = _load(SPECS["inland"])
-    test_inland(T)
-    test_meta(T)
-    test_clutter(T)
-    test_lip_open(T)
-    test_steep_water(T)
-    Ts = _load(SPECS["sea"])
-    test_sea(Ts)
-    fs = _cliff_field(Ts)
-    test_sea_face(Ts, fs)
-    test_face_normals(Ts, fs)
-    print(f"all ok {time.time() - t:.0f} s")

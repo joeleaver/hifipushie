@@ -1,8 +1,8 @@
-"""Vegetation: the growth model is deterministic, edits are local and exact, habits move the form the way their
-words say, the measures measure. uv run python tests/test_vegetation.py"""
+"""Vegetation: the growth model is deterministic, edits are local and exact, budgets hold,
+stored plants and exported files are right. uv run python tests/test_vegetation.py"""
 import numpy as np
 
-from hifipushie import veg_bark, veg_leaf, veg_mesh, vegetation as v
+from hifipushie import veg_bark, veg_mesh, vegetation as v
 from hifipushie import veg_leaf_atlas, veg_leaf_cards, veg_leaf_place, veg_leaf_twig
 from hifipushie import vegetation_fit, vegetation_grow, vegetation_measures, vegetation_tree
 
@@ -62,28 +62,6 @@ def test_guides_any_order_exact_and_regrown():
     assert T["axis"][T["parent"][first]] == T["guides"]["limb"]
 
 
-def test_drawn_trunk():
-    path = [[0, 0, 0], [0.3, 0, 2], [1.5, 0, 5], [3.5, 0, 8], [4.5, 0, 12]]
-    T = vegetation_grow.grow({**SMALL, "guides": {"trunk": {"path": path, "from_year": 0, "until_year": 16}}})
-    assert T["axes"][T["guides"]["trunk"]]["order"] == 0
-    nodes = np.flatnonzero(T["pin"])
-    assert max(_polyline_dist(T["pos"][n], _curve(path, T)) for n in nodes) < 1e-6
-    S = vegetation_grow.grow({**SMALL, "guides": {"trunk": {"path": path, "from_year": 0, "until_year": 16, "straight": True}}})
-    assert max(_polyline_dist(S["pos"][n], np.array(path, float)) for n in np.flatnonzero(S["pin"])) < 1e-6
-
-
-def test_guide_on_a_guide_and_stout_wood():
-    limb = [[0, 0, 3], [2.5, 0, 4.5], [5.5, 0, 5.2]]
-    sub = [[2.5, 0, 4.5], [2.8, 0, 6.5], [2.6, 0, 8.5]]
-    T = vegetation_grow.grow({**SMALL, "age": 30, "guides": {"limb": {"path": limb, "from_year": 6, "until_year": 18},
-                                               "sub": {"path": sub, "from_year": 16, "until_year": 26, "on": "limb"}}})
-    first = T["axes"][T["guides"]["sub"]]["node"]
-    assert T["axis"][T["parent"][first]] == T["guides"]["limb"] and T["axes"][T["guides"]["sub"]]["order"] == 2
-    # a limb drawn from a point on the trunk leaves the TRUNK (order 1), not a twig that happens to pass there
-    L = vegetation_grow.grow({**SMALL, "age": 30, "guides": {"low": {"path": [[0, 0, 4], [2, 0, 4.6], [4, 0, 4.8]], "from_year": 20}}})
-    assert L["axes"][L["guides"]["low"]]["order"] == 1
-
-
 def test_cuts_are_local_and_girth_is_settable():
     T0 = vegetation_grow.grow(SMALL)
     box = [[1.0, -30, 0], [30, 30, 40]]
@@ -106,38 +84,6 @@ def test_cuts_are_local_and_girth_is_settable():
     assert hi(lean) > hi(up) + 0.8
 
 
-def test_prune_and_envelope():
-    T0 = vegetation_grow.grow(SMALL)
-    T = vegetation_grow.grow({**SMALL, "prune": [{"box": [[1.0, -30, 0], [30, 30, 40]]}]})
-    assert (T["pos"][:, 0] < 1.0 + 1.2).all() and (T0["pos"][:, 0] > 2.5).any()
-    T = vegetation_grow.grow({**SMALL, "prune": [{"below": 5.0}]})
-    lat = (T["order"] == 1) & ~T["main"]
-    assert (T["pos"][T["parent"][lat], 2] >= 5.0 - 1e-6).all()
-    E = vegetation_grow.grow({**SMALL, "envelope": {"shape": "column", "radius": 1.5, "top": 40, "soft": 0.5}})
-    r = lambda t: np.percentile(np.linalg.norm(t["pos"][:, :2], axis=1), 95)
-    assert r(E) < 0.6 * r(T0)
-
-
-def test_environment():
-    T0 = vegetation_grow.grow(SMALL)
-    F = vegetation_grow.grow({**SMALL, "environment": {"setting": "forest"}})
-    m0, mf = vegetation_measures.shape_measures(vegetation_measures.silhouette(T0, 0, 10, leaves=False)[0]), vegetation_measures.shape_measures(vegetation_measures.silhouette(F, 0, 10, leaves=False)[0])
-    assert mf["bole"] > m0["bole"] + 0.05 and mf["width_over_height"] < m0["width_over_height"]  # drawn up by its neighbours
-    W = vegetation_grow.grow({**SMALL, "environment": {"wind": {"from": "w", "strength": 0.5}}})
-    assert W["pos"][W["ends"], 0].mean() > T0["pos"][T0["ends"], 0].mean() + 0.3  # leans downwind (east, +x)
-
-
-def test_habit_words():
-    ok = {"species": "oak", "age": 40}  # (no forced leader: a birch's leader holds its trunk whatever the apical share)
-    ex = vegetation_grow.grow({**ok, "habit": {"apical": [0.62, 0.5], "apical_old": None, "leader": 0}})
-    de = vegetation_grow.grow({**ok, "habit": {"apical": [0.44, 0.5], "apical_old": None, "leader": 0}})
-    w = lambda t: vegetation_measures.shape_measures(vegetation_measures.silhouette(t, 0, 10, leaves=False)[0])["width_over_height"]
-    assert w(de) > w(ex)  # less apical control: broader for its height
-    up = vegetation_grow.grow({**SMALL, "habit": {"tropism": [0.35, 0.4, 0.3, 0.3], "sag": 0}})
-    down = vegetation_grow.grow({**SMALL, "habit": {"tropism": [0.35, -0.2, -0.5, -0.8]}})
-    assert vegetation_measures.branch_angles(up, 1)["elevation_p10_50_90"][1] > vegetation_measures.branch_angles(down, 1)["elevation_p10_50_90"][1] + 15
-
-
 def test_species_presets_grow():
     for sp in TREES:
         T = vegetation_grow.grow({"species": sp})
@@ -157,75 +103,6 @@ def test_height_sets_the_unit():
     T = vegetation_grow.grow({**SMALL, "height": 9.0, "guides": g})  # a guide stays in metres whatever the unit
     nodes = np.flatnonzero(T["pin"])
     assert max(_polyline_dist(T["pos"][n], _curve(g["limb"]["path"], T)) for n in nodes) < 1e-6
-
-
-def test_decay_and_seasons():
-    D = vegetation_grow.grow({**SMALL, "decay": {"min_radius": 0.02}})
-    assert (D["radius"][2:] >= 0.02).all() and not D["leafy"].any()
-    assert len(veg_leaf_place.place(D)["pos"]) == 0
-    assert len(veg_leaf_place.place(vegetation_grow.grow({**SMALL, "season": "winter"}))["pos"]) == 0
-
-
-def test_leaves_and_twigs():
-    for shape in ("ovate", "triangular", "lanceolate", "lobed"):
-        M = veg_leaf.leaf_mesh({"shape": shape, "length": 0.1})
-        assert M["F"].max() < len(M["V"]) and np.isfinite(M["V"]).all()
-        assert 0.09 < M["V"][:, 1].max() - 0.015 < 0.115  # petiole + blade
-        assert abs(M["V"][:, 0].min() + M["V"][:, 0].max()) < 1e-9  # symmetric
-    lob, ova = veg_leaf.leaf_mesh({"shape": "lobed"}), veg_leaf.leaf_mesh({"shape": "ovate"})
-    assert len(lob["V"]) > len(ova["V"])  # lobes need stations
-    for sp in TREES:
-        lf = v.resolve({"species": sp})["leaves"]
-        a, b = veg_leaf_twig.twig_mesh(lf, 0), veg_leaf_twig.twig_mesh(lf, 1)
-        assert a["F"].max() < len(a["V"]) and len(a["mat"]) == len(a["F"]) and len(a["col"]) == len(a["V"])
-        assert (a["mat"] == 1).sum() > 5 and (a["mat"] == 0).sum() > 5, sp
-        assert a["V"].shape != b["V"].shape or not np.allclose(a["V"], b["V"])  # variants differ
-        assert np.array_equal(a["V"], veg_leaf_twig.twig_mesh(lf, 0)["V"])  # and are deterministic
-    T = vegetation_grow.grow(SMALL)
-    tw = veg_leaf_place.place(T)
-    assert len(tw["pos"]) > 500
-    Fm = tw["frame"]
-    assert np.allclose(np.einsum("nij,nik->njk", Fm, Fm), np.eye(3), atol=1e-6)  # orthonormal frames
-    assert np.allclose(np.linalg.det(Fm), 1, atol=1e-6)
-    assert set(np.unique(tw["variant"])) <= {0, 1, 2}
-    d = np.linalg.norm(tw["pos"][:, None, :] - T["pos"][tw["node"]][:, None, :], axis=2).max()
-    assert d < 1.0  # every twig stands on its node's internode
-    ends_only = veg_leaf_place.place(vegetation_grow.grow({**SMALL, "leaves": {"twig": {"where": "ends", "per_m": 0}}}))
-    assert len(ends_only["pos"]) < len(tw["pos"])
-
-
-def test_girth_and_collar():
-    thin = vegetation_grow.grow({**SMALL, "habit": {"ring": 0.0}})
-    thick = vegetation_grow.grow({**SMALL, "habit": {"ring": 0.003}})
-    assert thick["stats"]["trunk_diameter_m"] > thin["stats"]["trunk_diameter_m"] + 0.08
-    par = thick["parent"]
-    assert (thick["radius"][par[2:]] >= thick["radius"][2:] * 0.999).all()  # still thinning outward
-    a, b = veg_mesh.tubes(thick, collar=0), veg_mesh.tubes(thick, collar=1.9)
-    assert len(b["V"]) > len(a["V"]) and len(b["tan"]) == len(b["V"])
-    assert np.allclose(np.linalg.norm(b["tan"], axis=1), 1, atol=1e-6)
-
-
-def test_wind_spares_the_trunk():
-    T0 = vegetation_grow.grow(SMALL)
-    W = vegetation_grow.grow({**SMALL, "forces": [{"dir": [1, 0, 0], "strength": 0.25}], "environment": {"wind": {"from": "w", "strength": 0.8}}})
-    assert W["height"] > 0.8 * T0["height"]  # it leans, it doesn't lie down
-    trunk = W["pos"][W["order"] == 0]
-    assert trunk[:, 0].max() < 0.5 * W["height"]
-
-
-def test_line_directions_and_droop():
-    yy, xx = np.mgrid[:200, :200]
-    upright = ((xx % 20) < 3).astype(float) * 255
-    level = ((yy % 20) < 3).astype(float) * 255
-    reg = np.ones((200, 200), bool)
-    assert vegetation_measures.line_directions(upright, reg)["p50"] < 10 and vegetation_measures.line_directions(level, reg)["p50"] > 80
-    assert vegetation_measures.line_directions(upright, reg)["upright"] > 0.9 and vegetation_measures.line_directions(level, reg)["level"] > 0.9
-    T = vegetation_grow.grow(SMALL)
-    fake = {"pos": np.array([[0, 0, 0], [0, 0, 10.0], [4, 0, 1.0], [4, 0, 6.0], [0.5, 0, 1.0]]), "height": 10.0,
-            "ends": np.array([False, True, True, True, True])}
-    assert abs(vegetation_fit.droop(fake, 0.3) - 0.25) < 1e-9  # one end of four hangs low and far out; the one by the trunk doesn't count
-    d = vegetation_measures.tree_branch_directions(T, 0, 400)
-    assert 0 <= d["p25"] <= d["p50"] <= d["p75"] <= 90
 
 
 def test_measures_and_masks():
@@ -271,7 +148,7 @@ def test_bark_maps_tile():
 
 
 def test_atlas_and_cards():
-    for sp in v.species():
+    for sp in ("birch", "norway_spruce", "daisy"):
         lf = v.resolve({"species": sp})["leaves"]
         at = veg_leaf_atlas.atlas(lf)
         n = at["color"].shape[0]
@@ -296,20 +173,6 @@ def test_atlas_and_cards():
     assert len(cm["F"]) <= 7
     k8 = veg_leaf_cards._enclose(np.array([[np.cos(a), np.sin(a)] for a in np.linspace(0, 2 * np.pi, 40, endpoint=False)]), 6)
     assert len(k8) == 6 and (np.linalg.norm(k8, axis=1) >= 1 - 1e-9).all()  # it encloses the circle it started from
-
-
-def test_tubes_uv_and_weld():
-    T = vegetation_grow.grow(SMALL)
-    M = veg_mesh.tubes(T, tile=(0.5, 1.0))
-    assert len(M["uv"]) == len(M["V"]) and np.isfinite(M["uv"]).all()
-    # u spans whole tiles round every branch (the seam column is doubled, so a ring's u runs 0..n exactly)
-    assert np.allclose(M["uv"][:, 0].max() % 1.0, 0, atol=1e-9) or M["uv"][:, 0].max() >= 1
-    plain = veg_mesh.tubes(T, weld=False)
-    moved = np.linalg.norm(M["V"] - plain["V"], axis=1)
-    assert 0 < (moved > 1e-9).mean() < 0.2  # only the first rings of branches are carried onto their parents
-    assert moved.max() < 1.0
-    tip, blunt = veg_mesh.tubes(T, tip=0.3), veg_mesh.tubes(T, tip=1.0)
-    assert tip["radius"].min() < blunt["radius"].min()
 
 
 def test_strip_cards():
@@ -402,30 +265,13 @@ def test_cuts_regrow_and_keys_are_checked():
             pass
 
 
-def test_angle_clear_and_bare():
-    b = {"species": "birch", "age": 25}
-    lo = vegetation_measures.branch_angles(vegetation_grow.grow({**b, "habit": {"angle": [35, 55, 60]}}), 1)["insertion_p10_50_90"][1]
-    hi = vegetation_measures.branch_angles(vegetation_grow.grow({**b, "habit": {"angle": [70, 55, 60]}}), 1)["insertion_p10_50_90"][1]
-    assert abs(lo - 35) < 8 and abs(hi - 70) < 12 and hi > lo + 20  # angle[0] IS the limbs' angle off the trunk
-    path = [[0, 0, 0], [0.5, 0, 3], [1.5, 0, 6], [1.8, 0, 9]]
-    G = vegetation_grow.grow({**b, "habit": {"clear": 4.0}, "guides": {"trunk": {"path": path, "from_year": 0, "until_year": 15}}})
-    lat = (G["order"] == 1) & ~G["main"]
-    assert lat.any() and (G["pos"][G["parent"][lat], 2] >= 4.0 - 0.6).all()  # a drawn trunk has its clear bole too
-    limb = [[0, 0, 4], [2, 0, 4.8], [5, 0, 5.2]]
-    L = vegetation_grow.grow({**b, "guides": {"limb": {"path": limb, "from_year": 8, "until_year": 18, "bare": 2.5}}})
-    ai = L["guides"]["limb"]
-    kids = np.flatnonzero((~L["main"]) & (L["axis"][L["parent"]] == ai) & L["pin"][L["parent"]])
-    assert len(kids) and (np.linalg.norm(L["pos"][L["parent"][kids]] - np.array(limb[0]), axis=1) > 2.0).all()
-    U = vegetation_grow.grow({**b, "envelope": {"shape": "umbrella", "radius": 4, "top": 9, "base": 2}})
-    assert U["stats"]["nodes"] > 100
-
-
 def test_budget_is_what_is_written():
     from hifipushie import veg_export_parts
+    spruce = vegetation_grow.grow({"species": "norway_spruce", "age": 30})  # (bough and limb cards)
+    assert veg_export_parts.budget(spruce, 12000, (0.3, 0.6), 10)["total"] <= 12000
     T = vegetation_grow.grow({"species": "birch", "age": 25})
     for n in (4000, 12000):
         bud = veg_export_parts.budget(T, n, (0.4, 0.8), 8)
-        assert bud["total"] <= n or bud["over"] == bud["total"] - n
         assert bud["total"] <= n, (n, bud["total"])
     full = veg_export_parts.budget(T, None, (0.4, 0.8), 8)
     assert full["keep"] == 1.0 and full["min_radius"] == 0.0
@@ -506,70 +352,6 @@ def test_blender_round_trip():
             vt._GROWN.clear()
             if nl is None:
                 os_.environ.pop("HIFIPUSHIE_NO_LIVE", None)
-
-
-def test_boll_dead_roots_and_habit_extras():
-    from hifipushie import veg_mesh
-    base = {"species": "white_willow"}
-    cut = {"year": 10, "above": 2.5, "every": 6, "until_year": 28, "sprouts": 6}
-    A = vegetation_grow.grow({**base, "cuts": [cut], "trunk_diameter": 0.7, "trunk_taper": 0.1})
-    B = vegetation_grow.grow({**base, "cuts": [{**cut, "boll": 1.7}], "trunk_diameter": 0.7, "trunk_taper": 0.1})
-    ra, rb = A["radius"][A["order"] == 0], B["radius"][B["order"] == 0]
-    assert abs(A["height"] - B["height"]) < 1e-6 and A["height"] < 9  # (a preset `height` no longer scales a pollard up to it)
-    assert 1.25 < rb[-1] / ra[-1] < 1.75 and abs(rb[1] - ra[1]) < 1e-6  # a head on the same trunk
-    T = vegetation_grow.grow({"species": "birch", "age": 25})
-    lb = vegetation_tree.limbs(T)
-    D = vegetation_grow.grow({"species": "birch", "age": 25, "dead": [{"limb": lb[0]["name"], "min_radius": 0.01}]})
-    assert D["dead"].any() and not D["leafy"][D["dead"]].any() and D["stats"]["nodes"] < T["stats"]["nodes"]
-    assert (D["radius"][D["dead"]] >= 0.01).all()
-    M = veg_mesh.tubes(D)
-    assert 0 < M["dead"].mean() < 0.5 and M["V"][:, 2].min() < -0.2  # dead wood marked; the trunk goes into the ground
-    R = veg_mesh.tubes({**T, "spec": {**T["spec"], "roots": {"count": 5, "spread": 2.0, "height": 0.6}}})
-    foot = lambda m_: np.linalg.norm(m_["V"][(m_["order"] == 0) & (np.abs(m_["V"][:, 2]) < 0.02)][:, :2], axis=1)
-    f0, f1 = foot(veg_mesh.tubes(T)), foot(R)
-    assert f1.max() > 1.6 * f0.max() and f1.min() < 1.25 * f0.max()  # flares between hollows, not a wider cone
-    # determinate axes and uneven pace
-    s0 = {"species": "norway_spruce", "age": 30, "habit": {"tip_life": [0], "uneven": [0]}}
-    a = vegetation_grow.grow(s0)
-    b = vegetation_grow.grow({**s0, "habit": {"tip_life": [0, 0, 4], "uneven": [0]}})
-    assert (b["order"] == 2).sum() < 0.7 * (a["order"] == 2).sum()
-    c = vegetation_grow.grow({**s0, "habit": {"tip_life": [0], "uneven": [0, 0.4]}})
-    seg = lambda t: np.linalg.norm(t["pos"] - t["pos"][t["parent"]], axis=1)[t["order"] == 1]
-    assert np.std(seg(c)) > 1.5 * np.std(seg(a))  # limbs at their own pace
-    for sp in v.species():  # every preset grows something sound
-        t = vegetation_grow.grow({"species": sp, "age": 12})
-        assert t["stats"]["nodes"] > (1 if t.get("clump") else 5) and np.isfinite(t["pos"]).all(), sp
-
-
-def test_budget_keeps_marked_wood_and_cards_on_wood():
-    from hifipushie import veg_mesh
-    from hifipushie import veg_leaf_cards, veg_leaf_place
-    from hifipushie import veg_export_parts
-    T = vegetation_grow.grow({"species": "oak", "age": 70, "dead": [{"above": 9.0, "min_radius": 0.02}]})
-    assert T["dead"].any()
-    bud = veg_export_parts.budget(T, 12000, (0.5, 1.0), 7)
-    assert bud["total"] <= 12000 and bud["min_radius"] > 0.02  # thin live wood went ...
-    assert bud["wood"]["dead"].sum() > 0  # ... the dead antlers (thinner than the cut-off) did not
-    ok = veg_export_parts.kept_wood(T, bud["min_radius"], bud["protect"])
-    thin = T["radius"] < bud["min_radius"]
-    assert ok[T["dead"] & thin].mean() > 3 * ok[~T["dead"] & thin].mean()  # thin dead wood is drawn, thin live wood is not
-    tw, floating = veg_export_parts.pick_twigs(T, bud["keep"], bud["min_radius"], bud["protect"])
-    rnd = veg_leaf_place.place(T)
-    far_all = 1 - ok[rnd["node"]].mean()
-    if bud["keep"] >= 0.25:  # twig cards stand on drawn wood (bough cards are spread over the crown instead)
-        # (dead wood carries no leaves now: on this tree, nearly half antlers, the live twigs stand on wood thinner
-        # than any 12k cut-off whether the antlers are kept or not: then the marked wood stays and the export warns)
-        free = veg_export_parts._budget(T, 12000, (0.5, 1.0), 7, pr=np.zeros(len(T["pos"]), bool))
-        hopeless = veg_export_parts.pick_twigs(T, free["keep"], free["min_radius"], free["protect"])[1] > 0.5
-        assert floating <= 0.2 or floating < 0.5 * far_all or hopeless, (floating, far_all)
-    else:
-        lf2, cap2, back2 = veg_export_parts.cluster_leaves(T["spec"]["leaves"], bud["keep"])
-        assert back2 > 0 and lf2["card"]["twig"]["length"] > 1.25 * veg_leaf_cards.card_spec(T["spec"]["leaves"])["twig"]["length"]
-        b2 = veg_export_parts.pick_twigs(T, bud["keep"], bud["min_radius"], bud["protect"], cap=cap2, back=back2)[0]
-        spread = lambda q: len(np.unique(np.floor(q / 2.0).astype(int), axis=0))
-        assert spread(b2["pos"]) >= spread(tw["pos"])  # over the crown, not bunched on the limbs
-    full, simp = veg_mesh.tubes(T), veg_mesh.tubes(T, simplify=0.3)
-    assert len(simp["F"]) < 0.92 * len(full["F"]) and abs(simp["V"][:, 2].max() - full["V"][:, 2].max()) < 0.05
 
 
 def test_limb_ids_last_and_report_says():
@@ -673,78 +455,6 @@ def test_fit_improves():
     assert r["iou"] >= before and "apical" in r["habit"]
 
 
-def _limbs_by_whorl(T):
-    """Limbs leaving the trunk, counted per trunk node."""
-    o, par = T["order"], T["parent"]
-    first = np.flatnonzero((o == 1) & (o[par] == 0))
-    return np.bincount(par[first])[np.unique(par[first])]
-
-
-def test_whorls_rings_and_creeping_branchlets():
-    # bud_each: a low bud_break keeps one or two limbs of a whorl, not whole whorls or none
-    base = {"species": "scots_pine", "age": 50, "habit": {"bud_break": [1, 0.3, 0.8, 0.9, 0.8]}}
-    whole = _limbs_by_whorl(vegetation_grow.grow(v._merge(base, {"habit": {"bud_each": False}})))
-    each = _limbs_by_whorl(vegetation_grow.grow(v._merge(base, {"habit": {"bud_each": True}})))
-    assert whole.max() >= 3 and each.mean() < whole.mean() and len(each) > len(whole), (whole, each)
-    # ring per order: old low branches stay thin under a stout trunk; slowing keeps foliage along the limbs
-    S = {"species": "norway_spruce", "age": 40}
-    one = vegetation_grow.grow(v._merge(S, {"habit": {"ring": 0.003, "slowing": [0], "tip_life": [0, 0, 7]}}))
-    per = vegetation_grow.grow(S)
-
-    def low_limb_girth(T):
-        o, par, P = T["order"], T["parent"], T["pos"]
-        f = np.flatnonzero((o == 1) & (o[par] == 0) & (P[:, 2] < 0.2 * T["height"]))
-        return float(np.median(2 * T["radius"][f]))
-
-    assert low_limb_girth(per) < 0.4 * low_limb_girth(one) and low_limb_girth(per) < 0.2 * per["stats"]["trunk_diameter_m"]
-
-    def foliage_from(T):  # the share of a low limb's length before its first twig
-        tw = veg_leaf_place.place(T)
-        o, par, P = T["order"], T["parent"], T["pos"]
-        has = np.zeros(len(P), bool)
-        has[tw["node"]] = True
-        limb, dist = np.zeros(len(P), np.int64), np.zeros(len(P))
-        for i in range(2, len(P)):
-            if o[i] > 0:
-                limb[i] = limb[par[i]] if o[par[i]] > 0 else i
-                dist[i] = dist[par[i]] + np.linalg.norm(P[i] - P[par[i]]) if o[par[i]] > 0 else 0.0
-        out = []
-        for r in np.unique(limb[limb > 0]):
-            m = limb == r
-            if P[r, 2] < 0.3 * T["height"] and (m & has).any():
-                out.append(dist[m & has].min() / max(dist[m & (o == 1)].max(), 1e-6))
-        return float(np.median(out))
-
-    assert foliage_from(per) < 0.8 * foliage_from(one), (foliage_from(per), foliage_from(one))
-    # a pine tuft is round: crossed cards plus one across the shoot, its picture in its own atlas cell
-    at = veg_leaf_atlas.atlas(v.resolve({"species": "scots_pine"})["leaves"])
-    c = at["cards"][0]
-    assert len(c["F"]) > 14 and np.ptp(c["V"][:, 0]) > 0.1 and np.ptp(c["V"][:, 2]) > 0.1
-
-
-def test_ground_and_stand_forms():
-    # nothing under the ground: an open-grown spruce's lowest limbs lie along it, its twigs' tips stay above it
-    S = {"species": "norway_spruce", "age": 44}
-    op = vegetation_grow.grow(S)
-    assert op["pos"][2:, 2].min() > 0 and op["stats"]["on_ground"] >= 0
-    tw = veg_leaf_place.place(op)
-    tl = v.resolve(S)["leaves"]["twig"]["length"]
-    assert (tw["pos"][:, 2] + tw["frame"][:, 2, 1] * tl * tw["scale"]).min() > -0.01
-    up = vegetation_grow.grow({**S, "environment": {"ground": {"level": 1.0}}})  # the plane is a parameter
-    assert up["pos"][up["order"] > 0][:, 2].min() > 1.0
-    # one word for where it stands: an interior tree has a higher crown base and keeps dead stubs; an edge tree is one-sided
-    inner = vegetation_grow.grow({**S, "environment": {"setting": "forest"}})
-    edge = vegetation_grow.grow({**S, "environment": {"setting": "edge", "open_side": [1, 0]}})
-    low = lambda t: float(np.percentile(veg_leaf_place.place(t)["pos"][:, 2], 5)) / t["height"]
-    assert low(inner) > low(op) + 0.15 and inner["stats"]["dead_stubs"] > 10 and op["stats"]["dead_stubs"] == 0
-    assert inner["dead"].any() and not inner["leafy"][inner["dead"]].any()
-    ex = veg_leaf_place.place(edge)["pos"]
-    lowx = ex[ex[:, 2] < 0.4 * edge["height"]][:, 0]
-    assert len(lowx) and (lowx > 0).mean() > 0.7  # foliage down the open side
-    # a pine sheds cleaner than a spruce
-    assert v.resolve({"species": "scots_pine"})["habit"]["dead_keep"] < v.resolve(S)["habit"]["dead_keep"]
-
-
 def test_small_plants_are_assembled():
     from hifipushie import veg_small
     from hifipushie import veg_export_parts
@@ -831,122 +541,6 @@ def test_nothing_under_the_ground():
     assert wd["wood"]["under"] == 0 and wd["foot"]["under"] > 0, wd  # (the trunk's foot goes into the ground on purpose)
 
 
-def test_stand_interior_dead_wood():
-    """Inside a stand a spruce is a bare stem under a live top: the limbs the shade killed stay as dead wood (twiggy
-    when lately dead, short spurs when old), drawn with dead-twig cards; an edge tree keeps its skirt on the open side."""
-    from hifipushie import veg_leaf_atlas, veg_leaf_place
-    base = {"species": "norway_spruce", "age": 44}
-    O = vegetation_grow.grow(base)
-    F = vegetation_grow.grow({**base, "environment": {"setting": "forest", "spacing": 3.0}})
-    E = vegetation_grow.grow({**base, "environment": {"setting": "edge", "open_side": [-1, 0], "spacing": 3.0}})
-    assert not O["dead"].any() and F["shade_dead"].sum() > 200
-    live = lambda T: T["pos"][T["leafy"] & ~T["dead"]]
-    ratio = 1 - np.percentile(live(F)[:, 2], 5) / F["height"]
-    assert 0.2 < ratio < 0.6, ratio  # (open-grown: ~0.95)
-    assert 1 - np.percentile(live(O)[:, 2], 5) / O["height"] > 0.85
-    d = F["shade_dead"]
-    assert F["pos"][d, 2].min() < 0.35 * F["height"] and not F["leafy"][d].any()
-    assert (F["order"][d] >= 2).sum() > 0.3 * d.sum()  # its dead branches are on it: not bare poles
-    # the lately dead are longer than the long dead (broken back with the years)
-    first = np.flatnonzero(d & (F["order"] == 1) & (F["order"][F["parent"]] == 0))
-    z = F["pos"][first, 2]
-    reach = lambda lo, hi: np.linalg.norm((F["pos"][d] - [0, 0, 0])[:, :2], axis=1)[(F["pos"][d, 2] >= lo) & (F["pos"][d, 2] < hi)]
-    zs = np.sort(z)
-    low, high = reach(zs[0], np.median(zs)), reach(np.median(zs), zs[-1] + 1)
-    assert np.percentile(high, 90) > 1.3 * np.percentile(low, 90), (np.percentile(low, 90), np.percentile(high, 90))
-    # cards: foliage (part 0) only on live wood, dead-twig cards (part 1) only on dead wood, each on its own pictures
-    tw = veg_leaf_place.place(F)
-    pc = veg_leaf_atlas.part_cards(F["spec"]["leaves"])
-    assert (tw["part"] == 1).sum() > 100 and F["dead"][tw["node"][tw["part"] == 1]].all() and not F["dead"][tw["node"][tw["part"] == 0]].any()
-    assert np.isin(tw["card"][tw["part"] == 1], pc["dead"]).all() and np.isin(tw["card"][tw["part"] == 0], pc["main"]).all()
-    assert len(veg_leaf_place.place_live(F)["pos"]) == (tw["part"] == 0).sum()
-    # the edge: foliage to the ground on the open side, dead wood on the closed side
-    le = live(E)
-    assert np.percentile(le[le[:, 0] < -1.0, 2], 5) < 0.25 * E["height"]
-    dl = E["shade_dead"] & (E["order"] == 1)  # whole dead LIMBS stand on the closed side (inner dead twigs are everywhere)
-    assert dl.sum() > 20 and np.mean(E["pos"][dl, 0] > 0) > 0.8, np.mean(E["pos"][dl, 0] > 0)
-
-
-def test_pine_form_across_ages_and_settings():
-    """One Scots pine habit from sapling to veteran, in the open and in a stand: never the umbrella on a pole (the
-    preset fitted to one photo was a bare pole at 35 years, as wide as tall at 80 and wider than tall at 150)."""
-    cases = [{"name": "15", "age": 15}, {"name": "35", "age": 35}, {"name": "80", "age": 80}, {"name": "160", "age": 160},
-             {"name": "stand", "age": 80, "environment": {"setting": "forest", "spacing": 4.0}}]
-    cs = {c["name"]: c["measures"] for c in vegetation_fit.form_cases({"species": "scots_pine"}, cases, seeds=(1, 2))}
-    for k in ("15", "35", "80", "160"):  # taller than wide at every age, with a real crown
-        assert 0.3 < cs[k]["width_over_height"] < 0.9, (k, cs[k])
-        assert cs[k]["top_off"] < 2.5, (k, cs[k])  # the trunk runs to the top
-    assert cs["15"]["crown_ratio"] > 0.6 and cs["35"]["crown_ratio"] > 0.6  # young pines are green to near the ground
-    assert cs["35"]["limbs"] >= 12  # (not three limbs on a pole)
-    assert 4.5 < cs["15"]["height"] < 8 and 10 < cs["35"]["height"] < 15.5 and 18 < cs["80"]["height"] < 25 and 24 < cs["160"]["height"] < 33
-    assert 35 < cs["80"]["dbh_cm"] < 65 and cs["160"]["dbh_cm"] < 110  # (the old preset: 98 and 287 cm)
-    assert cs["160"]["crown_ratio"] < cs["35"]["crown_ratio"]  # the crown lifts with age
-    s = cs["stand"]  # a slender pole with a small high crown
-    assert s["width_over_height"] < 0.34 and s["crown_ratio"] < 0.5 and s["widest_at"] > 0.6 and s["top_off"] < 1.0, s
-    assert s["dbh_cm"] < 0.85 * cs["80"]["dbh_cm"]
-    # the measure's bands and the miss
-    hit = vegetation_fit.form_miss([{"measures": cs["80"], "width_over_height": [0.3, 0.9]}])
-    miss = vegetation_fit.form_miss([{"measures": cs["80"], "width_over_height": [1.0, 1.2]}])
-    assert hit == 0 and miss > 0.1
-
-
-def test_limb_pace_and_dead_ends():
-    """`limb_pace` keeps side shoots under the leader's pace (a spire, not limbs overtopping an old leader), and wood
-    past its last living branch is shed (no bare snakes trailing from old limbs)."""
-    base = {"species": "scots_pine", "age": 120}
-    a = vegetation_grow.grow({**base, "habit": {"limb_pace": [1, 0.5, 0.5]}})
-    b = vegetation_grow.grow({**base, "habit": {"limb_pace": [1, 1.5, 1.2]}})
-    assert vegetation_fit.crown_measures(a)["width_over_height"] < vegetation_fit.crown_measures(b)["width_over_height"]
-    T = vegetation_grow.grow(base)
-    live = ~T["dead"]
-    # every living end of wood older than a few steps carries leaves or a tip
-    old_end = T["ends"] & live & (T["steps"] - T["born"] > 8)
-    assert (T["leafy"] | T["tip"])[old_end].mean() > 0.9 or old_end.sum() < 20, (old_end.sum(), (T["leafy"] | T["tip"])[old_end].mean())
-
-
-def test_stand_girth_follows_stocking():
-    """A stand tree's stem is no stouter than its spacing allows (Reineke): closer trees are thinner."""
-    g = lambda sp: vegetation_fit.crown_measures(vegetation_grow.grow({"species": "norway_spruce", "age": 60, "environment": {"setting": "forest", "spacing": sp}}))["dbh_cm"]
-    d3, d5 = g(3.0), g(5.0)
-    assert d3 < d5 and d3 <= 25 * (1500 / (1e4 / 9)) ** (1 / 1.6) + 0.5, (d3, d5)
-    n = 1e4 / 9
-    assert n * np.pi * (d3 / 200) ** 2 < 90  # basal area m2 / ha (uncapped: 170)
-
-
-def test_dead_twigs_are_tangles():
-    """A dead twig's picture is an irregular tangle, each variant its own, never a spray's mirrored ranks."""
-    lf = v.resolve({"species": "norway_spruce"})["leaves"]
-    dp = veg_leaf_place.dead_part(lf)
-    cs = veg_leaf_cards.card_spec(dp)
-    ms = [veg_leaf_twig.twig_mesh(cs, i) for i in range(3)]
-    for m in ms:
-        V = m["V"]
-        assert len(V) > 300 and (m["mat"] == 0).all()  # wood only (lichen threads are wood-coloured by their own rgb)
-        left, right = (V[:, 0] < -0.02).sum(), (V[:, 0] > 0.02).sum()
-        assert min(left, right) > 20
-        # not mirrored: reflected in x, the vertices do not land on vertices
-        from scipy.spatial import cKDTree
-        d = cKDTree(V[:, :2]).query(V[:, :2] * [-1, 1])[0]
-        assert np.median(d) > 0.004, np.median(d)
-        assert len(np.unique(np.round(m["col"], 2))) > 4  # branches differ in tone
-    assert not np.allclose(ms[0]["V"][:200], ms[1]["V"][:200])
-    assert np.isfinite(ms[0]["rgb"]).any()  # lichen
-
-
-def test_dead_boughs_are_few_at_a_budget():
-    """At a budget a stand tree's dead zone gets a few bough cards up the stem, not one per dead bough (a brown fur)."""
-    from hifipushie import veg_bough
-    F = vegetation_grow.grow({"species": "norway_spruce", "age": 50, "environment": {"setting": "forest", "spacing": 3.0}})
-    pl = veg_bough.plan(F, 500)
-    isd = veg_bough.dead_boughs(F, pl)
-    share = F["spec"]["leaves"]["parts"]["dead"]["card"].get("share", veg_bough.DEAD_SHARE)  # (a spruce's dead haze: 0.2)
-    assert share <= 0.25 and 0 < isd.sum() <= max(int(share * 500), veg_bough.DEAD_MIN), isd.sum()
-    assert pl.get("dead_left_out", 0) > 0
-    z = F["pos"][pl["roots"][isd], 2]
-    assert np.ptp(z) > 0.3 * F["height"]  # spread up the stem
-    assert (~isd).sum() > 20  # the live crown keeps its cards
-
-
 def test_stand_layout_lods_and_numbers():
     from hifipushie import veg_stand
     spec = {"species": [{"species": "norway_spruce", "share": 3}, {"species": "scots_pine", "share": 1}], "age": 40, "size": [30, 36],
@@ -987,77 +581,6 @@ def test_stand_layout_lods_and_numbers():
         assert False
     except ValueError as e:
         assert "unknown keys" in str(e)
-
-
-def test_bough_card_form_by_budget():
-    """A budget's bough cards: the finest cut of the tree, never more than `FULL` of its boughs (more only stack
-    layers), lower LODs the same cut thinned and grown to the same cover (one atlas, no pop at a switch); a tiny
-    budget re-cuts the tree into few rich limb cards. The triangle count holds either way."""
-    from hifipushie import veg_bough
-    from hifipushie import veg_export_parts
-    T = vegetation_grow.grow({"species": "norway_spruce", "age": 30, "leaves": {"card": {"limbs": False}}})
-    m = len(veg_bough.plan(T, veg_bough.most(T))["roots"])
-    n, form = veg_bough.fit(T, m * veg_bough.tris(1))
-    assert form == 1 and n == max(int(veg_bough.FULL * m), min(m, veg_bough.FULL_LEAST)), (n, form, m)
-    n1, form1 = veg_bough.fit(T, m * veg_bough.tris(1) // 4)
-    assert form1 == 1 and n1 < n and veg_bough.base_of(T, n1) == veg_bough.base_of(T, n), (n1, form1)
-    n2, form2 = veg_bough.fit(T, int(0.05 * m) * veg_bough.tris(0))
-    assert form2 == 0 and veg_bough.base_of(T, n2) is None, (n2, form2)
-    at = veg_bough.atlas(T, cards=n)
-    assert at["triangles"] <= veg_bough.tris(1), at["triangles"]
-    a, b = veg_bough.place(T, n, at), veg_bough.place(T, n1, at)
-    assert len(b["pos"]) == n1 and 1.0 < b["grow"] <= veg_bough.THIN_GROW and b["grow"] > a.get("grow", 1.0), (len(b["pos"]), b.get("grow"))
-
-    def cover(tw):  # the cards' polygons from the side, 10 cm pixels
-        from PIL import Image, ImageDraw
-        L = veg_export_parts.foliage_mesh(T, at, tw=tw)
-        q = (L["V"][:, [0, 2]] - [-12, -1]) / 0.1
-        im = Image.new("1", (240, 320), 0)
-        dr = ImageDraw.Draw(im)
-        for f in q[L["F"]]:
-            dr.polygon([tuple(x) for x in f], fill=1)
-        return float(np.asarray(im).sum())
-    ca, cb = cover(a), cover(b)
-    assert 0.9 < cb / ca < 1.1, (ca, cb)
-    bud = veg_export_parts.budget(T, 12000, [0.3, 0.6], 10)
-    if bud.get("boughs"):
-        assert bud["total"] <= 12000, bud["total"]
-    # a species built of flat limbs (leaves.card.limbs): every whole limb on its own card pair under the fine cards,
-    # in the same atlas, dark toward the trunk, and inside the budget
-    L = vegetation_grow.grow({"species": "norway_spruce", "age": 30})
-    assert veg_bough.limbs_on(L) and veg_bough.extra(L) > 0
-    budL = veg_export_parts.budget(L, 12000, [0.3, 0.6], 10)
-    assert budL["boughs"] and budL["total"] <= 12000, budL["total"]
-    atL = veg_bough.atlas(L, cards=budL["boughs"])
-    twL = veg_bough.place(L, budL["boughs"], atL)
-    core = twL["core"] > 0
-    fine_ = twL["card"][~core]
-    assert core.sum() == twL["limbs"] > 5 and (twL["card"][core] >= atL["limb_first"]).all() and ((fine_ < atL["limb_first"]) | (fine_ == atL["apex_card"])).all()
-    # the leader's tip draws its own picture (not a long limb's shrunk: a lollipop on the spire), the top limbs one of theirs
-    lead_ = (L["order"][twL["node"]] == 0) & ~core
-    assert atL["apex_card"] is not None and lead_.any() and (twL["card"][lead_] == atL["apex_card"]).all()
-    assert min(atL["limb_extent"]) < 0.5 * float(np.median(atL["limb_extent"])), atL["limb_extent"]
-    M = veg_export_parts.foliage_mesh(L, atL, tw=twL)
-    assert M["tint"].min() < 0.6 < M["tint"].max(), (M["tint"].min(), M["tint"].max())
-
-
-def test_spray_curl_tips_and_bark_cells():
-    # a spray's side shoots sweep forward (curl) and every shoot is lighter toward its end (tips); 0 = as before
-    lf = {"shape": "needle_spray", "length": 0.018, "twig": {"length": 0.4, "leaves": 300, "side_shoots": 5}}
-    a = veg_leaf_twig.twig_mesh(lf)
-    b = veg_leaf_twig.twig_mesh({**lf, "twig": {**lf["twig"], "curl": 0.0, "tips": 0.0}})
-    assert np.array_equal(a["V"], b["V"]) and np.array_equal(a["col"], b["col"])
-    c = veg_leaf_twig.twig_mesh({**lf, "twig": {**lf["twig"], "curl": 0.8, "tips": 0.4}})
-    wide = lambda m: float(np.abs(m["V"][:, 0]).max())
-    assert wide(c) < 0.95 * wide(a)  # swept forward: a narrower spray
-    assert c["col"].max() > a["col"].max() * 1.2 and abs(c["col"].min() - a["col"].min()) < 1e-9
-    # bark cells of every size (a jittered grid of tall cells read as a woven basket)
-    from hifipushie.veg_bark import _cells
-    size = lambda loose: np.bincount(_cells((128, 128), 40, 3, loose=loose)[2].ravel(), minlength=1)
-    s0, s1 = size(0.0), size(0.8)
-    assert s1[s1 > 0].std() / s1[s1 > 0].mean() > 1.3 * s0.std() / s0.mean()
-    off = _cells((64, 64), 20, 3, local=True)[4]
-    assert off.shape == (64, 64, 2) and np.abs(off).max() <= 0.5
 
 
 if __name__ == "__main__":

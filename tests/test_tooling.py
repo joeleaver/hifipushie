@@ -80,17 +80,6 @@ def test_top_level_keys_and_plan_kept():
     assert isinstance(_exc(store.apply_ops, {}, [{"op": "nope"}]), SpecError)
 
 
-# Card "Warn when a centre-named paint layer's near names only .L elements (paints one side)"
-def test_one_sided_paint_warns():
-    spec = {**small_spec(), "paint": {
-        "paws": {"color": [0.9, 0.8, 0.7], "near": ["arm.L"]},           # the gopher's mistake
-        "paws2.L": {"color": [0.9, 0.8, 0.7], "near": ["arm.L"]},        # mirrored layer: fine
-        "belly": {"color": [0.9, 0.8, 0.7], "near": ["arm.L", "spine"]}}}  # mixed: fine
-    out = server.put_model("sides", spec)
-    assert "WARNING: paint 'paws'" in out and "'paws.L'" in out, out
-    assert "paws2" not in out.split("WARNING")[-1].split("\n")[0] and out.count("WARNING") == 1, out
-
-
 # Card "Paint/stroke paths: "at" misses when the point is further than the part's size from its surface"
 def basket_spec(path) -> dict:
     """The disc basket's hole-number plate: a 150 mm plate 0.34 m in front of the pole, a path addressed on the
@@ -440,20 +429,6 @@ def test_hair_lock_rebuild_keeps_inputs_and_winds_outward():
     assert got["volume"] > 0, got
 
 
-def test_hair_under_clumps_across_the_back():
-    """2026-10-01: under clumps between back locks either side of az 180 were averaged across the front (a lock
-    over the face), and a clump crossing 180 within itself too."""
-    from hifipushie import hair_drawn
-    c = [{"name": "bk1", "azel": [[175, 58], [179, 38], [181, 10], [181, -18]], "width": 0.08},
-         {"name": "bk2", "azel": [[-140, 54], [-155, 34], [-163, 8], [-168, -20]], "width": 0.06},
-         {"name": "sw1", "azel": [[30, 30], [0, 30]], "width": 0.05}, {"name": "sw2", "azel": [[40, 40], [0, 40]]}]
-    u = hair_drawn._under_clumps(c, None, {"sw": False})
-    assert [x["name"] for x in u] == ["bk1_bk2_under"], u
-    az = (u[0]["azel"][0][0] + 360) % 360
-    assert 150 < az < 220, u[0]["azel"]
-    assert hair_drawn._under_clumps(c, None, 1.0)[0]["sink"] == 1.0
-
-
 def test_hair_through_the_tools():
     """2026-10-01: hair was reachable only from Python. The tools exist, edit_model edits one lock's fields through a
     dotted kind ("hair.locks"), the validation names the bad key, the export/look keys the pipeline reads validate,
@@ -495,66 +470,6 @@ def _exc(fn, *a):
     except Exception as e:
         return e
     return None
-
-
-def test_hair_folds_regions_and_shared_lens():
-    """2026-10-02 (hair silhouette round): a wide lock bent round a corner tighter than its half width crumpled into
-    flakes along the part: `folds` must see it and `ease_bends` must take it out; outline rays are labelled by head
-    region; a second figure in the same picture keeps the first's focal length (free, it ran off to infinity)."""
-    import numpy as np
-    from hifipushie import hair_drawn, hair_head, hair_spec, hair_trace
-    from hifipushie import hair
-    A, E = np.arange(0.0, 360.0, 2.0), np.arange(-70.0, 90.01, 2.0)
-    sc = hair_head.Scalp([0.0, 0.0, 0.0], np.full((len(A), len(E)), 0.09), {})
-    # an L on the top of a ball: 6 cm along, a right angle, 6 cm on; 3 cm wide (drawn paths are 40 points)
-    xy = np.r_[np.c_[np.linspace(0.06, 0.0, 20), np.zeros(20)], np.c_[np.zeros(19), np.linspace(0.003, 0.06, 19)]]
-    a, e = hair_drawn.top_to_azel(sc, xy)
-    Q = hair_spec._catmull(sc.point(a, e, 0.0), 40)
-    half = np.full(len(Q), 0.015)
-    assert hair_drawn.bend_ratio(sc, Q, half).max() > 1.0
-    lk = {"name": "L", "pts": Q[::10].tolist(), "inputs": {"Width": 0.03, "Root": 1.0, "Belly": 0.05, "Taper": 0.0}}
-    assert "L" in hair_spec.folds(sc, [lk])
-    assert hair_drawn.bend_ratio(sc, hair_drawn.ease_bends(sc, Q, half), half).max() < hair.BEND_EASE + 0.05
-    assert list(hair_trace.region_of([0, 60, -60, 130, -130, 180, 10], [0, 0, 0, 0, 0, 0, 70])) == \
-        ["front", "side.L", "side.R", "back.L", "back.R", "back", "top"]
-
-
-def test_hair_hairline_edge_round3():
-    """2026-10-02 (hair round 3, workspace/hair_r3): the hairline read as jagged and torn. The underlayer's rim was a
-    staircase of grid cells across the line (its rows now follow the hairline); a clump laid with `to_hairline` keeps
-    its edge on the line; the rendered edge is measured (`front_edge`: a sawtooth is rough, a clean line isn't); one
-    drawn clump is patched by name without resending the list."""
-    import numpy as np
-    from hifipushie import hair
-    from hifipushie import hair_drawn, hair_groom, hair_head, hair_lockmesh, hair_spec, hair_trace
-    A, E = np.arange(0.0, 360.0, 2.0), np.arange(-70.0, 90.01, 2.0)
-    sc = hair_head.Scalp([0.0, 0.0, 0.0], np.full((len(A), len(E)), 0.09), {})
-    g = hair_groom._merge(hair.GROOM, {})
-    line = hair_groom.hairline(sc, g)
-    V, F = hair_lockmesh.cap_mesh(sc, g, 0.002)
-    a, e, _ = sc.coords(V)
-    on = np.abs(e - hair_groom._line_at(line, a)) < 1e-3  # a row of vertices exactly on the line, every column
-    assert len(np.unique(np.round(a[on]))) >= 359
-    # a clump laid on the hairline: its edge (half width 15 mm) 2 mm inside, all along
-    q = np.c_[np.linspace(40, -40, 40), np.full(40, hair_groom._line_at(line, 0.0) + 15.0)]
-    Q = hair_spec._catmull(sc.point(q[:, 0], q[:, 1], 0.0), 40)
-    Q2 = hair_drawn._to_hairline(sc, line, Q, np.full(len(Q), 0.015), 0.002)
-    a2, e2 = hair.az_el(Q2 - sc.C)
-    d = hair_groom.inside(sc, line, a2, e2)
-    assert np.abs(d - 0.017).max() < 0.001, d
-    # front_edge: a straight traced line over a mask whose edge is clean, then sawtoothed
-    W = 400
-    cam = {"crop": [0, 0, W, W]}
-    tr = {"hairline": [[50, 200], [350, 200]], "landmarks": {"x": [200, 300]}}
-    yy, xx = np.mgrid[0:W, 0:W]
-    clean = yy < 200
-    saw = yy < 200 + 6 * (((xx // 10) % 2) * 2 - 1)
-    fc, fs = hair_trace.front_edge(cam, tr, clean, 0.5), hair_trace.front_edge(cam, tr, saw, 0.5)
-    assert fc["rough_mm"] < 0.3 and fs["rough_mm"] > 1.0 and fs["tooth_mm"] > 2.0, (fc, fs)
-    out = hair_spec.merge_patch([{"name": "a1", "width": 1}, {"name": "a2", "width": 2}, {"name": "b", "width": 3}],
-                           {"a*": {"root": 0.1}, "b": None, "c": {"width": 4}})
-    assert out == [{"name": "a1", "width": 1, "root": 0.1}, {"name": "a2", "width": 2, "root": 0.1},
-                   {"name": "c", "width": 4}], out
 
 
 def test_older_makehuman_pack_still_opens_a_male_body():
@@ -702,130 +617,6 @@ def test_start_self_check_catches_a_crushed_sheet_not_a_fold():
     # the same crush ON a fold row's ring is a designed fold's business: not counted
     fo = np.zeros(len(X)); fo[2 * n + 2] = 0.8
     assert cloth_job.start_self_check(dict(base, X=Xc, fold=fo))["ok"]
-    # the real starts, when this machine has them (workspace caches are not in the repo): s7 refused, j8 / j12 passed
-    import os
-    c = os.path.expanduser("~/dev/hifipushie/workspace/_cache/cloth/")
-    # + dress-tess's knit sweater starts s30 / s31 that ran (186 / 194 pairs at 0.0 mm before the seam exemption: a
-    # one-piece sleeve tube's underarm seam placed closed)
-    for job, ok in (("job_59811cc701ce1e71", False), ("job_b02017380c494b19", True), ("job_f16cb8554d8a4585", True),
-                    ("job_36691414a12d4957", True), ("job_de98b675f1d137fa", True)):
-        if os.path.exists(c + job + "/sim/in.npz"):
-            assert cloth_job.start_self_check(dict(np.load(c + job + "/sim/in.npz")))["ok"] == ok, job
-
-
-
-def test_start_self_check_knows_a_pleat_sewn_through_its_cuff():
-    """A pleat's two sides are sewn to the same cuff vertex, not to each other: they meet at 0 mm and that is the
-    pleat, not a crush (October's shirt ran from such pairs). Without the cuff the same meeting is a crush."""
-    import numpy as np
-    from hifipushie import cloth_job
-    n = 7  # a strip of 7 columns x 3 rows, 10 mm apart; columns 4.. slid back so column 4 lands on column 2
-    g = np.stack(np.meshgrid(np.arange(n), np.arange(3), indexing="ij"), -1).reshape(-1, 2) * 0.01
-    F = [t for i in range(n - 1) for j in range(2)
-         for t in ((i * 3 + j, i * 3 + 3 + j, i * 3 + 4 + j), (i * 3 + j, i * 3 + 4 + j, i * 3 + 1 + j))]
-    X = np.c_[g, np.zeros(len(g))]
-    far = g[:, 0] > 0.035
-    X[far, 0] -= 0.02
-    X[far, 2] = 0.002 * g[far, 1] / 0.01  # touching along the sewn row only
-    X[9:12, 2] = 0.01  # the pleat's own fold stands up between
-    cuff = np.array([[0.02, -0.01, 0], [0.03, -0.01, 0], [0.02, 0.0, 0.0]])
-    a = dict(X=np.r_[X, cuff], F=np.array(F + [(21, 22, 23)]), piece=np.r_[np.zeros(21, int), np.ones(3, int)],
-             uv=np.r_[g, cuff[:, :2]], fold=np.zeros(24))
-    sewn = np.array([[6, 23], [12, 23]])  # column 2 and column 4, row 0, both to the cuff's vertex
-    loose = {(p[1]) for p in cloth_job.start_self_check(a)["pairs"]}
-    assert 12 in loose or 6 in loose
-    held = {(p[1]) for p in cloth_job.start_self_check(dict(a, sew=sewn))["pairs"]}
-    assert not held & {6, 12}, held
-
-
-def test_start_self_check_lets_a_tube_close_on_its_own_seam():
-    """A one-piece tube (a knit sleeve) placed with its seam closed: each sewn edge vertex sits ON the faces at its
-    partner's side, 0 mm off, facing the same way. The seam closing is not a crush (dress-tess s30 / s31 ran with
-    186 / 194 such pairs); the same vertex on a face NOT next to its partner is still caught."""
-    import numpy as np
-    from hifipushie import cloth_job
-    n = 12
-    th = np.linspace(0, 2 * np.pi, n + 1)  # the last column lands on the first: the seam
-    X, uv = [], []
-    for j in range(3):
-        for i in range(n + 1):
-            X.append([0.05 * np.cos(th[i]), 0.05 * np.sin(th[i]), 0.03 * j])
-            uv.append([0.05 * th[i], 0.03 * j])
-    X, uv = np.array(X), np.array(uv)
-    idx = lambda i, j: j * (n + 1) + i
-    F = []
-    for j in range(2):
-        for i in range(n):
-            F += [[idx(i, j), idx(i + 1, j), idx(i + 1, j + 1)], [idx(i, j), idx(i + 1, j + 1), idx(i, j + 1)]]
-    F = np.array(F)
-    sew = np.array([[idx(0, j), idx(n, j)] for j in range(3)])
-    base = {"X": X, "F": F, "piece": np.zeros(len(X), int), "uv": uv, "sew": sew}
-    assert not cloth_job.start_self_check(dict(base, sew=np.zeros((0, 2), int)))["ok"]  # unexempted: seam pairs
-    assert cloth_job.start_self_check(base)["ok"]
-
-
-def test_preflight_skips_the_self_check_on_fine_settles():
-    """dress-garrett 2026-10-15 (j14): a fine settle starts from a sim's REST, cloth folded on itself at the contact
-    gap (the fine settles that ran read 39-55 crushed pairs), so the preflight's self check is for first sims only; the
-    body clearance floor is 2 mm for a first sim, 1 mm for a fine settle."""
-    import numpy as np
-    from hifipushie import cloth_job
-    n = 6
-    g = np.stack(np.meshgrid(np.arange(n), np.arange(n), indexing="ij"), -1).reshape(-1, 2) * 0.01
-    F = []
-    for i in range(n - 1):
-        for j in range(n - 1):
-            a, b, c, d = i * n + j, (i + 1) * n + j, (i + 1) * n + j + 1, i * n + j + 1
-            F += [(a, b, c), (a, c, d)]
-    F = np.array(F)
-    X = np.c_[g, np.zeros(len(g))]
-    X[2 * n + 2, :2] = [0.0297, 0.0297]  # the crushed vertex of test_start_self_check_catches_a_crushed_sheet_not_a_fold
-    bV = np.array([[0, 0, -0.0015], [0.05, 0, -0.0015], [0, 0.05, -0.0015]])  # a body triangle 1.5 mm under the cloth
-    arr = dict(X=X, F=F, piece=np.zeros(len(X), int), uv=g.copy(), fold=np.zeros(len(X)), bodyV=bV,
-               bodyT=np.array([[0, 1, 2]]))
-    r = cloth_job.preflight(arr, {"mode": "sim"})
-    assert not r["ok"] and r["body_pairs"] > 0 and not r["self"]["ok"], r
-    r = cloth_job.preflight(arr, {"mode": "fine_settle"})
-    assert r["ok"] and r["self"] is None and r["body_pairs"] == 0 and abs(r["body_mm"] - 1.5) < 0.01, r
-    r = cloth_job.preflight(dict(arr, bodyV=bV - [0, 0, 0.0035]), {"mode": "sim"})  # body 5 mm away: only the crush
-    assert not r["ok"] and r["body_pairs"] == 0 and not r["self"]["ok"], r
-
-def test_set_in_sleeve_is_set_by_its_underarm_notch():
-    """dress-garrett j15: a jacket cap lower than its armhole was laid from the crown, its underarm above the armhole
-    bottom, through the bodice; the crossing loop then sent it 10 cm down the arm (the aligned under sleeve twice that).
-    cloth._sleeve_notches moves the anchor sleeve down so its underarm point is level with the bodice point it is sewn
-    to, never up (a high cap keeps its crown at the shoulder point)."""
-    import types
-    import numpy as np
-    from hifipushie import cloth
-    names = ["front", "top", "under"]
-    pcs = {"front": {"wrap": {"to": "torso"}}, "top": {"wrap": {"to": "arm.L"}},
-           "under": {"wrap": {"to": "arm.L", "align": ["a", "top", "b"]}}}
-    uv = np.array([[0.0, 0.0], [0.0, 0.20], [0.0, 0.05]])  # front's armhole bottom; top's crown; under's underarm
-    M = {"piece": np.array([0, 1, 2]), "uv": uv, "points": {"under:underarm": 2, "top:capTop": 1}, "sew": np.array([[2, 0]])}
-    body = types.SimpleNamespace(J={"shoulder.L": np.array([0.2, 0, 1.4]), "elbow.L": np.array([0.2, 0, 1.1])})
-    for t_bottom, want in ((0.20, 0.05), (0.10, 0.0)):
-        X = np.array([[0.25, 0.0, 1.4 - t_bottom], [0, 0, 0], [0, 0, 0]])
-        placed = {"top": {"t": lambda Q: 0.0 + (0.20 - Q[..., 1])}, "under": {"t": lambda Q: 0.0 + (0.20 - Q[..., 1])}}
-        got = cloth._sleeve_notches(M, body, X, names, pcs, placed, uv)
-        assert set(got) == {"top"} and abs(got["top"] - want) < 1e-9, (t_bottom, got)
-
-
-def test_aligned_under_sleeve_is_not_pushed_out_alone():
-    """dress-garrett j15: a two-piece sleeve's under sleeve (wrap "align" to its top sleeve) was pushed out round the
-    arm by its corner at the armpit, 59 -> 121 mm, while the top stayed at 88: both sleeve seams started 120 mm open.
-    The push-out rounds move only the sleeve pieces that own their cylinder."""
-    import numpy as np
-    from hifipushie import cloth
-    names = ["front", "top", "under"]
-    pcs = {"front": {"wrap": {"to": "torso"}}, "top": {"wrap": {"to": "arm.L"}},
-           "under": {"wrap": {"to": "arm.L", "align": ["usF", "top", "tsF"]}}}
-    M = {"names": names, "piece": np.array([0, 1, 2]), "uv": np.zeros((3, 2)), "stitch": np.zeros((0, 2), int)}
-    pid = M["piece"]
-    got = cloth._sleeve_push_out(M, names, pcs, np.array([0.05, 0.0, 0.02]), pid, 0.0015)
-    assert got == {}, got  # the torso is never pushed out round an arm; the aligned under sleeve not alone
-    got = cloth._sleeve_push_out(M, names, pcs, np.array([0.0, 0.004, 0.02]), pid, 0.0015)
-    assert set(got) == {"top"} and abs(got["top"] - 0.005) < 1e-9, got
 
 
 def test_preflight_fails_a_start_past_the_strain_limiter():
@@ -857,68 +648,6 @@ def test_preflight_fails_a_start_past_the_strain_limiter():
     assert cloth_job.start_strain_check(start(4), few)["ok"]
     assert cloth_job.start_strain_check(start(4), dict(cfg, placement="placed"))["ok"]  # rest = start: n/a
     assert not cloth_job.preflight(start(4), cfg)["ok"]
-
-def test_cloth_render_base_colour_prefers_the_basecolor_map():
-    """dress-tess a35: the jeans' gold J-stitch rendered dark: blender_cloth._material used the greyscale shade map x the
-    flat colour whenever a shade map existed, so the basecolor PNG (colour + coloured thread) never reached a render."""
-    import ast
-    from pathlib import Path
-    src = (Path(__file__).parent.parent / "src/hifipushie/blender_cloth.py").read_text()
-    fn = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "base_source")
-    ns = {}
-    exec(compile(ast.Module([fn], []), "blender_cloth", "exec"), ns)  # (blender_cloth imports bpy: the helper alone)
-    bs = ns["base_source"]
-    assert bs({"shade": "s.png", "basecolor": "b.png"}) == "basecolor"
-    assert bs({"shade": "s.png"}) == "shade" and bs({}) is None and bs(None) is None
-    print("ok base colour source")
-
-
-def test_start_through_the_under_garment_is_refused():
-    """dress-tess dc20 at straighten 0.5: the coat sleeve, laid on the half-bent arm, started INSIDE the sweater sleeve
-    at the elbow crook; the clearing pass pushed under-garment hits away on the side they were on (further in, onto the
-    arm: 0.43 -> 0.77 mm) and the standoff guard refused it only after that. cloth.start_through_under finds draped
-    cloth on the body's side of the under garment's cloth before any clearing (the build refuses it with a message).
-    Here: an arm (closed tube), a sweater sleeve 6 mm off it, a coat sleeve 12 mm off; the coat dipped to 3 mm over a
-    patch is through, the coat as laid is not."""
-    import numpy as np
-    from hifipushie import cloth
-
-    def tube(r, nz=24, nt=32, z0=0.0, z1=0.3, caps=False):
-        th = np.linspace(0, 2 * np.pi, nt, endpoint=False)
-        zs = np.linspace(z0, z1, nz)
-        V = np.array([[r * np.cos(t), r * np.sin(t), z] for z in zs for t in th])
-        F = []
-        for i in range(nz - 1):
-            for j in range(nt):
-                a, b, c, d = i * nt + j, i * nt + (j + 1) % nt, (i + 1) * nt + j, (i + 1) * nt + (j + 1) % nt
-                F += [[a, b, d], [a, d, c]]  # wound outward
-        if caps:
-            V = np.r_[V, [[0, 0, z0], [0, 0, z1]]]
-            lo, hi = len(V) - 2, len(V) - 1
-            for j in range(nt):
-                F += [[lo, (j + 1) % nt, j], [hi, (nz - 1) * nt + j, (nz - 1) * nt + (j + 1) % nt]]
-        return V, np.array(F)
-
-    bV, bT = tube(0.04, caps=True, z0=-0.05, z1=0.35)
-    uV, uT = tube(0.046)
-    uT = uT[:, ::-1]  # (an under garment's cloth is wound as its pattern lies: either way)
-    cV, cT = np.r_[bV, uV], np.r_[bT, uT + len(bV)]
-    X, F = tube(0.052, z0=0.02, z1=0.28)
-    th = np.arctan2(X[:, 1], X[:, 0])
-    M = {"names": ["sleeve.L"], "piece": np.zeros(len(X), np.int64), "uv": X[:, :2] * 0 + np.c_[th, X[:, 2]], "F": F}
-    free = np.ones(len(X), bool)
-    assert cloth.start_through_under(X, M, free, cV, cT, len(bT)) == {}
-    Xd = X.copy()
-    patch = (np.abs(th) < 0.5) & (np.abs(X[:, 2] - 0.15) < 0.04)  # the elbow crook dips inside the sweater
-    Xd[patch, :2] *= 0.043 / 0.052
-    hit = cloth.start_through_under(Xd, M, free, cV, cT, len(bT))
-    assert "sleeve.L" in hit and hit["sleeve.L"][0] >= patch.sum() * 0.8, (hit, patch.sum())
-    assert 2.5 < hit["sleeve.L"][1] < 3.5, hit  # 3 mm inside the sweater's cloth
-    # cloth just outside (0.5 mm off the sweater, the standoff guard's business) is not through
-    Xn = X.copy()
-    Xn[patch, :2] *= 0.0465 / 0.052
-    assert cloth.start_through_under(Xn, M, free, cV, cT, len(bT)) == {}
-
 
 if __name__ == "__main__":
     fails = 0

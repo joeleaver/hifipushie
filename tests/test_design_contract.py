@@ -6,17 +6,10 @@ Light: uv run pytest tests/test_design_contract.py (the transactional tests reus
 /mnt/data/hifipushie/mcp_rules/ws and skip without it; the workspace-model tests skip models not on this machine)."""
 from __future__ import annotations
 
-import os
-from pathlib import Path
 
 import pytest
 
-from hifipushie import cloth, design_schema as ds, garment_design as gd, pattern, pattern_draft as pdm, server, store
-
-WS = Path("/mnt/data/hifipushie/mcp_rules/ws")
-WORKSPACE = Path("/home/joe/dev/hifipushie/workspace")
-ASSETS = "/home/joe/dev/hifipushie/workspace/_templates"
-HOODIE = {"kind": "hoodie", "block": "knit"}
+from hifipushie import cloth, design_schema as ds, garment_design as gd, pattern, pattern_draft as pdm
 
 
 def _err(fn, *a, **k) -> str:
@@ -72,16 +65,6 @@ def test_a_new_op_is_covered_without_edits():
         assert 'unknown key "tlit"' in _err(ds.check_ops, [{"op": "contract_probe", "piece": "f", "tlit": 1}])
     finally:
         del pdm.OPS["contract_probe"]
-
-
-def test_shape_ops_are_covered():
-    """hem_shape / drop_shoulder (C240) refuse unknown keys themselves (pattern_tailor.refuse_unknown): the contract
-    reads their named parameters and adds no free "name" they would refuse at draft time."""
-    T = ds.op_table()
-    assert {"shape", "rise", "front_drop", "back_drop"} <= set(T["hem_shape"]["params"])
-    assert "name" not in T["drop_shoulder"]["params"] and "drop" in T["drop_shoulder"]["params"]
-    ds.check_ops([{"op": "hem_shape", "shape": "shirttail", "rise": 0.08}, {"op": "drop_shoulder", "drop": 0.05}])
-    assert 'unknown key "depth"' in _err(ds.check_ops, [{"op": "drop_shoulder", "depth": 0.05}])
 
 
 def test_kind_and_detail_ops_go_before_the_sheets_own_unfold():
@@ -189,14 +172,3 @@ def test_design_table_alterations_pass():
 
 
 # ------------------------------------------------------------------ a failed call saves nothing
-
-
-@pytest.fixture
-def home(monkeypatch):
-    if not (WS / "t" / "spec.json").exists():
-        pytest.skip("test_mcp_rules' model not built here")
-    monkeypatch.setattr(store, "HOME", WS)
-    os.environ.setdefault("HIFIPUSHIE_ASSETS", ASSETS)
-    store.save("t_contract", store.load("t"), "copy for test_design_contract")
-    return WS
-

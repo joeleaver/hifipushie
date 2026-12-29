@@ -1,7 +1,6 @@
 """Face shapes in a look and the rest expression (facepose.py): weights with correctives filled in by formula (a
 hand-set one kept and said), the posed mesh equal to the export's own shapes (faceshapes_apply.apply on the same fine mesh),
-the neutral's cache reused, face_shapes.rest written as the GLB meshes' default weights, and the evidence that a baked
-rest can't reach a closed mouth. Our own mesher only: no Blender.
+face_shapes.rest written as the GLB meshes' default weights. Our own mesher only: no Blender.
 
 Run: uv run python tests/test_facepose.py   (or pytest)."""
 
@@ -10,7 +9,6 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-import time
 from pathlib import Path
 
 _TMP = tempfile.mkdtemp(prefix="hp-facepose-")
@@ -82,23 +80,6 @@ def test_pose_is_the_exports_shapes():
         assert err < 2e-4, (pn, err)  # float32 storage; the seal measured on the face's region, not the whole part
 
 
-def test_neutral_cached_and_reused():
-    name = _model()
-    facepose.pose(name, GRIN, RES)
-    p1, i1 = facepose.pose(name, {"jawOpen": 0.2}, RES)
-    log: list = []
-    t = time.time()
-    p2, i2 = facepose.pose(name, {"jawOpen": 0.2}, RES, log)
-    assert "face mesh: cached" in log and time.time() - t < 30
-    with np.load(p2) as z:
-        a = z["verts"].copy()
-    _, i3 = facepose.pose(name, {}, RES)  # no shape: the closed neutral
-    with np.load(p2) as z:
-        b = z["verts"]
-    assert np.abs(a - b).max() > 1e-4  # (the neutral differs from jawOpen 0.2)
-    assert all(np.abs(d).max() > 0 for _, d in i3["moved"].values()) and "body" in i3["moved"]  # the slit closed
-
-
 def test_rest_in_the_glb():
     name = _model(rest=GRIN)
     rest = facepose.rest_of(store.load(name))
@@ -137,12 +118,6 @@ def test_rest_in_the_glb():
     js = json.loads(raw[20:20 + int.from_bytes(raw[12:16], "little")])
     m = next(m for m in js["meshes"] if m["name"] == "body")
     assert m["extras"]["restExpression"]["mouthSmileLeft"] == pytest.approx(0.4)
-
-
-def test_baked_rest_cannot_close_the_mouth():
-    name = _model()
-    r = facepose.compare_rest(name, GRIN, {"neutral": {}, "rest": GRIN}, RES)
-    assert r["rest"] < 1e-3 and r["neutral"] > 2.0  # mm: engines clamp the negative jawOpen a baked grin would need
 
 
 if __name__ == "__main__":

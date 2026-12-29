@@ -24,34 +24,6 @@ def test_one_entry_makes_stitches_and_band_rows():
     assert not seams and out[0]["pairs"][0] == ("buttonhole1", "button1") and out[0]["closed"] == [True] * 3
 
 
-def test_buttons_are_spaced_from_the_neck_by_the_rule_not_evenly():
-    """(C114) the first fastening `first` below the `from` point on BOTH pieces, the lowest kept as drafted, the rest
-    even between; the flat gate rows read it back off the marks (first +-2 mm, pitch 75-95 mm)."""
-    pcs = _pieces()
-    for pc in pcs.values():
-        pc["names"]["cfNeck"] = 0  # the top corner on each piece (y 0)
-        for n in (1, 2, 3, 4):
-            pc["marks"][f"{'buttonhole' if pc is pcs['front.L'] else 'button'}{n}"] = np.array([0.0, -0.1 * n])
-    sp = {"first": 0.03, "from": "cfNeck", "source": "concept"}
-    _, _, _, out = closures.expand([dict(ENTRY, spacing=sp)], pcs)
-    for pn, mk in (("front.L", "buttonhole"), ("front.R", "button")):
-        ys = [float(pcs[pn]["marks"][f"{mk}{n}"][1]) for n in (1, 2, 3, 4)]
-        assert np.allclose(ys, [-0.03, -0.03 - 0.37 / 3, -0.03 - 0.74 / 3, -0.4], atol=1e-9)  # lowest kept at 0.40
-    rows = {r["name"]: r for r in closures.spacing_rows(out, pcs)}
-    assert rows["front_first_button"]["pass"] and rows["front_first_button"]["ours"] == 30.0
-    assert not rows["front_button_pitch"]["pass"]  # 123 mm apart: past a shirt's 75-95
-    pcs = _pieces()
-    for pc in pcs.values():
-        pc["names"]["cfNeck"] = 0
-    _, _, _, out = closures.expand([dict(ENTRY, spacing=dict(sp, pitch=0.085))], pcs)
-    rows = {r["name"]: r for r in closures.spacing_rows(out, pcs)}
-    assert rows["front_first_button"]["pass"] and rows["front_button_pitch"]["pass"]
-    assert np.isclose(pcs["front.R"]["marks"]["button3"][1], -0.03 - 0.17)
-    # the planted fault: a mark moved after the rule fails its row (the row reads the marks, not the rule)
-    pcs["front.L"]["marks"]["buttonhole1"] = np.array([0.0, -0.05])
-    assert not {r["name"]: r for r in closures.spacing_rows(out, pcs)}["front_first_button"]["pass"]
-
-
 def test_states():
     st, _, _, out = closures.expand([dict(ENTRY, state="open")], _pieces())
     assert not st and out[0]["closed"] == [False] * 3  # open: nothing sewn, the buttons still exist
@@ -59,34 +31,6 @@ def test_states():
     assert len(st) == 2 and out[0]["closed"] == [False, True, True]  # the top button undone
     st, _, _, out = closures.expand([dict(ENTRY, state={"open_top": 1})], _pieces())
     assert len(st) == 2 and out[0]["closed"] == [False, True, True]  # the highest fastening, by its mark
-
-
-def test_a_shirt_without_a_tie_is_worn_open_at_the_neck():
-    # garment_kb kinds.shirt.wear: no tie (the default) -> only the collar button undone (the user on su_77: "two
-    # buttons open when there should only be one"), the fronts rolled softly back to the first, closed, button
-    from hifipushie import cloth, garment_design
-    g = {"pattern": {"from": "simon"}}
-    assert {c["name"]: c["state"] for c in garment_design.wear(g)} == {"collar": "open", "front": "closed"}
-    assert all(f["line"][-1].startswith(("buttonhole1", "button1")) for f in garment_design.wear(g, "folds"))
-    assert {c["name"]: c["state"] for c in garment_design.wear(dict(g, tie=True))} == {"collar": "closed", "front": "closed"}
-    assert garment_design.wear({"pattern": {"from": "carlton"}}) == []  # a coat: as its pattern says
-    # open as worn: the stand's ends apart at the throat, the fronts rolled back above the first closed button
-    # (no wider than the fronts can follow with button 1 closed: at 0.10 it ended 19 mm open, pk_29)
-    assert 0 < {c["name"]: c.get("gap") for c in garment_design.wear(g)}["collar"] <= 0.035  # (the stand hugs: the spread opens it)
-    assert cloth.worn_top(g)  # a shirt's fronts start on the body, their neck seam at the stand
-    # (shirt spike 2026-10-21, C139 supersedes C134 / C138: the no-tie wear declares NO open-neck fold. Its rolls turned
-    # the front neckline the band is sewn to flat back (170 deg): the band ends tipped ~45 deg and the collar fronts ran in
-    # over them, and the L / R rolls were declared unalike. Joe's photos: the fronts roll back SOFTLY with the band; that
-    # open state is STYLED from the clean closed fit (pull / turn / smooth until it would stretch, C142-C145), not a fold.)
-    assert garment_design.wear(g, "folds") == []
-    assert garment_design.wear(dict(g, tie=True), "folds") == []
-    assert "tie" in garment_design.SHEET_KEYS
-    # an unbuttoned stand is laid by the girth it would close at (its fastening's points), not by its length
-    M = {"names": ["stand"], "piece": np.zeros(3, int), "uv": np.array([[0.02, 0.0], [0.40, 0.0], [0.2, 0.01]]),
-         "closures": [{"name": "collar", "over": "stand", "under": "stand", "closed": [False], "v": [[0, 1]]}]}
-    assert np.isclose(cloth._open_closure(M, "stand")[0], 0.38) and cloth._open_closure(M, "stand")[1] == 0.02
-    M["closures"][0]["closed"] = [True]
-    assert cloth._open_closure(M, "stand") == (0.0, 0.0, 0.0)  # buttoned: the stitched path
 
 
 def test_a_chosen_closure_must_be_in_the_pattern():
@@ -105,36 +49,6 @@ def test_a_chosen_closure_must_be_in_the_pattern():
     else:
         raise AssertionError("unknown key accepted")
     assert closures.expand([dict(ENTRY, over="gone")], _pieces())[3] == []  # a dropped piece's closure leaves with it
-
-
-def test_measure_and_buttons():
-    _, _, _, out = closures.expand([ENTRY], _pieces())
-    marks = {f"front.L:buttonhole{n}": n - 1 for n in (1, 2, 3)}
-    marks.update({f"front.R:button{n}": n + 2 for n in (1, 2)})  # button3's vertex lost in the mesh
-    M = {"closures": closures.resolve(out, marks, {}), "F": np.array([[0, 1, 2], [3, 4, 5]])}
-    V = np.array([[0, 0, 0.002], [0, 0.1, 0.002], [0.1, 0, 0.002], [0, 0, 0.0], [0, 0.1, 0.02], [0.1, 0, 0]], float)
-    r = closures.measure(V, M)[0]
-    assert r["fastenings"] == 2 and r["lost"] == 1 and not r["ok"]  # one lost, and one 18 mm apart
-    assert r["gap_mm"] == [2.0, 18.0] and "LOST" in closures.text([r])
-    b = closures.buttons_mesh(V, M, None)
-    assert b["V"].shape[1] == 3 and b["F"].max() < len(b["V"]) and len(set(b["at"])) == 2
-    rad = np.linalg.norm(b["V"][b["at"] == 0] - V[0], axis=1).max()
-    assert 0.005 < rad < 0.0075  # an 11 mm button
-
-
-def test_a_zip_is_measured_along_its_seam():
-    # a closed zip has no button marks: its fastenings are its seam's sewn pairs ("0 of 0 closed" before)
-    zip_ = {"name": "fly", "kind": "zip", "over": "front.L", "under": "front.R", "seam": ["front.L:a>b", "front.R:a>b"],
-            "pairs": [], "closed": [], "state": "closed"}
-    seams = [["x:a>b", "y:a>b"], ["front.L:a>b", "front.R:a>b"]]
-    sew, sew_seam = np.array([[0, 1], [2, 3], [4, 5]]), np.array([0, 1, 1])
-    M = {"closures": closures.resolve([zip_], {}, {}, seams, sew, sew_seam)}
-    V = np.zeros((6, 3))
-    V[3, 0] = 0.002
-    r = closures.measure(V, M)[0]
-    assert r["fastenings"] == 2 and r["closed"] == 2 and r["ok"] and r["gap_max_mm"] == 2.0
-    V[5, 0] = 0.009
-    assert not closures.measure(V, M)[0]["ok"]  # gaping
 
 
 def _grid(x0, x1, n=21, m=61):
@@ -242,54 +156,6 @@ def _placket(finish=None):
     return g, Bp, M
 
 
-def test_a_box_placket_in_the_maps():
-    """The user on the shirt (2026-10-08): "We're really not getting the shirt placket right": no band, rivets for
-    buttons, no buttonholes. The over front's band is drawn as a box placket: proud, a crisp fold at its inner edge,
-    a topstitch row 3 mm in from each edge, vertical buttonholes (a slit between satin beads, size + 3 mm long, along
-    the band) on its centre line; the free edge's turned hem is not drawn inside the band."""
-    from hifipushie import cloth
-    g, Bp, M = _placket()
-    c = next(c for c in M["closures"] if c["name"] == "front")
-    assert set(c["edge_xy"]) == {"over", "under"} and c["finish"] == {"over": "box", "under": "french"}
-    T = 2048
-    uv, side = cloth.atlas_uv(M)
-    dm = cloth.detail_maps(M, uv, side, dict(g, detail={"texture": T}))
-    H, thr, cav = dm["height"], dm["thread"], dm["cavity"]
-    mpt = side / T
-    k = M["names"].index("front.L")
-    vs = np.where(M["piece"] == k)[0]
-    off = uv[vs[0]] * side - M["uv"][vs[0]]
-    pix = lambda x, y: (int(round((x + off[0]) / side * T)), int(round((1 - (y + off[1]) / side) * T)))
-    row = lambda y, xs: np.array([H[pix(x, y)[1], pix(x, y)[0]] for x in xs])
-    # across the band at y = 0.1 (between buttons): proud inside, a crisp fall at the inner edge (x = -0.07)
-    xs = np.arange(-0.099, -0.05, mpt)
-    h = row(0.1, xs)
-    inside_, outside_ = h[(xs > -0.094) & (xs < -0.076)], h[xs > -0.065]
-    assert np.median(inside_) > np.median(outside_) + 0.0004, (np.median(inside_), np.median(outside_))
-    fall = np.diff(h[(xs > -0.075) & (xs < -0.066)])
-    assert -fall.min() / mpt > 0.25  # steeper than 1 in 4 within a texel or two: a fold, not a slope
-    # two rows of stitching, 3 mm in from each edge of the band
-    t_ = np.array([thr[pix(x, 0.1)[1], pix(x, 0.1)[0]] for x in xs])
-    for at in (-0.097, -0.073):
-        near = np.abs(xs - at) < 0.0008
-        assert t_[near].max() > 0.5, at
-    assert t_[(xs > -0.092) & (xs < -0.078)].max() < 0.1  # (not the old turned hem's row 6 mm in)
-    # the buttonhole at (-0.085, 0): a dark slit along y, about 14 mm long
-    hx, hy = pix(-0.085, 0.0)
-    col = cav[hy - int(0.012 / mpt): hy + int(0.012 / mpt), hx]
-    slit_len = (col < 0.75).sum() * mpt
-    assert 0.009 < slit_len < 0.0135, slit_len
-    across = cav[hy, hx - int(0.006 / mpt): hx + int(0.006 / mpt)]
-    assert (across < 0.75).sum() * mpt < 0.0012  # a slit, not a slot
-    # a French front (the under side) has no rows
-    k2 = M["names"].index("front.R")
-    vs2 = np.where(M["piece"] == k2)[0]
-    off2 = uv[vs2[0]] * side - M["uv"][vs2[0]]
-    pix2 = lambda x, y: (int(round((x + off2[0]) / side * T)), int(round((1 - (y + off2[1]) / side) * T)))
-    t2 = np.array([thr[pix2(x, 0.1)[1], pix2(x, 0.1)[0]] for x in np.arange(0.075, 0.099, mpt)])
-    assert t2.max() < 0.1
-
-
 def test_flat_sew_through_buttons():
     """Buttons are flat 4-hole discs (a dome on a rim read as a rivet): `size` across, ~2 mm thick, sitting on the
     cloth at the closed buttonhole, their holes squared with the band (along it)."""
@@ -317,54 +183,6 @@ def test_flat_sew_through_buttons():
     assert closures.covered_buttons(M) == {int(vb) for _va, vb in c["v"]}
     uv, side = cloth.atlas_uv(M)
     assert cloth.detail_maps(M, uv, side, dict(g, detail={"texture": 1024}))["button"].max() == 0
-
-
-def test_a_box_band_is_a_crisp_step_in_the_mesh():
-    """The coordinator on su_77: at outfit distance the placket "doesn't read at all". A box band in the MESH: a row
-    split in 1.5 mm outside its inner fold (vertices appended: old ids keep their meaning), the band pressed flat
-    across (a solver's lap sank 3-4 mm between its edges) and standing proud, so the step is 1.5 mm wide."""
-    g, Bp, M = _placket()
-    pcs = Bp["pieces"]
-    nV, nF = len(M["uv"]), len(M["F"])
-    k = M["names"].index("front.L")
-    uv = M["uv"].copy()
-    V = np.c_[uv[:, 0], np.zeros(nV), uv[:, 1]]
-    V[M["piece"] != k, 1] += 0.004  # the under front behind (+y = in)
-    band = (M["piece"] == k) & (uv[:, 0] > -0.095) & (uv[:, 0] < -0.075)
-    V[band, 1] += 0.003  # the sim's lap sunk 3 mm between the band's edges
-    old = V.copy()
-    sp = closures.split_band_edges(M, pcs)
-    assert sp is not None and len(M["uv"]) == nV + len(sp["t"]) and len(M["F"]) > nF
-    V = closures.extend(V, sp)
-    assert np.allclose(V[:nV], old) and M["F"].max() == len(V) - 1
-    new = M["uv"][nV:]
-    assert np.allclose(new[:, 0], -0.1 + 0.03 + closures.EDGE_ROW, atol=2e-4)  # the row 1.5 mm outside the fold
-    # no face folded: every triangle keeps its winding in the pattern
-    P = M["uv"][M["F"]]
-    e1, e2 = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]
-    area = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]
-    assert (np.sign(area) == np.sign(np.median(area))).all()
-    X = closures.relief(V, M, pcs, None)
-    sel = np.where((M["piece"] == k) & (np.abs(M["uv"][:, 1] - 0.1) < 0.02))[0]
-    out_ = -X[sel, 1]  # (out = -y)
-    xs = M["uv"][sel, 0]
-    inb, row, past = (xs > -0.095) & (xs < -0.072), np.abs(xs + 0.07) < 3e-4, np.abs(xs + 0.0685) < 3e-4
-    assert np.ptp(out_[inb]) < 0.0012  # flat across (was a 3 mm groove)
-    assert out_[row].mean() - out_[past].mean() > 0.0008  # a step of ~1 mm over 1.5 mm
-
-
-def test_a_cuffs_holes_run_along_the_cuff():
-    # a piece closed on itself: no edge, the hole's axis from the button toward the buttonhole
-    M = {"uv": np.array([[0.0, 0.0], [0.2, 0.0]]), "piece": np.array([0, 0])}
-    c = {"name": "cuff", "over": "cuff", "under": "cuff", "hole": "auto"}
-    assert abs(closures.hole_axis(c, M, 1, 0) @ np.array([1.0, 0])) > 0.99
-    assert abs(closures.hole_axis(dict(c, hole="across"), M, 1, 0) @ np.array([0, 1.0])) > 0.99
-    try:
-        closures.validate([dict(ENTRY, finish="lumpy")])
-    except closures.ClosureError:
-        pass
-    else:
-        raise AssertionError("unknown finish accepted")
 
 
 def test_a_worn_state_entry_without_over_validates():

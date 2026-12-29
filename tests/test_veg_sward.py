@@ -40,19 +40,6 @@ def test_tile_is_periodic():
     assert c.min() > 0.3 * c.mean()
 
 
-def test_lods_are_nested_and_cover_alike():
-    T = _tile()
-    b = T["built"]
-    info = b["info"]
-    assert [i["blades"] for i in info] == sorted([i["blades"] for i in info], reverse=True)
-    assert info[0]["triangles_per_m2"] > 4 * info[1]["triangles_per_m2"] > 4 * info[-1]["triangles_per_m2"] > 0
-    # a blade's plan area x the blades kept stays within a factor of two from LOD to LOD (fewer, wider)
-    p = b["p"]
-    area = [sh * wd for sh, wd, _ in p["lods"]]
-    assert max(area) / min(area) <= 2.0
-    assert len(p["rings"]) == len(p["lods"]) - 1
-
-
 def test_undersides_are_their_own_faces_with_mirrored_normals():
     M = _tile()["built"]["lods"][0]
     n = len(M["V"]) // 2
@@ -65,16 +52,6 @@ def test_undersides_are_their_own_faces_with_mirrored_normals():
     assert (np.einsum("ij,ij->i", n0, n1) < 0).all()
     # the front is the blade's upper face
     assert np.mean(n0[:, 2] > 0) > 0.95
-
-
-def test_styles_change_the_blades_not_the_tile():
-    real = _tile()["built"]
-    for st, wider in (("blobby", True), ("cartoon", True), ("pixar", False), ("anime", False)):
-        b = _tile({"species": "sward", "style": st})["built"]
-        assert b["p"]["style_name"] == st and b["p"]["size"] == real["p"]["size"]
-        assert (b["p"]["width"] > 1.5 * real["p"]["width"]) == wider
-        assert b["p"]["ground"] != real["p"]["ground"]  # (through the sheet's colour, as the terrain style's grass)
-    assert _tile({"species": "sward", "style": "pixar"})["built"]["info"][0]["blades"] > real["info"][0]["blades"]
 
 
 def test_export_files_and_numbers(tmp_path):

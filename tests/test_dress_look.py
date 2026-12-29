@@ -1,4 +1,5 @@
-"""dress_look: what it shows before and after a sim, beside what, and a frame that fits any body. The render is stubbed."""
+"""dress_look: what it shows before anything is built and after a sim, what it refuses, and that a rebuilt garment is
+drawn again. The render is stubbed."""
 from __future__ import annotations
 
 import json
@@ -8,7 +9,7 @@ import numpy as np
 import pytest
 from PIL import Image as PILImage
 
-from hifipushie import cloth, dress_job, dress_look, server, store
+from hifipushie import cloth, dress_job, server, store
 
 
 def _drape(scale: float = 1.0, drop: float = 0.0) -> dict:
@@ -68,13 +69,6 @@ def test_nothing_built_and_nothing_fitted_yet_say_so(garment):
     assert "nothing to see yet" in _look() and not garment.shots
 
 
-def test_before_a_sim_it_shows_the_start_and_says_so(garment):
-    garment("a", "start.pkl", _drape(), "settling")
-    im, text = _look()
-    assert "THE FITTED START, before any sim" in text and "not a settled garment" in text and "no earlier" in text
-    assert [s[0] for s in garment.shots] == ["front", "side", "back"] and im.data[:4] == b"\x89PNG"
-
-
 def test_after_a_sim_it_shows_the_settled_garment_over_the_previous_one_in_one_frame(garment):
     garment("a", "drape.pkl", _drape(), "done", "finished")
     garment("b", "start.pkl", _drape(), "done", "finished")
@@ -89,41 +83,12 @@ def test_after_a_sim_it_shows_the_settled_garment_over_the_previous_one_in_one_f
     assert "previous" not in text
 
 
-def test_a_reference_picture_stands_beside(garment, tmp_path):
-    garment("a", "drape.pkl", _drape(), "done", "finished")
-    PILImage.new("RGB", (50, 100), "red").save(tmp_path / "ref.png")
-    im, text = _look(views=["front"], references=[str(tmp_path / "ref.png")], size=300, save=str(tmp_path / "out.png"))
-    px = np.asarray(PILImage.open(tmp_path / "out.png"))
-    assert "ref.png" in text and ((px[..., 0] == 255) & (px[..., 1] == 0)).sum() == 150 * 300
-
-
 @pytest.mark.parametrize("bad", [{"focus": "knee"}, {"views": ["top"]}, {"compare": "best"}, {"size": 20}, {"references": ["/no/such.png"]}])
 def test_a_bad_argument_is_refused(garment, bad):
     garment("a", "drape.pkl", _drape(), "done", "finished")
     with pytest.raises(ValueError):
         _look(**bad)
     assert not garment.shots
-
-
-@pytest.mark.parametrize("focus", [None, *dress_look.FOCUS])
-def test_the_frame_follows_the_body_short_or_tall(focus):
-    boxes = {s: np.asarray(dress_look.frame(_drape(s), focus)) for s in (0.45, 1.0, 1.3)}
-    for s, b in boxes.items():
-        assert np.allclose(b, boxes[1.0] * s, atol=1e-6), (focus, s)
-    lo, hi = boxes[1.0]
-    assert (hi > lo).all()
-    X = _drape()["X"]
-    if focus is None:
-        assert (X >= lo).all() and (X <= hi).all() and lo[2] > 0.5 and hi[2] < 1.77  # (the garment, not the whole figure)
-    else:
-        assert hi[2] - lo[2] < 0.6 * np.ptp(X[:, 2]) or focus in ("sleeve", "hem")
-
-
-def test_a_sleeveless_garment_has_no_sleeve_to_show():
-    d = _drape()
-    d["wraps"] = {k: "torso" for k in d["wraps"]}
-    with pytest.raises(ValueError, match="no sleeve"):
-        dress_look.frame(d, "cuff")
 
 
 def test_a_build_run_again_under_the_same_key_is_drawn_again(garment):
@@ -136,31 +101,3 @@ def test_a_build_run_again_under_the_same_key_is_drawn_again(garment):
     put("a", "drape.pkl", _drape(drop=0.05), "done", "finished")
     server.dress_look("m", "tee")
     assert len(shots) == 2 * n
-
-
-def test_a_sewn_seam_is_drawn_closed_and_a_burst_one_is_drawn_open(garment, monkeypatch):
-    d = _drape()
-    n = d["names"].index("sleeve.L")
-    a = int(np.flatnonzero(d["piece"] == n)[0])
-    d["X"][1] = d["X"][a] + [0.004, 0, 0]      # (sewn, the solver's gap apart)
-    d["X"][2] = d["X"][a + 1] + [0.020, 0, 0]  # (sewn, but burst)
-    d["sew"] = np.array([[1, a], [2, a + 1]])
-    was, drawn = d["X"].copy(), []
-    real = cloth.render
-    monkeypatch.setattr(cloth, "render", lambda objs, *k, **kw: (drawn.append(objs[1]["V"].copy()), real(objs, *k, **kw))[1])
-    garment("k1", "drape.pkl", d, "done")
-    _look()
-    V = drawn[0]
-    assert np.allclose(V[1], V[a]) and np.allclose(V[1], (was[1] + was[a]) / 2)
-    assert np.allclose(V[[2, a + 1]], was[[2, a + 1]])
-    rest = np.setdiff1d(np.arange(len(V)), [1, a])
-    assert np.allclose(V[rest], was[rest])
-
-
-def test_a_burst_stitch_is_not_closed_through_its_neighbours():
-    x = np.array([[0, 0, 0], [0.007, 0, 0], [0.014, 0, 0], [0.5, 0, 0], [0.504, 0, 0]])
-    d = {"X": x, "sew": [[0, 1], [1, 2], [0, 2], [3, 4]]}  # (three pieces meet: two stitches held, the third burst)
-    V = dress_look.closed(d)
-    assert np.allclose(V[:3], x[:3])
-    assert np.allclose(V[3:], [[0.502, 0, 0]] * 2)
-    assert np.allclose(dress_look.closed({"X": x}), x)

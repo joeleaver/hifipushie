@@ -51,12 +51,3 @@ def test_a_loose_groom_exports_at_every_tier_below_hero(tier):
 def test_a_tied_groom_exports_below_hero():
     c, mesh, said = cards_at(TIED, "npc")
     assert c["cards"] > 0 and len(mesh["verts"]) > 0
-
-
-@needs_blender
-def test_the_part_cover_row_at_a_coarser_tier(monkeypatch):
-    """hair.COVER_TIERS is off by default; switched on, the cover row is cut at that tier (the second block that read
-    the module by a name it had not imported)."""
-    c, mesh, said = cards_at(LOOSE, "main", monkeypatch, COVER_TIERS={"main": 1.0})
-    assert c["cards"] > 0
-    assert "hair cards: part cover" in said, said[-400:]

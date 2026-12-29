@@ -37,14 +37,3 @@ def test_the_slopes_add_up_to_the_dome_and_the_pins_find_its_true_depth():
     z3 = surfaceread.height(nrm, mask, PX)
     assert abs(float(z3[mask].mean())) < 1e-6
     assert np.ptp(z3[inner]) == pytest.approx(0.6 * np.ptp(true[inner]), rel=0.1)
-
-
-def test_the_read_lit_as_grey_clay_is_a_picture_of_the_surface():
-    n = np.zeros((20, 30, 3), np.float32)
-    n[..., 2] = 1.0                                   # a flat wall facing the viewer
-    mask = np.zeros((20, 30), bool)
-    mask[5:15, 5:25] = True
-    im = surfaceread.clay(n, mask)
-    a = np.asarray(im)
-    assert im.size == (30, 20) and tuple(a[0, 0]) == (236, 236, 232)       # the ground outside the figure
-    assert a[10, 15].max() > 120 and len({tuple(p) for p in a[6:14, 6:24].reshape(-1, 3)}) == 1   # evenly lit

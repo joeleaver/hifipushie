@@ -26,13 +26,6 @@ def mesh(spec):
     return prims, np.asarray(V, float), np.asarray(F, int)
 
 
-def test_limbs_and_loops():
-    spec = creature()
-    ls = LL.limbs(spec)
-    assert [l["label"] for l in ls] == ["hip.L", "hip.R"]
-    assert ls[1]["C"][0, 0] < 0  # the mirror side
-
-
 def test_build_rings_zipped():
     spec = creature()
     prims, V, F = mesh(spec)

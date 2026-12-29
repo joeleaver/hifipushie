@@ -4,7 +4,6 @@ first row drawn in: onemesh.CLOSED_SEAL_V), so a closed mouth reads as one line,
 import os
 import sys
 
-import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 

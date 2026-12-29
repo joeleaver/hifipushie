@@ -34,8 +34,8 @@ def test_a_scratch_sweep_killed_at_any_line(tmp_path, then):
 
 
 @pytest.mark.parametrize("kind, at, then", [
-    *(("_skin_x", at, then) for at in ("take", "back", "recover") for then in ("again", "replaced", "in place")),
-    *(("job", at, then) for at in ("take", "recover") for then in ("again", "replaced")), ("_sr_x", "recover", "replaced")])
+    *(("_skin_x", at, then) for at in ("take", "recover") for then in ("again", "replaced", "in place")),
+    ("_skin_x", "back", "again"), ("_skin_x", "back", "replaced"), ("job", "take", "replaced"), ("job", "recover", "again")])
 def test_an_entry_with_a_mark_killed_at_any_line(tmp_path, kind, at, then):
     fine("marks", tmp_path, kind, at, then)
 

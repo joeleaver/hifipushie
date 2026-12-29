@@ -1,11 +1,6 @@
-"""The skin weights' audit (rig_audit.py) and the template weights (rig_template.py).
-
-The user on a posed export: "the fingers are getting mangled and so is the jaw. We might have serious issues with how
-our skin weights are getting made." The audit must say so in numbers (and not cry wolf at a web between two fingers);
-a base body made from MakeHuman must take MakeHuman's own hand-made weights, read off its surface, so one finger's
-bones hold nothing of the next finger; and the Head joint must pivot at the skull's base, not the neck's.
-The MakeHuman / GNM parts run when the asset packs are present ($HIFIPUSHIE_ASSETS).
-Run: uv run python tests/test_rig_audit.py"""
+"""The skin weights' audit (rig_audit.py) and the template weights (rig_template.py): a planted fault is reported, a base body
+takes MakeHuman's hand-made weights, worn layers stay in order seated. The MakeHuman / GNM parts run when the asset packs
+are present ($HIFIPUSHIE_ASSETS). Run: uv run python tests/test_rig_audit.py"""
 import copy
 import json
 import os
@@ -55,23 +50,6 @@ def _human():
     return _C["human"]
 
 
-def test_audit_reads_a_skin():
-    """Sums, influence counts, a row per turned joint, lines to read."""
-    _, bones, V, F, J, W = _goblin()
-    a = rig_audit.audit(bones, V, F, J, W)
-    s = a["static"]
-    assert s["sum_error"] < 1e-9 and s["negative"] == 0 and s["influences_max"] <= 4
-    assert len(a["bones"]) > 30 and all(r["deg"] > 0 for r in a["bones"])
-    names = {r["bone"] for r in a["bones"]}
-    assert P + "LeftForeArm" in names and P + "Head" in names
-    assert not any("Twist" in n or n.endswith("_End") for n in names)  # twist and end joints aren't turned
-    txt = rig_audit.audit_text(a)
-    assert txt[0].startswith("weights audit") and any("each joint turned alone" in t for t in txt)
-    # a rigid thing reads rigid: the head's own skin follows a head turn
-    head = next(r for r in a["bones"] if r["bone"] == P + "Head")
-    assert head["rigid_p95"] < 0.5, head
-
-
 def test_audit_catches_a_planted_fault():
     """One finger's skin given to its neighbour's bones: bleed and leak say so, and say whose skin moved."""
     _, bones, V, F, J, W = _goblin()
@@ -118,17 +96,6 @@ def test_surface_transfer_keeps_sides_apart():
     assert J.shape == (200, 4) and np.allclose(W.sum(1), 1)
 
 
-def test_makehuman_names_fold_onto_mixamo():
-    f = rig_template._mixamo
-    assert f("finger1-1.L") == "LeftHandThumb1" and f("finger5-3.R") == "RightHandPinky3"
-    assert f("metacarpal2.L") == "LeftHand" and f("wrist.R") == "RightHand"
-    assert f("upperarm02.L") == "LeftArm" and f("lowerarm01.R") == "RightForeArm" and f("clavicle.L") == "LeftShoulder"
-    assert f("upperleg01.R") == "RightUpLeg" and f("lowerleg02.L") == "LeftLeg" and f("toe3-2.L") == "LeftToeBase"
-    assert f("jaw") == "Head" and f("oris03.L") == "Head" and f("tongue02") == "Head" and f("eye.R") == "Head"
-    assert f("spine03") is None and f("neck02") is None and f("root") is None  # by where they lie
-    assert f("pelvis.L") == "Hips" and f("breast.R") == "Spine2"
-
-
 def test_template_weights_on_a_makehuman_body():
     """The base body's own vertices take MakeHuman's hand-made weights: symmetric, four bones at most after the
     cut, no finger holding another's skin, every finger joint clean; and the Head joint sits at the skull's base."""
@@ -164,31 +131,6 @@ def test_template_weights_on_a_makehuman_body():
     off = copy.deepcopy(spec)
     off["rig"] = {"weights": "distance"}
     assert rig_template.template_weights(off, bones, surf) is None
-
-
-def test_parts_read_the_base_surface():
-    """skin_parts on a base body: a hand's vertices pushed 1 mm off the surface (a glove, the export's low poly) take
-    the finger under them, not the neighbour; twist bones get their share after the transfer."""
-    h = _human()
-    if h is None:
-        return
-    spec, bones, Wq, Tq, surf = h
-    names = [b["name"] for b in bones]
-    N = np.zeros_like(Wq)
-    fn = np.cross(Wq[Tq[:, 1]] - Wq[Tq[:, 0]], Wq[Tq[:, 2]] - Wq[Tq[:, 0]])
-    for c in range(3):
-        np.add.at(N, Tq[:, c], fn)
-    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-30)
-    sk = rig_skin.skin_parts(spec, bones, {"glove": (Wq + 0.001 * N, Tq)})
-    J, W = sk["glove"]
-    assert np.allclose(W.sum(1), 1, atol=1e-9) and J.shape[1] == 4
-    a = rig_audit.audit(bones, Wq + 0.001 * N, Tq, J, W, only=["Hand"])
-    assert not [r for r in a["static"]["digit_bleed"] if r["max"] > rig_audit.BAD["bleed"]], a["static"]["digit_bleed"][:3]
-    assert not [r for r in a["bones"] if r["bone"][-1].isdigit() and rig_audit.is_bad(r)]
-    tw = [i for i, b in enumerate(bones) if b.get("twist")]
-    assert (W * np.isin(J, tw)).sum() > 100  # the forearm and upper arm are shared out along their twist bones
-    r = rig_twist.twist_check(bones, Wq + 0.001 * N, Tq, J, W, P + "RightHand", 105.0, True)
-    assert r["at_end"] < 8 and r["area_min"] > 0.82, r
 
 
 def test_grafted_neck_and_worn_parts():

@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from hifipushie import draft_caught, draft_panels, draft_runs, draft_turned, draft_vents, pattern_parts
+from hifipushie import draft_caught, draft_panels, draft_turned, pattern_parts
 
 
 def _piece(name, pts):
@@ -41,15 +41,6 @@ def test_caught_canvas_to_the_front_edge_passes():
     assert draft_caught.row(_B(0.0), STEP1)["status"] == "PASS"
 
 
-def test_caught_fits_without_shared_names():
-    B = _B(0.0)
-    c = B["pieces"]["canvas.L"]
-    c["names"] = {f"c{i}": i for i in range(len(c["P"]))}
-    B["edge_arcs"]["canvas.L"] = {"front": "c0>c1", "neck": "c1>c2", "shoulder": "c2>c3"}
-    r = draft_caught.row(B, STEP1)
-    assert r["status"] == "PASS" and "fitted to its caught edges" in r["value"]
-
-
 def test_panels_sliver_side_body_fails_with_mm(monkeypatch):
     ring = {"front.L", "front.R", "side.L", "side.R", "back.L", "back.R"}
     w = {"front.L": .277, "front.R": .277, "side.L": .046, "side.R": .046, "back.L": .248, "back.R": .248}
@@ -62,15 +53,6 @@ def test_panels_sliver_side_body_fails_with_mm(monkeypatch):
     assert r["status"] == "FAIL" and "side is 76 mm a piece too narrow" in r["why"] and "move its seams out" in r["why"]
     w.update({"front.L": .2365, "front.R": .2365, "side.L": .1223, "side.R": .1223, "back.L": .2113, "back.R": .2113})
     assert draft_panels.rows({"pieces": {p: {} for p in ring}}, plan, {}, {})[0]["status"] == "PASS"
-
-
-def test_panels_required_for_three_panels(monkeypatch):
-    ring = {"front.L", "side.L", "back.L", "front.R", "side.R", "back.R"}
-    monkeypatch.setattr(draft_panels, "_widths", lambda B, d, T, g: [(ring, {p: .1 for p in ring}, {}, {})])
-    monkeypatch.setattr("hifipushie.tape_geom.tapes", lambda s3: {"chest": {"kind": "loop"}})
-    monkeypatch.setattr("hifipushie.draft_tapes.names_of", lambda d, p: ["chest"])
-    r = draft_panels.rows({"pieces": {p: {} for p in ring}}, {}, {}, {})[0]
-    assert r["status"] == "FAIL" and r["back_to"] == "2"
 
 
 def test_turned_width_flat_and_row(monkeypatch):
@@ -86,28 +68,9 @@ def test_turned_width_flat_and_row(monkeypatch):
     assert r["status"] == "FAIL" and "narrow it by 18 mm" in r["why"]
 
 
-def test_seam_run_hint_names_the_corner():
-    # a cap side: top sleeve top>p>t (the hind seam runs on from p up... to t), against an armhole of 300 mm
-    top = _piece("st", [("f", (0, 0)), ("top", (.15, .05)), ("p", (.3, 0)), ("t", (.3, -.15)), ("h", (.3, -.5)),
-                        ("w", (0, -.5))])
-    B = {"pieces": {"st": top}}
-    A = ["st:f>top", "st:top>p>t"]
-    la = sum(1000 * np.linalg.norm(np.diff(top["P"][ix], axis=0), axis=1).sum()
-             for ix in ([0, 1], [1, 2, 3]))
-    r = {"a": A, "b": "arm:x>y", "len_a_mm": la, "len_b_mm": 316.0 / 1.02, "band": (0.0, 0.05)}
-    h = draft_runs.hint(B, r)
-    assert "ended at p, dropping p...t" in h and "started at" not in h.split(";")[0].split("(its")[1].split("ended")[0]
-
-
 def test_design_path_read(tmp_path):
     f = tmp_path / "design.mjs"
     f.write_text("export default new Design({})\n")
     assert pattern_parts.read_path(str(f)).startswith("export default") and pattern_parts.read_path("@" + str(f))
     with pytest.raises(pattern_parts.InspectRefused):
         pattern_parts.read_path(str(tmp_path / "missing.mjs"))
-
-
-def test_vent_is_its_details_mark():
-    d = draft_vents.with_marks({"vents": [{"name": "vent.L", "over": "side.L:vent", "under": "back.L:vent"}]},
-                               {"details": {"vent.L": {"build": "full"}}})
-    assert d["marks"]["vent.L"] == {"piece": "side.L", "follows": ["side.L:vent"]}

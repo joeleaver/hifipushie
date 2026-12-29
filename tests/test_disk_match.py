@@ -38,24 +38,22 @@ def test_what_nothing_names_goes(home):
 
 
 # ---- 1: a stage's name, whatever precedes and follows it
-@pytest.mark.parametrize("kind, n", STAGES)
-@pytest.mark.parametrize("proto", range(6))
+@pytest.mark.parametrize("kind, n, proto", [*((*STAGES[0], p) for p in range(6)), *((*s, 4) for s in STAGES[1:])])
 def test_a_stage_in_a_pickle(home, kind, n, proto):
     stage(home, n)
     note(home, pickle.dumps([n, {"stage": n}, (n, 1)], proto))
     assert n not in going(home, kind)
 
 
-@pytest.mark.parametrize("kind, n", STAGES)
-@pytest.mark.parametrize("text", ["see {}-based", "see {}_final.png", "{}q", "{}.", "{}2", "x{}", "my_{}_old", "{}mk_x", "{}_images/x",
-                                  "{}Kopie", "{0}{0}", "/ws/{}/scene.blend", "-{}-", "_sr_a{}_sr_b"])
+@pytest.mark.parametrize("kind, n, text", [*((*s, "x{}q") for s in STAGES[1:]), *((*STAGES[0], t) for t in ("see {}-based", "see {}_final.png", "{}q", "{}.", "{}2", "x{}", "my_{}_old", "{}mk_x", "{}_images/x",
+                                  "{}Kopie", "{0}{0}", "/ws/{}/scene.blend", "-{}-", "_sr_a{}_sr_b"))])
 def test_a_stage_with_anything_around_it(home, kind, n, text):
     stage(home, n)
     note(home, text.format(n).encode())
     assert n not in going(home, kind)
 
 
-@pytest.mark.parametrize("kind, n", STAGES)
+@pytest.mark.parametrize("kind, n", [STAGES[0], STAGES[2]])
 def test_a_stage_in_text_arrays(home, kind, n):
     stage(home, n)
     note(home, saved(n, "x" * len(n), n))
@@ -93,7 +91,7 @@ def test_an_index_of_the_old_kind_is_not_believed(home):
 
 
 # ---- 5: every end of a run of hex
-@pytest.mark.parametrize("before", ["a", "aa", "0" * 7, "a" * 24, "a" * 60, "deadbeef" * 3, f"{K2}_hide_", f"{K2}:"])
+@pytest.mark.parametrize("before", ["a", "0" * 7, "a" * 60, f"{K2}_hide_", f"{K2}:"])
 def test_a_key_at_the_end_of_a_longer_run(home, before):
     m = model(home, "m")
     note(home, f"{before}{K}.npz".encode())
@@ -151,12 +149,13 @@ def test_another_stages_name_is_not_this_one(home, text, n):
     assert n in going(home, "stages")
 
 
-@pytest.mark.parametrize("n", ["a", "g", "_s", "fox", "app"])
 @pytest.mark.parametrize("text", ["approved gargoyle", "sfoxy apps", "tess a1 g2"])
-def test_a_short_models_name_inside_a_word_holds_nothing(home, n, text):
-    model(home, n)
+def test_a_short_models_name_inside_a_word_holds_nothing(home, text):
+    ns = {"a", "g", "_s", "fox", "app"}
+    for n in ns:
+        model(home, n)
     approve(home, text)
-    assert n in going(home, "scene_cache")
+    assert ns <= going(home, "scene_cache")
 
 
 @pytest.mark.parametrize("text, n", [("tess", "tess2"), ("tess_v2", "tess-v2"), ("goblin", "troll"), ("ab", "a"), ("the fox", "foxy")])

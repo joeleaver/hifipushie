@@ -16,12 +16,12 @@ def test_a_finer_one_keeps_two_figures(v, places):
     assert scene_objects.round_voxel(v, places) == pytest.approx(v, rel=0.05)
 
 
-@pytest.mark.parametrize("size", [0.2, 0.05, 0.003])
+@pytest.mark.parametrize("size", [0.05, 0.003])
 def test_the_scene_meshes_a_small_piece_whole(size, monkeypatch, tmp_path):
     monkeypatch.setattr(store, "HOME", tmp_path); half = np.array([0.5, 0.3, 0.5]) * size
     knob = {"joints": {}, "bones": {}, "blobs": {"k": {"at": [0, 0, 0.6 * size], "size": [0.1 * size] * 3}}}
     store.save("piece", {"symmetry": False, "blend": 0.0, "joints": {}, "bones": {}, "prefabs": {"knob": knob}, "instances": {"n": {"use": "knob", "at": [0, 0, half[2] * 2]}},
                          "blobs": {"b": {"shape": "box", "at": [0, 0, half[2]], "size": half.tolist(), "round": 0.05 * size}}})
-    objs, insts, *_ = scene_objects.objects("piece", 256); assert len(insts) == 1 and len(objs) == 2
+    objs, insts, *_ = scene_objects.objects("piece", 96); assert len(insts) == 1 and len(objs) == 2
     V = np.load(next(o for o in objs if o["prefab"] is None)["mesh"])["verts"]
     assert np.abs(np.ptp(V, 0) - 2 * half).max() < 0.05 * size

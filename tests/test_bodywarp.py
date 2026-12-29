@@ -1,5 +1,5 @@
 """The base body's skeleton warp outside the hands (retopo._body_rotations, the twist along a bone, no radius offset
-for girth): symmetric specs give symmetric bodies, a re-posed limb bends at its joints without bulges, and a spec in
+for girth): symmetric specs give symmetric bodies, and a spec in
 the template's own pose (or that pose moved rigidly) gives the template back.
 
 Regression for s0urc3's Garrett (MakeHuman, A-pose): per-bone minimal-arc rotations gave neighbouring bones different

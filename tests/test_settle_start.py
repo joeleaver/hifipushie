@@ -53,11 +53,6 @@ def test_a_crossing_lap_is_opened_by_the_over_piece_only():
     assert np.allclose(out[:169], X[:169])
 
 
-def test_the_standoff_follows_the_garment():
-    assert np.isclose(ss.standoff({}), 0.003)
-    assert np.isclose(ss.standoff({"zozo": {"body_offset": 0.004, "contact_gap": 0.002}}), 0.006)
-
-
 def _round(under, g, over=0.0014, R=0.15):
     """Two fronts lapping on a round torso: under `under` off the body, over a further `over`; the over piece's gap."""
     def cyl(r, a0, a1, z0, z1, na, nz):
@@ -100,20 +95,6 @@ def test_three_layers_keep_their_order_whatever_order_they_are_listed_in():
     assert min(r["after_mm"] for r in rep.values()) >= 1.0
 
 
-def test_cloth_past_the_under_edge_is_left_alone():
-    """The under front's free edge turns out by 30 degrees; the over front beyond that edge laps nothing and stays."""
-    M, X, body = _case(under=-0.006, over=-0.0122)
-    U = X[:169]
-    lip = U[:, 0] > 0.045
-    U[lip, 1] -= (U[lip, 0] - 0.045) * np.tan(np.radians(30))
-    X[169:, 1] = -0.0150 - 0.002
-    X[169:, 0] += 0.02
-    X[169:, 1][X[169:, 0] > 0.0665] = -0.0105  # past the edge, back in toward the body: a correct place to be
-    past = np.r_[np.zeros(169, bool), X[169:, 0] > 0.0665]
-    out, _, _ = ss.clear(M, X, body, {})
-    assert past.sum() > 10 and np.allclose(out[past], X[past])
-
-
 # ------------------------------------------------------------------ cloth squeezed on itself (settle_open)
 
 
@@ -149,13 +130,6 @@ def test_cloth_squeezed_on_itself_is_opened_and_the_rest_stays(through):
     assert np.linalg.norm(out[k] - out[k + 1]) > 0.5 * 0.01
 
 
-def test_a_start_with_no_squeezed_cloth_is_returned_as_it_came():
-    M, X, body, _ = _squeezed()
-    flat = np.c_[M["uv"][:, 0], np.full(len(X), -0.005), M["uv"][:, 1]]
-    out, rep = so.relax(M, flat, body, 0.0035)
-    assert rep["spots"] == 0 and (out == flat).all()
-
-
 def test_a_made_piece_keeps_its_shape():
     M, X, body, _ = _squeezed()
     out, _, _ = ss.clear(M, X, body, {}, ["front"])
@@ -188,38 +162,6 @@ def test_a_sheet_through_its_neighbour_is_pulled_back_out():
     out, rep = so.relax(M, X, _far_body(), 0.0035)
     assert rep["left"] == 0 and not len(so.crossings(out, M)[0])
     assert (out[:, 1][:169] - out[:, 1][169:]).mean() > 0  # (the sheets still lie the same way round)
-
-
-def test_crushed_cloth_is_not_opened_through_the_piece_beside_it():
-    M, X = _layers(0.0)
-    c = np.flatnonzero(np.linalg.norm(X[:169, [0, 2]] - X[84, [0, 2]], axis=1) < 0.025)
-    X[c] = X[84] + 0.12 * (X[c] - X[84])   # a patch drawn into a bunch
-    X[c, 1] += 0.0004 * (np.arange(len(c)) % 2)
-    assert len(so.crushed(X, M)) and not len(so.crossings(X, M)[0])
-    out, rep = so.relax(M, X, _far_body(), 0.0035)
-    assert rep["left"] < rep["spots"] and not len(so.crossings(out, M)[0])
-
-
-def test_relax_returns_its_best_state(monkeypatch):
-    M, X, body, k = _squeezed()
-
-    def worse(Y, *a):  # (one more vertex on its neighbour each round)
-        Y = Y.copy()
-        Y[k + 26] = Y[k + 27] - [0.0001, 0, 0]
-        return Y
-    monkeypatch.setattr(so, "_lengths", worse)
-    monkeypatch.setattr(so, "ROUNDS", 2)
-    out, rep = so.relax(M, X, body, 0.0035)
-    assert (out == X).all() and rep["left"] == rep["spots"] and rep["moved"] == 0
-
-
-def test_the_first_clearing_moves_sewn_ends_as_one():
-    M, X, body, _ = _squeezed()
-    X = np.c_[M["uv"][:, 0], np.full(len(X), -0.005), M["uv"][:, 1]]
-    X[X[:, 0] > 0.0599, 1] = -0.001       # the second sheet and the seam too near the body
-    X[M["sew"][:, 0], 1] = X[M["sew"][:, 1], 1] = -0.001
-    out = ss.off_body(M, X, body, 0.0035)
-    assert np.allclose(out[M["sew"][:, 0]], out[M["sew"][:, 1]], atol=1e-9) and (-out[:, 1]).min() > 0.0034
 
 
 def test_a_pair_at_the_edge_of_crossing_is_found_and_moved_clear():

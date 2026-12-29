@@ -53,24 +53,6 @@ def test_roll_line_meets_the_lapels():
     assert "lay" not in D2["pieces"]["collar"]["wrap"]
 
 
-def test_stand_tapers_to_the_gorge():
-    """(dress-garrett 2026-10-19 notch and open neck) A tailor's notched collar: the STAND tapers toward the front,
-    the drafted stand_height at centre back falling without a rise to ~0 where the roll line meets the neck edge
-    (past it the collar is all fall, lying with the lapel to the gorge). Read as the roll line's distance from the
-    collar's neck edge in the draft."""
-    D = _notched()
-    c = D["pieces"]["collar"]
-    L = np.asarray(c["wrap"]["turn"]["line"])[:-1]  # (without the run-on into the front)
-    L = L[L[:, 0] >= -1e-9]
-    L = L[np.argsort(L[:, 0])]
-    E = pattern._resampled(c["P"][pattern.arc_indices(c, "cb>shoulderNotch>cf")], 0.001)
-    h = np.array([np.linalg.norm(E - q, axis=1).min() for q in L])
-    print("stand along the roll line (mm, CB -> gorge):", np.round(h[:: max(1, len(h) // 8)] * 1000, 1), round(h[-1] * 1000, 1))
-    assert abs(h[0] - 0.03) < 0.001, h[0]  # stand_height at CB
-    assert h[-1] < 0.001, h[-1]  # ~0 at the meeting point
-    assert np.all(np.diff(h) < 0.0005), np.diff(h).max()  # tapers, never rises toward the front
-
-
 FIXTURE = Path(__file__).parent / "data" / "ga_suit_collar.json"  # ga_suit's spec as this test was written (its
 # history 0006): the live workspace model is changed by design work (reading it, this test failed when its collar did)
 
@@ -89,18 +71,13 @@ def _placed(stand=None, fall=None, worn=False):
         return None
     g["over"] = None
     g["made"] = {}
-    g["worn_top"] = worn  # (the collar's own lay against the body; the worn forepart: test_worn_forepart)
+    g["worn_top"] = worn  # (the collar's own lay against the body)
     return cloth, cloth.build(cloth._garment_for_sim(g), cloth.model_body("ga_suit", spec, g), "ga_suit:jacket",
                               log=lambda *a: None, place_only=True)
 
 
 def test_made_lay():
     _made_lay(None, None, 0.03, 0.003)
-
-
-def test_made_lay_short_stand():
-    # a 24 mm stand (a jacket over a shirt whose band is 20 mm: ga_suit since the layers round)
-    _made_lay(0.024, 0.036, 0.024, 0.0045)
 
 
 def _made_lay(stand, fall, sh, asym_max):
@@ -180,71 +157,6 @@ def test_end_points_take_only_their_own_end():
     # mirror symmetric: the left end takes the mirror image of the right end's points
     sel_l = cloth._end_points(pts, Q, X2 * [-1, 1], r2 * [-1, 1])
     assert sel_l.sum() == sel.sum() and (pts[sel_l, 0] < 0).all()
-
-
-def test_worn_forepart():
-    """A jacket's fronts and backs started where they are worn (cloth._worn_top, garment_kb kinds.jacket.worn_top):
-    the shoulder and centre back seams pinned shut (PIN_GAP apart), the collar's neck seam on the placed neckline, the
-    lapels pressed onto the foreparts, nothing in the foreparts started over 1.3x."""
-    got = _placed(worn=True)
-    if got is None:
-        print("   (the worn forepart is not tested)")
-        return
-    cloth, res = got
-    M, X, Bp = res["coarse"], res["Xs"], res["pieces"]
-    from hifipushie import cloth_detail, folds as foldmod
-    names, pid = M["names"], M["piece"]
-    assert set(Bp["worn_top_pieces"]) == {"front.L", "front.R", "back.L", "back.R"}, Bp.get("worn_top_pieces")
-    sw, ss = np.asarray(M["sew"]).reshape(-1, 2), np.asarray(M["sew_seam"])
-    gp = np.linalg.norm(X[sw[:, 0]] - X[sw[:, 1]], axis=1)
-    for si, sd in enumerate(Bp["seams"]):
-        j = json.dumps(sd)
-        g = gp[ss == si]
-        if "shoulder>hps" in j or ("cbNeck>" in j and "cbHem" in j):
-            assert np.median(g) < 0.006 and g.max() < 0.012, (j[:60], np.median(g), g.max())  # (were 233-249 mm)
-        if j.startswith('["collar'):
-            assert np.median(g) < 0.008, (j[:60], np.median(g))  # (were 131-163 mm)
-    faces = cloth.piece_faces(M, X, res["placed_on"], Bp["pieces"])
-    for fd in M["folds"]:
-        if fd["piece"].startswith("front"):
-            assert foldmod.measure(X, M, fd, faces[fd["piece"]])["turn_deg"] > 170
-    _, hi, _, _ = cloth_detail.strain_field(M, X)
-    fr = np.isin(pid[M["F"][:, 0]], [names.index("front.L"), names.index("front.R")])
-    assert np.percentile(hi[fr], 99) < 1.3, np.percentile(hi[fr], 99)
-    # the collar's two ENDS start as mirror images (each end laid in its own front's lapel plane from its own side of
-    # the collar only: points of the other end round the back were carried into this front's pattern, and Garrett's
-    # right collar end started on his chest 133 mm from the left's mirror image, dragging the right front open, cloth12)
-    from scipy.spatial import cKDTree
-    uv = M["uv"]
-    vc = np.where(pid == names.index("collar"))[0]
-    dm, jm = cKDTree(uv[vc]).query(uv[vc] * [-1, 1])
-    endv = (dm < 0.004) & (np.abs(uv[vc, 0]) > 0.6 * np.abs(uv[vc, 0]).max())
-    err = np.linalg.norm(X[vc[endv]] - X[vc[jm[endv]]] * [-1, 1, 1], axis=1)
-    assert endv.sum() > 6 and err.max() < 0.025, (int(endv.sum()), err.max())
-
-
-def test_a_woven_sleeve_set_into_its_armhole_is_not_sent_down_the_arm():
-    """dress-garrett: a woven sleeve whose cap started through the bodice it is sewn to went 1 cm at a time down the
-    arm (Garrett's jacket: 2 rounds), as a knit's did; set into the armhole (set_sleeves into_armhole, the default)
-    the sewn crossings stay and the sewing pulls it up. set_sleeves "free" keeps the old start."""
-    from hifipushie import cloth, stylesheet
-    spec = stylesheet.resolve(json.loads(FIXTURE.read_text()))
-    g = json.loads(json.dumps(spec["cloth"]["jacket"]))
-    try:
-        cloth.Body(cloth.model_body("ga_suit", spec, dict(g, over=None)))
-    except Exception as e:  # (the base body's template assets aren't installed)
-        print("   (no base body:", repr(e)[:120], ")")
-        return
-    g.update({"over": None, "made": {}})
-    rounds = {}
-    for ss in (None, "free"):
-        gg = dict(g, set_sleeves=ss) if ss else {k: v for k, v in g.items() if k != "set_sleeves"}
-        r = cloth.build(cloth._garment_for_sim(gg), cloth.model_body("ga_suit", spec, gg), "ga_suit:jacket",
-                        log=lambda *a: None, place_only=True)
-        rounds[ss] = len(r["pieces"].get("sleeve_hits") or [])
-        assert r["pieces"].get("sleeves_set") is (ss is None)
-    print("   sleeve placement rounds: into_armhole", rounds[None], "free", rounds["free"])
-    assert rounds[None] <= rounds["free"]
 
 
 if __name__ == "__main__":

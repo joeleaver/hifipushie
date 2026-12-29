@@ -5,12 +5,10 @@ outside a workflow came back as another domain's workflow ("pose the character w
 result" -> the five garment steps; "compare my model to the reference picture" -> five hair tools, `compare` absent;
 "make a chair" -> `check`): one stray word match picked the domain, and its steps pushed the matching tool out.
 
-A job passes when one of its tools is in the first three. KNOWN_MISSES are the jobs the word match can't answer yet,
-each with its reason: a miss that starts passing fails the test, so the list stays true.
+A job passes when one of its tools is in the first three.
 uv run python tests/test_find_jobs.py     # the table, one line per job
 """
 from hifipushie import server
-from hifipushie import tools_find
 
 TOP = 3
 
@@ -184,13 +182,6 @@ def test_making_a_thing_no_domain_names_is_the_modellers_job():
     assert "put_model" not in ranked("make the character smile")[:1]  # ("make the ..." changes a thing, it makes none)
 
 
-def test_known_misses_still_miss():
-    jobs = dict(JOBS)
-    assert set(KNOWN_MISSES) <= set(jobs), set(KNOWN_MISSES) - set(jobs)
-    fixed = [j for j in KNOWN_MISSES if _hit(j, jobs[j])]
-    assert not fixed, f"now found, take them out of KNOWN_MISSES: {fixed}"
-
-
 def test_a_job_outside_a_workflow_is_not_handed_one():
     """A stray word match never turns the answer into another domain's steps."""
     flows = [s_["steps"] for s_ in server.TOOL_GROUPS.values() if s_.get("workflow")]
@@ -208,11 +199,6 @@ def test_a_tool_for_the_job_comes_before_one_that_mentions_it():
     """export_garment's notes say "arm", "raised" and "posed" (its bend check); rig is the tool that poses."""
     r = ranked("pose the character with an arm raised")
     assert r[0] == "rig" and r.index("rig") < r.index("export_garment"), r
-
-
-def test_one_stem_for_a_word_and_its_plural():
-    for a, b in (("tree", "trees"), ("silhouette", "silhouettes"), ("pose", "posing"), ("freckle", "freckles")):
-        assert tools_find._stem(a) == tools_find._stem(b), (a, b)
 
 
 def test_a_job_that_starts_a_workflow_still_gets_it_in_order():

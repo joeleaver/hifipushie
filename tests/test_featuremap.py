@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from hifipushie import featuremap, featuresee, forms, masses, matched, refread, sdf, store
+from hifipushie import featuremap, featuresee, masses, refread, store
 from hifipushie.spec import compile_prims
 
 K, W, H, GROUND = 0.0025, 200, 350, 340
@@ -97,92 +97,6 @@ def _features(marks, skip=()):
     return {n: {"kind": "mass", **({"on": on[n]} if n in on else {}), "marks": m} for n, m in marks.items() if n not in skip}
 
 
-def test_views_get_cameras_at_the_sheets_scale(fig):
-    fm = featuremap.load("fig")
-    assert set(fm["views"]) == {"front", "side"}
-    for v in ("front", "side"):
-        rec, cam = fm["views"][v], matched.load_camera("fig", v)
-        assert abs(rec["m_per_px"] - K) < 0.02 * K and cam["kind"] == "ortho"
-        truth = refread.ortho_camera(v, (W, H), K, W / 2, GROUND)
-        P = np.array([[0.06, -0.14, 0.67], [0.0, 0.0, 0.0], [0.12, 0.0, 0.8]])
-        a, _ = matched.project(P, cam)
-        b, _ = matched.project(P, truth)
-        shift = np.array(rec["box"][:2]) - (np.array([20, 10]) if v == "front" else np.array([40 + W, 10]))
-        assert np.abs(a + shift - b).max() < 2.5, (v, a + shift, b)
-    assert abs(fm["views"]["front"]["centre_px"] + fm["views"]["front"]["box"][0] - 20 - W / 2) < 1.5
-
-
-def test_a_footprint_sits_where_the_element_is(fig):
-    cam, fp = _truth("fig", "front")
-    ys, xs = np.where(fp["masks"][("eye.L", "front")])
-    want, _ = matched.project(np.array([[0.06, -0.125, 0.67]]), cam)
-    assert abs(xs.mean() - want[0, 0]) < 2 and abs(ys.mean() - want[0, 1]) < 2
-    assert xs.mean() > W / 2  # the creature's left is at a front view's right
-    _, side = _truth("fig", "side")
-    assert not side["masks"][("eye.R", "side")].any()  # the far eye is behind the head from its left side
-    assert side["masks"][("eye.L", "side")].any()
-
-
-def test_patches_keep_to_one_feature(fig):
-    for n in ("head", "snout", "eye.L", "ear.L"):
-        assert "front" in fig["marks"][n], f"no patch lies mostly inside {n}"
-    _, fp = _truth("fig", "front")
-    fm = featuremap.mark("fig", _features(fig["marks"]))
-    for n in ("snout", "eye.L", "ear.L"):
-        t = fp["masks"][(n, "front")]
-        got = featuremap.mask("fig", n, "front")
-        tt = _to_crop(t, "front", fm["views"]["front"]["box"])
-        assert (got & tt).sum() / (got | tt).sum() > 0.7, n
-
-
-def test_the_map_says_what_it_owes(fig):
-    fm = featuremap.mark("fig", _features(fig["marks"], skip=("ear.L", "ear.R")), remove=[f for f in ("ear.L", "ear.R")
-                                                                                         if f in featuremap.load("fig")["features"]])
-    owes = featuremap.checks("fig", fm)
-    assert any(o.startswith("UNMARKED front") for o in owes), owes
-    fm = featuremap.mark("fig", _features(fig["marks"]))
-    assert not [o for o in featuremap.checks("fig", fm) if o.startswith(("UNMARKED", "SIDE", "DISAGREE"))]
-    # the right eye's patches named as the left eye: the picture's left is the creature's right
-    fm = featuremap.mark("fig", {"eye.L": {"marks": {"front": fig["marks"]["eye.R"]["front"]}}})
-    assert any(o.startswith("SIDE eye.L") for o in featuremap.checks("fig", fm))
-    # a mark 40 px too low in one view: the two views no longer agree on its height
-    box = fm["features"]["snout"]["marks"]["side"]["box"]
-    fm = featuremap.mark("fig", {"eye.L": {"marks": {"front": fig["marks"]["eye.L"]["front"]}},
-                                 "snout": {"marks": {"side": {"box": [box[0], box[1] + 40, box[2], box[3] + 40]}}}})
-    assert any(o.startswith("DISAGREE snout") for o in featuremap.checks("fig", fm))
-    # null clears one view's mark; a malformed mark is refused with how it is written
-    fm = featuremap.mark("fig", {"snout": {"marks": {"side": None}}})
-    assert "side" not in fm["features"]["snout"]["marks"] and "front" in fm["features"]["snout"]["marks"]
-    with pytest.raises(ValueError, match="four numbers"):
-        featuremap.mark("fig", {"snout": {"marks": {"side": {"box": [[1, 2], [3, 4]]}}}})
-    # a piece of the figure: a point on the ear and one cut across its root give the ear, to the pixel
-    from scipy import ndimage
-    before = featuremap.mask("fig", "ear.L", "front").copy()
-    rec = fm["views"]["front"]
-    figure = np.asarray(Image.open(rec["image"]).convert("RGBA"))[..., 3] > 127
-    join = np.argwhere(ndimage.binary_dilation(before, iterations=2) & figure & ~before)  # where the ear meets the head
-    a, b = join[np.argmin(join @ [1, 1])], join[np.argmax(join @ [1, 1])]
-    if np.hypot(*(a - b)) < np.hypot(*(join[np.argmin(join @ [1, -1])] - join[np.argmax(join @ [1, -1])])):
-        a, b = join[np.argmin(join @ [1, -1])], join[np.argmax(join @ [1, -1])]
-    out = (b - a) / np.hypot(*(b - a)) * 8
-    cut = [[float(a[1] - out[1]), float(a[0] - out[0])], [float(b[1] + out[1]), float(b[0] + out[0])]]
-    ys, xs = np.where(ndimage.binary_erosion(before, iterations=4))
-    seed = [int(xs[len(xs) // 2]), int(ys[len(ys) // 2])]
-    featuremap.mark("fig", {"ear.L": {"marks": {"front": {"piece": seed, "cuts": [cut]}}}})
-    after = featuremap.mask("fig", "ear.L", "front")
-    assert (before & after).sum() / (before | after).sum() > 0.8
-    with pytest.raises(ValueError, match="don't part"):
-        featuremap.mark("fig", {"ear.L": {"marks": {"front": {"piece": seed, "cuts": [[[seed[0] - 3, seed[1] - 9], [seed[0] + 3, seed[1] - 9]]]}}}})
-    with pytest.raises(ValueError, match="not on the figure"):
-        featuremap.mark("fig", {"ear.L": {"marks": {"front": {"piece": [1, 1]}}}})
-    featuremap.mark("fig", {"ear.L": {"marks": {"front": fig["marks"]["ear.L"]["front"]}}})
-    with pytest.raises(ValueError, match="kind is one of"):
-        featuremap.mark("fig", {"thing": {"marks": {"front": {"box": [10, 10, 30, 30]}}}})
-    with pytest.raises(ValueError, match="no patch"):
-        featuremap.mark("fig", {"thing": {"kind": "form", "marks": {"front": {"patches": [9999]}}}})
-    featuremap.mark("fig", _features(fig["marks"]), remove=["thing"] if "thing" in featuremap.load("fig")["features"] else None)
-
-
 def _status(rep):
     return {(r["feature"], r["view"]): r for r in rep["rows"]}
 
@@ -245,24 +159,6 @@ def test_the_tools_return_a_picture_and_the_table(fig):
     assert "PLACED, NOT A LIKENESS" in text and "docs/state/feature_map.md" in text   # said when most parts are right
 
 
-def test_a_flat_views_camera_and_the_small_helpers():
-    """Fast: no model, no picture read."""
-    cam = refread.ortho_camera("front", (200, 300), 0.002, 90.0, 280)
-    xy, _ = matched.project(np.array([[0.0, 0.0, 0.0], [0.05, 0.3, 0.1], [-0.05, -0.3, 0.1]]), cam)
-    assert np.allclose(xy[0], [90, 280], atol=0.05)                       # the origin: centre line, ground row
-    assert np.allclose(xy[1], [115, 230], atol=0.4) and np.allclose(xy[2], [65, 230], atol=0.4)  # depth barely moves it
-    side, _ = matched.project(np.array([[0.0, -0.1, 0.1]]), refread.ortho_camera("side", (200, 300), 0.002, 90.0, 280))
-    assert side[0, 0] < 90                                                 # in "side" the front (-y) is at the left
-    back, _ = matched.project(np.array([[0.05, 0.0, 0.1]]), refread.ortho_camera("back", (200, 300), 0.002, 90.0, 280))
-    assert back[0, 0] < 90                                                 # from behind, its left is at the left
-    m = np.zeros((40, 60), bool)
-    m[5:35, 20:41] = True
-    assert abs(refread.mirror_line(m) - 30) <= 0.5
-    assert refread.colour_word((240, 200, 40)) == "yellow" and refread.colour_word((30, 30, 30)) == "black"
-    assert refread.nice_step(300) == 50 and refread.nice_step(60) == 10
-    assert featuremap.twin("ear.L") == "ear.R" and featuremap.twin("nose") is None
-
-
 def test_masses_are_built_from_their_marks(fig):
     """The figure's masses rebuilt from the marks alone land on the picture: no number typed."""
     featuremap.mark("fig", _features(fig["marks"]))
@@ -305,75 +201,3 @@ def test_masses_are_built_from_their_marks(fig):
         for n in fig["marks"]:
             fm["features"][n].update(elements=[n], built=[])
         featuremap.save("fig", fm)
-
-
-def test_the_view_to_believe_is_measured_against(fig):
-    """Two views that disagree about a height can't both be matched: with `authority` set, the other view's mark
-    is fitted to that view's heights before the model is compared with it (as build_masses fits it)."""
-    featuremap.mark("fig", _features(fig["marks"]))
-    fm = featuremap.load("fig")
-    box = fm["features"]["ear.L"]["marks"]["side"]["box"]
-    try:
-        short = [box[0], box[1] + 14, box[2], box[3]]  # the side picture draws the ear 14 px shorter
-        featuremap.mark("fig", {"ear.L": {"marks": {"side": {"box": short}}, "authority": "front"}})
-        fm = featuremap.load("fig")
-        raw = np.where(featuremap.mask("fig", "ear.L", "side").any(1))[0]
-        fit = np.where(featuresee.fitted("fig", fm, "ear.L", "side").any(1))[0]
-        front = np.where(featuremap.mask("fig", "ear.L", "front").any(1))[0]
-        assert raw[-1] - raw[0] < front[-1] - front[0] - 8
-        assert abs(fit[0] - front[0]) <= 1 and abs(fit[-1] - front[-1]) <= 1, (fit[0], fit[-1], front[0], front[-1])
-        assert np.array_equal(featuresee.fitted("fig", fm, "ear.L", "front"), featuremap.mask("fig", "ear.L", "front"))
-    finally:
-        featuremap.mark("fig", {"ear.L": {"marks": {"side": fig["marks"]["ear.L"]["side"]}, "authority": None}})
-
-
-def test_forms_are_laid_from_their_marks(fig):
-    """A form marked on a flat view becomes a stroke on the mass it is on, its path the mark seen from that view:
-    the surface moves where the mark is, and nowhere a number was typed."""
-    featuremap.mark("fig", _features(fig["marks"]))
-    featuresee.report("fig", {n: [n] for n in fig["marks"]}, resolution=128)
-    true = store.load("fig")
-    rec = featuremap.load("fig")["views"]["front"]
-    k = rec["m_per_px"]
-
-    def px(x, z):  # a place on the creature -> the front view's own pixels
-        return [rec["centre_px"] + x / k, rec["ground_px"] - z / k]
-    featuremap.mark("fig", {
-        "belly_pad": {"kind": "form", "on": "body", "marks": {"front": {"ellipse": [*px(0, 0.25), 14, 9]}}},
-        "rib.L": {"kind": "form", "on": "body", "marks": {"front": {"line": [px(0.06, 0.31), px(0.095, 0.19)]}}},
-        "rib.R": {"kind": "form", "on": "body", "marks": {"front": {"line": [px(-0.06, 0.31), px(-0.095, 0.19)]}}},
-        "badge": {"kind": "form", "on": "body", "marks": {"front": {"ellipse": [*px(0, 0.375), 12, 12],
-                                                                    "minus": {"ellipse": [*px(0, 0.375), 7, 7]}}}}})
-    try:
-        res = forms.build("fig", {"belly_pad": {"as": "raise", "depth": 0.012}, "rib.L": {"as": "sink", "width": 0.006, "depth": 0.004},
-                                  "rib.R": {"as": "sink"}, "badge": {"as": "rim"}})
-        st = res["spec"]["strokes"]
-        assert set(st) == {"belly_pad", "rib.L", "badge"} and res["made"]["rib.R"] == ["rib.R"]   # (.R is the mirror)
-        assert st["belly_pad"]["op"] == "clay" and st["rib.L"]["op"] == "crease" and st["rib.L"]["path"][0]["dir"] == [0.0, -1.0, 0.0]
-        ring = np.array([q["at"] for q in st["badge"]["path"]])
-        r = np.hypot(ring[:, 0], ring[:, 2] - 0.375)
-        assert len(ring) >= 9 and np.allclose(ring[0], ring[-1]) and abs(r.mean() - 9.5 * k) < 0.004, (len(ring), r.mean())
-        assert any("badge: no depth given" in n for n in res["notes"])
-        # the true body's front skin at the pad's middle is 0.13 out: it has moved about 12 mm further
-        prims = compile_prims(res["spec"])
-        f = sdf.field_at(prims, np.array([[0.0, -0.136, 0.25], [0.0, -0.150, 0.25], [0.11, -0.136, 0.12]]))
-        assert f[0] < 0 < f[1] and f[2] > 0, f
-        rows = {(r_["feature"], r_["view"]): r_ for r_ in featuresee.report("fig", resolution=128)["rows"]}
-        assert rows[("belly_pad", "front")]["status"] == "right", str(rows[("belly_pad", "front")])
-        with pytest.raises(ValueError, match="is a mass"):
-            forms.build("fig", {"body": {"as": "raise"}})
-        with pytest.raises(ValueError, match="as is one of"):
-            forms.build("fig", {"belly_pad": {"as": "bump"}})
-        again = forms.build("fig", {"belly_pad": {"as": "sink", "depth": 0.01}})["spec"]["strokes"]
-        assert again["belly_pad"]["op"] == "crease" and set(again) == {"belly_pad", "rib.L", "badge"}  # replaced, not added
-        # a ring that does not close (drawn as a C, or clipped by the figure's edge) is an open rim along its middle;
-        # a form on a form lies on that form's mass
-        featuremap.mark("fig", {"arc": {"kind": "form", "on": "badge", "marks": {"front": {
-            "line": [px(-0.05, 0.12), px(-0.03, 0.09), px(0.03, 0.09), px(0.05, 0.12)], "width": 5}}}})
-        res = forms.build("fig", {"arc": {"as": "rim"}})
-        arc = [q["at"] for q in res["spec"]["strokes"]["arc"]["path"]]
-        assert len(arc) >= 4 and not np.allclose(arc[0], arc[-1]) and any("does not close" in n for n in res["notes"]), res["notes"]
-    finally:
-        featuremap.mark("fig", {}, remove=[n for n in ("belly_pad", "rib.L", "rib.R", "badge", "arc")
-                                           if n in featuremap.load("fig")["features"]])
-        store.save("fig", true, "the true figure again")

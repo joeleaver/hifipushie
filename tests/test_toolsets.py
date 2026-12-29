@@ -25,6 +25,12 @@ ADDED = {"retopo_start", "retopo_look", "retopo_slices", "retopo_measure", "reto
          "retopo_fit_cylinder", "retopo_primitives", "retopo_cage", "retopo_press", "retopo_bake", "retopo_fill",
          "retopo_assemble", "retopo_compare", "retopo_armature", "retopo_rom", "retopo_lod",
          "retopo_report",  # (artist retopo of a fused concept sculpt, C514)
+         "retopo_clean", "retopo_repose",
+         "hardsurf_start", "hardsurf_frame", "hardsurf_look", "hardsurf_fit", "hardsurf_build", "hardsurf_vote",
+         "hardsurf_disagree", "hardsurf_check", "hardsurf_bake", "hardsurf_rig",  # (hard-surface rebuild)
+         "texrepaint_start", "texrepaint_regions", "texrepaint_look", "texrepaint_render", "texrepaint_paint",
+         "texrepaint_face", "texrepaint_decal",  # (texture repaint)
+         "dress_build", "dress_look",  # (soft cloth simulated, stiff parts made: clothing unjam)
          "bend", "review_part", "study_part",  # (reshape: bend; features: a part reviewed / studied alone)
          "fit_concept_camera", "look_matched", "feature_tiles", "join_report",  # (matched views, gap #31)
          "fit_matched",  # (fit a part to fitted-camera pictures: its seen outline, a press limit; Braynard gap 33)

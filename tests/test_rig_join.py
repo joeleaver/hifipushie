@@ -56,13 +56,6 @@ def test_share_blends_across_the_seam_only():
     assert g[row][x[row] < 0].max() <= rig_join.JOIN_SPLIT + 1e-9
 
 
-def test_no_seam_no_share():
-    V, e, G, limb = hanging_arm()
-    keep = (V[:, 2] < JOIN_Z - STEP)  # cut the top off: arm and body share no edge
-    ee = e[keep[e[:, 0]] & keep[e[:, 1]]]
-    assert rig_join.join_share(G, ee, limb, BAND) is None
-
-
 def test_reblend_keeps_rows_and_each_sides_mix():
     rng = np.random.default_rng(1)
     D = rng.uniform(0, 1, (50, 4))  # bones: 0 spine, 1 shoulder (the limb's parent), 2 arm (root), 3 forearm

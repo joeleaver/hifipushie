@@ -302,16 +302,6 @@ def test_gate_rows_have_one_name_key_and_the_record_keeps_it():
     assert [x["status"] for x in kept] == ["PASS", "INFO", "PASS", "FAIL", "PASS", "INFO", "FAIL", "INFO"]  # over a share: information
 
 
-def test_the_next_line_names_the_way_onto_the_character():
-    from hifipushie import garment_export_tool as get
-    t = get.next_line("cf", "main_npc", "PASS", 3, True)
-    assert t.startswith("next: ") and 'export_asset("cf", "<out_dir>", role="main_npc", rig=True)' in t
-    assert "3 LOD file(s)" in t and "FAIL row" not in t and "WARNING" not in t
-    f = get.next_line("cf", "hero", "FAIL", 3, True)
-    assert "a FAIL row names what to change" in f and 'role="hero"' in f and "ships with a WARNING" in f
-    assert "until step 9 (the look) is approved" in get.next_line("cf", "hero", "PASS", 3, False)
-
-
 def test_the_tool_writes_one_file_per_lod_and_records_each(tmp_path, monkeypatch):
     """export_garment's LOD files: <garment>_LOD<k>.glb at each LOD's share, counted, with the details the LOD keeps."""
     from hifipushie import garment_export_tool as get

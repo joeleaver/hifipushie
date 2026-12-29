@@ -1,13 +1,10 @@
 """Known answers for garment_reads (shirt round 2: C97 big reads on the form, C98 checklist rows, C101 collar rules,
 C100 lit-vs-lit colour). Synthetic pieces / meshes: no draft, no Blender, ~1 s."""
-import json
 import math
-import os
 
 import numpy as np
-import pytest
 
-from hifipushie import cloth_check as cc, garment_reads as gr
+from hifipushie import garment_reads as gr
 
 HPS = 1.50
 

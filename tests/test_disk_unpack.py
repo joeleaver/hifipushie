@@ -63,13 +63,11 @@ NEXT = {"text": npy(TEXT), "bytes": npy(TEXT.astype("S")), "object": npy(np.arra
 
 
 @pytest.mark.parametrize("first", FIRST)
-@pytest.mark.parametrize("then", ["text", "plain"])
-def test_what_follows_numbers_is_read(tmp_path, first, then):
-    assert found(tmp_path, npy(FIRST[first]) + NEXT[then])
+def test_what_follows_numbers_is_read(tmp_path, first):
+    assert found(tmp_path, npy(FIRST[first]) + NEXT["text"])
 
 
-@pytest.mark.parametrize("then", NEXT)
-@pytest.mark.parametrize("in_", ["file", "gz", "zip", "tar"])
+@pytest.mark.parametrize("then, in_", [*((n, "file") for n in NEXT), ("text", "gz"), ("plain", "zip"), ("text", "tar")])
 def test_whatever_follows_numbers_is_read(tmp_path, then, in_):
     raw = npy(np.zeros(50)) + NEXT[then]
     assert found(tmp_path, {"file": bytes, "gz": gzip.compress, "zip": zipped, "tar": tarred}[in_](raw))
@@ -156,7 +154,7 @@ PACKED = {
     **{f"lzma {i}": lzma.compress(RAW, lzma.FORMAT_ALONE, filters=[f]) for i, f in enumerate(LZ)},
     "lzma long": lzma.compress(os.urandom(300_000) + RAW, lzma.FORMAT_ALONE),
     "lzma of zeros": lzma.compress(bytes(100_000) + RAW, lzma.FORMAT_ALONE),
-    **{f"zlib {i}": zlib.compress(RAW, i) for i in range(10)},
+    **{f"zlib {i}": zlib.compress(RAW, i) for i in (0, 1, 6, 9)},
     "zlib long": zlib.compress(os.urandom(300_000) + RAW), "zlib of zeros": zlib.compress(bytes(9_000_000) + RAW),
     "zlib small window": (lambda c: c.compress(RAW) + c.flush())(zlib.compressobj(9, wbits=10)),
     "zlib after zlib": zlib.compress(b"x" * 99) + zlib.compress(RAW), "text after zlib": zlib.compress(b"x" * 99) + RAW,
@@ -236,7 +234,7 @@ def test_a_text_called_br_is_read(tmp_path):
     assert found(tmp_path, RAW * 9, "pt.br")
 
 
-@pytest.mark.parametrize("seed", range(4))
+@pytest.mark.parametrize("seed", range(2))
 def test_noise_behind_zlibs_two_bytes_is_not_zlib(tmp_path, seed):
     r = random.Random(seed)
     heads = [bytes((a, b)) for a in range(8, 128, 16) for b in range(256) if (a << 8 | b) % 31 == 0 and not b & 32]

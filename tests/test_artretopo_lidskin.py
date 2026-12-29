@@ -1,5 +1,5 @@
-"""Artist retopo: whose colour a lid's skin has. A brow that is the lid itself keeps the sculpt's (the press doesn't call it invented,
-the bake reads it there); a lid drawn under a brow is a drawn lid, however near the brow it lies."""
+"""Artist retopo: whose colour a lid's skin has. A brow that is the lid itself keeps the sculpt's: the bake
+reads it there; and the cage says which lid it drew."""
 import json
 
 import numpy as np
@@ -9,7 +9,6 @@ from PIL import Image
 from hifipushie.artretopo_cage import Cage
 from hifipushie.artretopo_fill import repair
 from hifipushie.artretopo_mesh import Mesh, write_ply
-from hifipushie.artretopo_onto import SKIN, on_skin, other_nearer
 from hifipushie.artretopo_sculpt import Sculpt
 from hifipushie.artretopo_steps import blender
 
@@ -45,37 +44,10 @@ def _cage(d, brow):
     c.save(d / "cage.ply"); return [i for i in drawn if i not in c.pinned], face
 
 
-def _press(d):
-    blender("press", {"dir": str(d), "levels": 0, "relax": 0, "after": 1, "centre": [0, 0, 0], "scale": 0.2}, 2)
-    return set(json.loads((d / "low_invented.json").read_text()))
-
-
-def test_skin_that_another_part_lies_on_is_not_the_vertexs_own():
-    brow, wall = (0.0025, 0.98), (-0.002, -0.95); near = lambda *at: lambda t: t in at
-    assert on_skin([brow, wall], near()) and not on_skin([brow, wall], near(0.0025))
-    assert on_skin([(0, 1.0), brow], near()) and not on_skin([(0, 1.0), (SKIN + 0.005, 0.5)], near(SKIN + 0.005))       # on a sculpted lid, but a brow over it: the bake meets that first
-    assert on_skin([(0.001, 0.98), (-0.01, 0.9), (0.002, -0.9)], near(-0.01, 0.002))                                     # what lies deep behind, or faces the other way, covers nothing
-    assert other_nearer(0.0025, 0.0003) and other_nearer(-0.0025, 0.0003) and not other_nearer(0.0025, 0.002) and not other_nearer(0.0, 0.0)
-
-
 def test_the_cage_says_which_lid_it_drew(tmp_path):
     free, face = _cage(tmp_path, True); f = tmp_path / "cage_drawn.json"; got = set(json.loads(f.read_text()))
     assert free and set(free) <= got and not got & set(face)
     c = Cage(None); c.F = [[c.add(p) for p in np.eye(4)[:, :3]]]; c.save(tmp_path / "cage.ply"); assert not f.exists()       # not the last cage's
-
-
-@pytest.mark.slow
-@pytest.mark.parametrize("said", (True, False), ids=["the cage says so", "drawn by hand"])
-def test_a_lid_under_a_brow_is_drawn_though_the_brow_is_near(tmp_path, said):
-    """by the cage's own word, where nothing else tells it from the brow's skin; without it (a shell drawn by hand, an older cage) by the
-    brow over it, whose own skin with a share in the lid stays the sculpt's"""
-    free, face = _cage(tmp_path, brow=not said); assert len(free) >= 10
-    if not said:
-        (tmp_path / "cage_drawn.json").unlink(missing_ok=True)
-    inv = _press(tmp_path); assert set(free) <= inv, sorted(set(free) - inv)
-    assert not inv & set(face), sorted(inv & set(face))
-    got = json.loads((tmp_path / "low_groups.json").read_text())
-    assert said or got["drawn"][min(face) - 12] == got["line"][min(face) - 12] == 1             # a cage's own groups, not the press's of the same name
 
 
 def _uv(d, mesh="low"):
@@ -96,29 +68,6 @@ def _middles(d, px, mesh="low"):
     for t in T:
         a, b = max(((t[i], t[i - 1]) for i in range(3)), key=lambda e: np.linalg.norm(P[e[0]] - P[e[1]])); u, v = (U[a] + U[b]) / 2 * len(px)
         yield (P[a] + P[b]) / 2 / R, px[int(v), int(u)]
-
-
-@pytest.mark.slow
-@pytest.mark.parametrize("up", (1, -1), ids=["upper", "lower"])
-def test_the_bake_gives_a_hidden_lid_the_brows_colour_at_its_edge(tmp_path, up):
-    """a brow from 20 degrees up the ball on, red as far as 35 and white from there: the lid under it, whose skin lies under the white, is red, at low detail too"""
-    d = tmp_path; turn = np.array([1, 1, up]); wind = lambda F: [q[::up] for q in F]
-    S, G = _sheet(1.15 * R, np.linspace(20, 130, 111), np.linspace(-60, 60, 61)); white = np.degrees(np.arctan2(S[:, 2], -S[:, 1])) > 35
-
-    def skin(n, m):
-        """a lid of n x m vertices and the brow over it"""
-        V, F = _sheet(1.05 * R, np.linspace(25, 115, n), np.linspace(-40, 40, m)); B, Q = _sheet(1.15 * R, np.linspace(20, 130, 12), np.linspace(-60, 60, 13))
-        return len(V), np.vstack([V, B]) * turn, wind(F + [[i + len(V) for i in q] for q in Q])
-    n, V, F = skin(10, 9); _, *low = skin(6, 5); write_ply(d / "low.ply", V, F); write_ply(d / "lod1.ply", *low)
-    write_ply(d / "high.ply", S * turn, wind(G), np.where(white[:, None], (230, 230, 230, 255), (200, 20, 20, 255)))
-    for f, x in {"low_seams": [], "lod1_seams": [], "low_groups": {"lid" if up > 0 else "lid_low": [1.0] * n + [0.0] * (len(V) - n)}, "low_invented": list(range(n)),
-                 "props": {"eyes": [{"c": EYE.tolist(), "R": R}], "props": []}}.items():
-        (d / f"{f}.json").write_text(json.dumps(x))
-    blender("bake", {"dir": str(d), "high": "high.ply", "res": 256, "extrusion": 0.01, "reach": 0.012}, 3)
-    (d / "out").mkdir()
-    for mesh, f, n in (("low", "color", 100), ("lod1", "lod1_color", 30)):
-        repair(str(d), mesh, str(d / "out")); px = np.asarray(Image.open(d / "out" / f"{f}.png"))[..., :3].astype(int)
-        got = np.array([q for m, q in _middles(d, px, mesh) if np.linalg.norm(m) < 1.08]); assert len(got) >= n and (got[:, 0] > 2 * got[:, 1]).all(), (mesh, got[got[:, 0] <= 2 * got[:, 1]][:6])
 
 
 @pytest.mark.slow

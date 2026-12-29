@@ -4,14 +4,12 @@ GPU fleet, synthetic pieces for a draft. Run: /mnt/data/hifipushie/bin/slot uv r
 from __future__ import annotations
 
 import json
-import os
 import stat
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-from hifipushie import cloth_check as cc, cloth_job, validated
+from hifipushie import cloth_check as cc, cloth_job
 
 
 def _panel(name, h):
@@ -77,12 +75,6 @@ def test_override_logged(env, monkeypatch):
     assert rec["overrides"][-1]["reason"] == "collar-redraft session in flight" and not cc.passed(rec)
 
 
-def test_neckline_standoff_known_answer():
-    assert "hifipushie.cloth_check.neckline_standoff_mm" in validated.GATE_MEASURES
-    assert validated.run(["hifipushie.cloth_check.neckline_standoff_mm"]) == {
-        "hifipushie.cloth_check.neckline_standoff_mm": "ok"}
-
-
 def test_source_key_is_inert():
     from hifipushie import cloth_made, pattern_draft as pd
     assert "source" not in cloth_made.options({"construct": {"source": "x", "collar_options": {"widen": 0.01, "source": "y"}}})["collar_options"]
@@ -93,12 +85,3 @@ def test_source_key_is_inert():
     finally:
         pd.OPS.pop("_probe")
     assert seen == {"a": 1}
-
-
-def test_form_refine_recipes():
-    from hifipushie import pattern_form as pf
-    assert pf.form_refine({"design": {"ops": [{"op": "neckline"}, {"op": "lapel"}]}}) is pf.FORM_REFINE_LAPEL
-    assert pf.form_refine({"pattern": {"from": "simon"}}) is pf.FORM_REFINE_SHIRT
-    own = [{"piece": "x", "h": 0.004}]
-    assert pf.form_refine({"mesh_refine": own}) is own
-

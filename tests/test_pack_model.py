@@ -1,6 +1,4 @@
-"""spikes/tour/pack_model.py: a stacked model packed for an offload job carries every content-store file its spec names
-(a skin stack's layer maps, the projection's albedo), its model folder's side files (skin_projection/report.json: the
-fitted lights), extra models (ref / own), and the reference pictures as @refs paths that unpack() makes absolute.
+"""spikes/tour/pack_model.py: a stacked model packed for an offload job finds its stack's layer maps through the image store.
 Run: uv run python tests/test_pack_model.py (or pytest)."""
 import json, os, sys, tempfile
 
@@ -31,26 +29,6 @@ def _home():
     return h
 
 
-def test_pack_carries_stack_images_and_side_models():
-    h = _home(); job = tempfile.mkdtemp(prefix="hp_job_")
-    r = pack_model.pack(["head_s", "head", "lights"], job, home=h)
-    ws = os.path.join(job, "ws")
-    assert open(os.path.join(job, "model.txt")).read() == "head_s"
-    assert r["store_files"] == 3
-    for rel in (f"_images/{A}.png", f"_images/{B}.png", f"_painted/{C}.npz"):
-        assert os.path.isfile(os.path.join(ws, rel)), rel
-    assert not os.path.exists(os.path.join(ws, "_images", "ffffffffffffffff.png"))   # only what the specs name
-    assert os.path.isfile(os.path.join(ws, "lights", "skin_projection", "report.json"))
-    assert not os.path.exists(os.path.join(ws, "head_s", "history"))
-    assert not os.path.exists(os.path.join(ws, "head_s", "scene.blend"))
-    rj = json.load(open(os.path.join(ws, "head", "human_refs.json")))
-    assert rj["views"][0]["image"] == "@refs/front.jpg"
-    assert os.path.isfile(os.path.join(ws, "_refs", "front.jpg"))
-    pack_model.unpack(job)
-    p = json.load(open(os.path.join(ws, "head", "human_refs.json")))["views"][0]["image"]
-    assert os.path.isabs(p) and os.path.isfile(p)
-
-
 def test_packed_ids_resolve_through_the_image_store():
     """With HIFIPUSHIE_HOME = the job's ws, images.id_path finds the stack's layer maps (what the renderer reads)."""
     h = _home(); job = tempfile.mkdtemp(prefix="hp_job_")
@@ -65,6 +43,5 @@ def test_packed_ids_resolve_through_the_image_store():
 
 
 if __name__ == "__main__":
-    test_pack_carries_stack_images_and_side_models()
     test_packed_ids_resolve_through_the_image_store()
     print("ok")

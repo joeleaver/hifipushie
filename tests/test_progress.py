@@ -1,5 +1,4 @@
-"""Progress lines for long pooled jobs (the island's tile export was silent for 21 minutes before its first tile).
-uv run python tests/test_progress.py"""
+"""Progress lines for long pooled jobs (the island's tile export was silent for 21 minutes before its first tile)."""
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -54,11 +53,3 @@ def test_tool_takes_a_context():
     from mcp.server.mcpserver.utilities.context_injection import find_context_parameter
     from hifipushie import server
     assert find_context_parameter(server.export_terrain) == "ctx"
-
-
-if __name__ == "__main__":
-    test_pool_map_progress()
-    test_run_jobs_progress()
-    test_no_progress_sink_is_quiet()
-    test_tool_takes_a_context()
-    print("ok")

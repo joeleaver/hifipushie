@@ -7,9 +7,10 @@ modules it was split into) the constants live in the base module, and the other 
 one at import: they read base.NAME when they use it."""
 import ast
 import re
-from pathlib import Path
+from functools import lru_cache
 
-SRC = Path(__file__).parent.parent / "src" / "hifipushie"
+from test_undefined_names import SRC, trees
+
 CONST = re.compile(r"_?[A-Z][A-Z0-9_]*$")
 
 
@@ -29,10 +30,11 @@ def const_names(node):
     return None
 
 
+@lru_cache(None)
 def families() -> dict:
     out = {}
-    for p in sorted(SRC.glob("*.py")):
-        for node in ast.parse(p.read_text()).body:
+    for p, _, tree in trees(SRC, "MODULES"):
+        for node in tree.body:
             if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == ["MODULES"]:
                 mods = [e.value for e in getattr(node.value, "elts", []) if isinstance(e, ast.Constant) and isinstance(e.value, str)]
                 if mods and all((SRC / f"{m}.py").exists() for m in mods):

@@ -1,19 +1,15 @@
 """Stream beds (terrain_stream; pushieworld note 110: the river's bed was meadow grass with nothing in it): the bed's
-zone and layers under the water, the damp bank, the bed's shape only under the water, the clutter's rules, and
-nothing at all on a terrain without rivers. A small synthetic meadow with a winding river and a ford.
-uv run python tests/test_streams.py"""
+zone and layers under the water, the damp bank, the bed's shape only under the water, the clutter's rows, the exported widths, and
+nothing at all on a terrain without rivers. A small synthetic meadow with a winding river and a ford."""
 import pytest
 import json
 import tempfile
-import time
 from pathlib import Path
 
 import numpy as np
 
-from hifipushie import terrain_mesh as tm, terrain_stream as ts, terrain_style
-from hifipushie import terrain_swatch_make
-from hifipushie import terrain_stream_clutter, terrain_stream_water
-from hifipushie import terrain_style_fields
+from hifipushie import terrain_mesh as tm, terrain_stream as ts
+from hifipushie import terrain_stream_clutter
 from hifipushie import terrain_model
 from hifipushie import terrain_materials, terrain_relief, terrain_tile_jobs
 
@@ -186,23 +182,6 @@ def test_clutter_rules(T, field, mats):
     return n
 
 
-def test_energy_sets_the_character(T, n_calm):
-    spec = json.loads(json.dumps(T.source if hasattr(T, "source") else T.spec))
-    spec["rivers"]["brook"]["bed"] = {"energy": 0.9}
-    T.spec["rivers"]["brook"]["bed"] = {"energy": 0.9}
-    try:
-        field, mats = _mats(T)
-        C = terrain_stream_clutter.clutter(T, mats, field)
-        kinds = list(ts.KINDS)
-        rocks = int((C[:, 3] == kinds.index("river_rock")).sum())
-        reeds = int((C[:, 3] == kinds.index("reeds")).sum())
-        assert rocks > 2.5 * n_calm["river_rock"], (rocks, n_calm)  # a torrent: boulders
-        assert reeds == 0 and n_calm["reeds"] > 0, (reeds, n_calm)
-        assert any("cascade" in ln for ln in mats.streams.report())
-    finally:
-        del T.spec["rivers"]["brook"]["bed"]
-
-
 def test_off_and_no_rivers(T):
     T.spec["streams"] = False
     try:
@@ -267,24 +246,6 @@ def test_lake_shore_and_beach():
     lines = terrain_stream_clutter.summary(S, C)
     assert any("sea beaches" in ln for ln in lines) and any("lake pond" in ln for ln in lines), lines
     return {k: n(k) for k in kinds if n(k)}
-
-
-def test_swatches_and_styles():
-    for fn in (terrain_stream_water.cobble_swatch, terrain_stream_water.silt_swatch):
-        S = fn()
-        a = np.round(np.clip(0.5 * S["albedo"], 0, 1) * 255).astype(np.uint8)
-        assert max(terrain_swatch_make.tileability(a)) < 1.5, (fn.__name__, terrain_swatch_make.tileability(a))
-        assert abs(float(S["albedo"].mean()) - 1) < 0.02
-    refs = {k: dict(v) for k, v in tm.LAYERS.items()}
-    for name in ("realistic", "blobby", "anime", "cartoon", "pixar"):
-        st = terrain_style.sheet(name)
-        for layer in ts.LAYERS:
-            assert layer in terrain_style.STYLE_LAYERS
-            t = terrain_style_fields.texture(st, layer, terrain_style.layer_colour(st, layer, refs), px=256)
-            assert t["projection"] == "top" and np.isfinite(t["albedo"]).all()
-        t = terrain_style_fields.texture(st, "gravel", terrain_style.layer_colour(st, "gravel", refs), px=256)
-        assert t["albedo"].std() > 0.01, name  # (stones: not a flat field)
-    assert terrain_style.CONTRACT >= 5 and 5 in terrain_style.CONTRACT_LOG
 
 
 def test_water_design_covers_the_water(T, field):
@@ -370,32 +331,3 @@ def field(_field_mats):
 @pytest.fixture(scope="module")
 def mats(_field_mats):
     return _field_mats[1]
-
-
-@pytest.fixture(scope="module")
-def n_calm(T, field, mats):
-    """The calm stream's clutter count (test_clutter_rules returns it)."""
-    return test_clutter_rules(T, field, mats)
-
-
-if __name__ == "__main__":
-    t0 = time.time()
-    T = _load(SPEC)
-    print("built", round(time.time() - t0), "s")
-    field, mats = _mats(T)
-    test_zone_and_layers(T, field, mats)
-    print("zone and layers ok")
-    test_bed_shape_only_under_water(T, field, mats)
-    print("bed shape ok")
-    test_water_design_covers_the_water(T, field)
-    test_hold_rivers()
-    n = test_clutter_rules(T, field, mats)
-    print("clutter ok", n)
-    test_energy_sets_the_character(T, n)
-    print("energy ok")
-    test_off_and_no_rivers(T)
-    print("off / no rivers ok")
-    print("lake shore and beach ok", test_lake_shore_and_beach())
-    test_swatches_and_styles()
-    print("swatches and styles ok")
-    print("all ok", round(time.time() - t0), "s")

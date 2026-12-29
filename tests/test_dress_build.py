@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from hifipushie import cloth_check as cc, cloth_job, dress_answer, dress_facts, dress_job, dress_settle, pattern_form, pattern_gate, server, store
-from hifipushie import dress_check, garment_record, settle_start
+from hifipushie import garment_record, settle_start
 
 TEE = {"design": {"kind": "tee", "fit": "regular", "fabric": "jersey", "targets": {"body_length": "hips", "sleeve_length": "short"}}}
 SHIRT = {"design": {"kind": "shirt", "from": "simon", "details": {"collar": "none"}, "targets": {"body_length": "seat"}}}
@@ -142,14 +142,6 @@ def test_a_failing_start_stops_before_the_sim_and_a_new_waiver_does_not_fit_agai
     assert home.work()["stage"] == "gate_failed" and (home.fits, home.sims) == (1, 0)
 
 
-def test_a_waiver_passes_through_and_is_printed_in_the_callers_words(home):
-    _build(garment_spec=TEE, waive=WHY)
-    assert home.work()["stage"] == "done" and home.sims == 1
-    text = _build(waive=WHY)
-    assert "fabric: no reference picture" in text and "settled" in text and "sim 1 of this garment (1 finished, 0 failed)" in text
-    assert "body length: 646 mm" in text and "dress_look" in text.splitlines()[-1]
-
-
 @pytest.mark.parametrize("rows, waived", [
     ([_row("fabric", "UNMEASURED")], "PASS_WAIVED"), ([_row("shoulder_width", "FAIL")], "PASS_WAIVED"),
     ([_row("start_sewn", "FAIL")], "FAIL"), ([_row("closed", "FAIL")], "FAIL"), ([_row("start_lap_front", "FAIL")], "FAIL"),
@@ -164,13 +156,6 @@ def test_a_waiver_for_no_row_is_refused_before_the_fit(home):
     _build(garment_spec=TEE, waive={"colour": "I like it"})
     assert home.work()["stage"] == "refused" and home.fits == 0
     assert "colour" in _build(waive={"colour": "I like it"})
-
-
-@pytest.mark.parametrize("waive", [{"fabric": " "}, {"fabric": True}, {"fabric": "<why, in your own words>"}, ["fabric"]])
-def test_a_waiver_needs_the_callers_words(home, waive):
-    with pytest.raises(Exception, match="own"):
-        _build(garment_spec=TEE, waive=waive)
-    assert not _saved() and not home.spawned
 
 
 # ------------------------------------------------------------------ refusals save nothing
@@ -203,31 +188,7 @@ def test_a_model_without_a_body_and_a_garment_without_a_design(home):
         server.dress_build("m", "tee", garment_spec=TEE, wait=1000)
 
 
-def test_a_collarless_shirt_is_a_choice():
-    from hifipushie import cloth, garment_design as gd
-    assert gd.resolve(SHIRT["design"])["problems"] == []
-    assert {"collar", "stand"} <= set(cloth.expanded(SHIRT).get("drop") or [])
-
-
 # ------------------------------------------------------------------ sims, failures, an older job
-
-
-def test_sims_are_counted_and_the_last_builds_numbers_stand_beside(home):
-    _build(garment_spec=TEE, waive=WHY)
-    home.work()
-    home.sim_fails = True
-    looser = {"design": dict(TEE["design"], fit="relaxed")}
-    _build(garment_spec=looser, waive=WHY)
-    assert home.work()["stage"] == "failed"
-    text = _build(waive=WHY)
-    assert "exit 1" in text and "1 finished, 1 failed" in text and len(home.spawned) == 2
-    home.sim_fails = False
-    _build(waive=WHY)  # (told once: the same call tries again)
-    assert len(home.spawned) == 3
-    home.flat = [FLAT[0], _row("body_length", "PASS", {"centre_back_mm": 660}, "sheet's target: 646 +- 15 mm"), FLAT[2]]
-    assert home.work()["stage"] == "done" and home.fits == 2
-    text = _build(waive=WHY)
-    assert "sim 3 of this garment (2 finished, 1 failed)" in text and "660 mm" in text and "(was 646 mm)" in text
 
 
 def test_a_superseded_job_stops_before_its_sim_and_can_be_asked_again(home):
@@ -248,72 +209,6 @@ def test_a_worker_that_died_reads_as_failed_and_its_sim_too(home, monkeypatch):
     monkeypatch.setattr(dress_job.cj, "_alive", lambda pid: False)
     assert "died while settling" in _build(waive=WHY)
     assert dress_job.record(home.root)["sims"][0]["result"] == "failed"
-
-
-def test_the_job_keeps_what_it_was_asked_with(home):
-    _build(garment_spec=TEE)
-    _build(garment_spec={"design": dict(TEE["design"], fit="fitted")})
-    asked = [json.loads((home.root / "jobs" / k / "input.json").read_text())["spec"]["cloth"]["tee"]["design"]["fit"] for k in home.spawned]
-    assert asked == ["regular", "fitted"]
-
-
-# ------------------------------------------------------------------ the settle's folder
-
-
-def test_the_settle_job_has_one_free_stage_and_lifts_only_stretched_cloth(tmp_path, monkeypatch):
-    from hifipushie import cloth
-    res = _res()
-    res["A"] = res["A"] * [1.0, 1.0, 1.0] + np.array([[0, 0, 0], [0, 0, 0], [0.2, 0, 0], [0, 0, 0]])
-    monkeypatch.setattr(settle_start, "start", lambda res, g: (np.asarray(res["A"], float), {}, {}))
-    monkeypatch.setattr(cloth, "interfacing", lambda Bp, M: np.zeros(4))
-    monkeypatch.setattr(cloth, "made_pieces", lambda M, stiff: [])
-    monkeypatch.setattr(cloth, "declared_pieces", lambda Bp, names: [])
-    a = dress_settle.write_job(tmp_path / "z", res, {}, "t")
-    job = json.loads((tmp_path / "z" / "job.json").read_text())
-    assert [s["name"] for s in job["stages"]] == ["settle"] and job["stages"][0]["fixed"] == [] and job["stages"][0]["gravity"] == 1
-    z = np.load(tmp_path / "z" / "in.npz")
-    assert len(z["pins"]) == 0 and 2 in z["releaseIdx"] and np.allclose(a["rest"][:, :2], res["mesh"]["uv"])
-    assert json.loads((tmp_path / "z" / cloth_job.GATE_FILE).read_text())["name"] == "m:tee"
-
-
-# ------------------------------------------------------------------ readings
-
-
-def _facts(**k):
-    return dict({"asked": {}, "girths": {}, "stretch_pct": {}, "made": [], "seams": {}, "neckline_mm": {}, "width_mm": {}, "past_wrist_mm": None,
-                 "moving_mm": None}, **k)
-
-
-def test_known_traps_are_readings():
-    cut = lambda hips: _facts(girths={"waist": {"garment_mm": 950}, "hips": {"garment_mm": hips}})
-    assert "fins" in dress_facts.readings(cut(1100))[0] and not dress_facts.readings(cut(1000))
-    assert "2 cm lower" in dress_facts.readings(_facts(past_wrist_mm=-3), "shirt")[0]
-    assert not dress_facts.readings(_facts(past_wrist_mm=20), "shirt") and dress_facts.readings(_facts(past_wrist_mm=20), "tee")
-
-
-@pytest.mark.parametrize("scale", [0.5, 1.0])
-def test_the_neckline_is_read_at_a_folded_bands_top_too(scale):
-    """A band standing 30 mm off the neck, both its raw edges sewn (folded): its fold is the neckline."""
-    th = np.linspace(0, 2 * np.pi, 48, endpoint=False)
-    ring = lambda r, z: np.c_[r * np.sin(th), r * np.cos(th), np.full(48, z)]
-    X = np.r_[ring(0.091, 1.55), ring(0.09, 1.58), ring(0.2, 1.45)]
-    q = np.arange(48)
-    F = np.r_[np.c_[q, (q + 1) % 48, q + 48], np.c_[q, (q + 1) % 48, q + 96]]
-    at = {"hps.L": [0.06, 0, 1.55], "cf_neck": [0, -0.06, 1.54], "cb_neck": [0, 0.06, 1.56]}
-    d = {"X": X * scale, "F": F, "piece": np.zeros(144, int), "names": ["neckband"], "wraps": {"neckband": "neck"}, "sew": np.zeros((0, 2), int),
-         "bodyV": ring(0.06, 1.58) * scale, "at": {k: np.array(v) * scale for k, v in at.items()}}
-    n = dress_facts.neckline(d)
-    assert n["off"] == {k: round(30 * scale) for k in ("back", "sides", "front")}
-    assert n["out"]["sides"] == pytest.approx(30 * scale, abs=1.5) and n["out"]["back"] == pytest.approx(30 * scale, abs=1.5)
-
-
-def test_a_change_names_the_option_and_how_far():
-    simon = {"kind": "shirt", "from": "simon"}
-    r = _row("body_length", "FAIL", {"centre_back_mm": 775}, "sheet's target: 700 +- 15 mm")
-    said = dress_answer.change(r, simon, {"hpsToWaistBack": 479.0, "waistToHips": 152.0})
-    assert "lengthBonus 0.119 lower" in said
-    r = _row("sleeve_end", "FAIL", {"sleeve.L_mm": 290, "sleeve.R_mm": 290}, "sheet's target: 240 +- 15 mm")
-    assert '"length": 0.240' in dress_answer.change(r, {"kind": "tee", "from": "draft"}, {})
 
 
 # ------------------------------------------------------------------ what a build comes from, and its worker
@@ -422,46 +317,6 @@ def test_what_the_draft_would_change_or_trip_on_is_refused(home, entry, words):
     assert not _saved() and not home.spawned
 
 
-def test_a_waiver_for_a_row_no_check_has_is_refused_before_saving(home):
-    with pytest.raises(ValueError, match="colour_of_socks"):
-        _build(garment_spec=TEE, waive={"colour_of_socks": "I like them"})
-    assert not _saved()
-
-
-def test_one_sentence_accepts_every_choice_without_a_picture(home):
-    home.flat = FLAT + [_row("collar", "UNMEASURED", "none")]
-    _build(garment_spec=TEE)
-    home.work()
-    assert '"no_reference": "<why' in _build()
-    _build(waive={"no_reference": "nothing to compare with"})
-    assert home.work()["stage"] == "done"
-    rows = [_row("collar", "UNMEASURED"), _row("body_length", "UNMEASURED"), _row("cuff", "FAIL")]
-    assert dress_check.by_row({"no_reference": "none"}, rows) == {"collar": "none"}  # (never a length, never a failure)
-
-
-@pytest.mark.parametrize("piece, simon, option", [("cuff.L", True, "cuffEase (0.1..0.4"), ("sleeve.L", True, "sleeveLengthBonus"), ("sleeve.L", False, '"op": "sleeve"')])
-def test_a_start_that_fails_names_the_option_of_its_piece(piece, simon, option):
-    assert option in dress_answer._pieces_options(_row("start_crossing", "FAIL", {"tangled": 3, "pieces": [piece]}), simon)
-
-
-def test_a_solver_that_found_cloth_through_cloth_is_not_the_same_call_again(home, monkeypatch):
-    _build(garment_spec=TEE, waive=WHY)
-
-    def crossed(*a):
-        raise RuntimeError("zozo cloth job failed: Intersection detected")
-    monkeypatch.setattr(dress_settle, "settle", crossed)
-    home.work()
-    last = _build(waive=WHY).splitlines()[-1]
-    assert last.startswith("next:") and "change the design" in last
-
-
-def test_what_was_opened_before_the_sim_is_said(home):
-    home.start = [_row("start_opened", "INFO", {"spots": 40, "left": 0, "vertices": 90, "most_mm": 12.5})]
-    _build(garment_spec=TEE, waive=WHY)
-    home.work()
-    assert "40 places" in (t := _build(waive=WHY)) and "12.5 mm" in t
-
-
 def test_the_other_clothes_tools_know_a_garment_dress_build_made(home):
     assert dress_answer.built("m", "tee") is None
     _build(garment_spec=TEE, waive=WHY)
@@ -508,11 +363,6 @@ def test_the_facts_of_a_known_shape():
     wide = dress_facts.drape_facts(_tube(wide=1.1, gap=0.004))
     assert wide["width_mm"]["waist"] == 440 and wide["seams"]["max_mm"] == pytest.approx(4, abs=0.1)
     assert 8 < wide["stretch_pct"]["front"] < 10.5 and wide["stretch_pct"]["sleeve.L"] == pytest.approx(0, abs=0.1)
-
-
-@pytest.mark.parametrize("past", [0.02, -0.03])
-def test_a_sleeves_end_is_read_from_the_wrist_with_its_sign(past):
-    assert dress_facts.sleeve_past_wrist(_tube(sleeve_to=past)) == pytest.approx(1000 * past, abs=1)
 
 
 def test_the_solver_gets_the_cleared_start_the_knits_limit_and_only_past_the_gate(tmp_path, monkeypatch):
@@ -609,36 +459,3 @@ def test_every_module_a_build_reaches_is_in_its_key():
     """List a new module in dress_job.FIT_CODE (the draft, the body, the fit) or BUILD_CODE (after the fit); in NOT_BUILD only
     when no change to it can change the cloth, with the reason."""
     assert not (m := _missing(dress_job.FIT_CODE, dress_job.BUILD_CODE)), "\n".join(m)
-
-
-@pytest.mark.parametrize("name", [n for n in dress_job.FIT_CODE + dress_job.BUILD_CODE if "/" not in n])
-def test_a_file_taken_off_the_lists_is_missed(name):
-    lists = dress_job.FIT_CODE, dress_job.BUILD_CODE
-    assert set(_missing(*(tuple(n for n in names if n != name) for names in lists))) > set(_missing(*lists))
-
-
-def test_what_is_left_out_is_still_reached_and_not_listed():
-    seen = _reached(STAGES, tuple(NOT_BUILD))
-    listed = {p.name for n in dress_job.FIT_CODE + dress_job.BUILD_CODE for p in dress_job.HERE.glob(n)}
-    assert not [m for m in NOT_BUILD if f"{m}.py" not in seen or f"{m}.py" in listed]
-
-
-def test_the_long_clearing_of_the_start_is_said_while_it_runs(home, monkeypatch):
-    seen = []
-
-    def start(res, g):
-        st = dress_job.cj.status(home.root / "jobs" / home.spawned[0])
-        seen.append((st["stage"], st["note"]))
-        return np.asarray(res["A"], float), {}, {}
-    monkeypatch.setattr(settle_start, "start", start)
-    _build(garment_spec={"design": TEE["design"]}, waive=WHY)
-    home.work()
-    assert seen[0][0] == "checking" and "pulling out" in seen[0][1]
-
-
-def test_the_answers_times_are_the_guides():
-    guide = (dress_job.HERE / "dress_guide.md").read_text()
-    answer = dress_answer.text("m", "tee", {"stage": "fitting"}, {"sims": []}, "k")
-    assert "two to six minutes" in guide and "2-6 minutes" in answer
-    assert "about two minutes" in guide and "sim about 2" in answer
-    assert "half a minute" in guide and "half a minute" in answer

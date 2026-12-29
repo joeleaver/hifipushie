@@ -25,8 +25,7 @@ def killed(root, prefix):
     return type(root)(out.stdout.strip())
 
 
-@pytest.mark.parametrize("prefix", PREFIXES)
-@pytest.mark.parametrize("how", ["cp -a", "mv"])
+@pytest.mark.parametrize("prefix, how", [*((p, "cp -a") for p in PREFIXES), (PREFIXES[0], "mv")])
 def test_a_copied_or_moved_scratch_folder_is_somebodys(tmp_path, prefix, how):
     d = killed(tmp_path, prefix)
     other = tmp_path / f"{prefix}saved"

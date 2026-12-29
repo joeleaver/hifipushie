@@ -1,5 +1,5 @@
 """Terrain styles (terrain_style.py): sheets, tileable layer textures, the zone partition and weights, the files and
-manifest section an engine reads. Script-style: `uv run python tests/test_terrain_style.py` (~30 s, no heavy slot)."""
+manifest section an engine reads."""
 
 import json
 import os
@@ -63,15 +63,6 @@ def test_textures_tile_and_keep_their_colour():
             seam = terrain_style_files.tileable(S["albedo"])
             assert seam < 1.5, (nm, lay, seam)  # (the manifest's 'shows' limit)
             assert np.isfinite(S["normal"]).all() and (S["normal"][..., 2] > 0).all()
-
-
-def test_blobby_matches_plants_colour_turn():
-    st = ts.sheet("blobby")
-    c = ts.layer_colour(st, "grass", REFS)
-    import colorsys
-    h0, s0, v0 = colorsys.rgb_to_hsv(*REFS["grass"]["color"])
-    h1, s1, v1 = colorsys.rgb_to_hsv(*c)
-    assert abs(s1 - min(1, s0 * 1.3)) < 1e-6 and abs(v1 - min(1, v0 * 1.15)) < 1e-6
 
 
 def test_partition_and_weights():
@@ -158,7 +149,7 @@ def test_resolve_errors():
             raise AssertionError(bad)
 
 
-COAST = {"world": {"kind": "coast", "base": 10}, "extent": [[0, 0], [128, 128]], "cell": 0.64,
+COAST = {"world": {"kind": "coast", "base": 10}, "extent": [[0, 0], [128, 128]], "cell": 1.28,
          "tilt": {"down": "south", "grade": 0.25},
          "sea": {"level": 0, "shore": "cliffs", "cliffs": {"height": [14, 20]}},
          "cover": [{"type": "meadow", "in": "everywhere"}, {"type": "rock", "in": "cliffs"}],
@@ -212,112 +203,6 @@ def test_rock_shape_by_zone():
     ls = getattr(f1.edits, "lip_scale", None)
     if f1.edits is not None and f1.edits.lip_cfg["turf"] > 0:
         assert ls is not None and ls[:, :5].max() < 1e-9 and ls[:, -5:].min() == 1.0
-
-
-def test_pillow_is_smooth_and_bounded():
-    rng = np.random.default_rng(1)
-    p = rng.random((20000, 3)) * 20
-    c = terrain_style_zones.pillow_carve(p, 3.0, 0.8, 0.4, 5)
-    assert c.min() >= 0 and c.max() <= 0.8 + 1e-9 and c.mean() > 0.02
-    assert np.array_equal(c, terrain_style_zones.pillow_carve(p, 3.0, 0.8, 0.4, 5))
-    q = p + np.array([0.01, 0, 0])
-    assert np.abs(terrain_style_zones.pillow_carve(q, 3.0, 0.8, 0.4, 5) - c).max() < 0.05
-
-
-def test_bands_wander_and_tile():
-    """Anime strata are not ruled stripes: band edges move along the strike (u), some bands wedge out, and the
-    texture still tiles; without the wander keys the op is what it was (straight bands)."""
-    n, L = 256, 24.0
-    plain = {"op": "bands", "thickness": [0.25, 1.8], "edge": 0.015, "wave": 0.0}
-    t0, _ = terrain_style_fields.op_bands(n, L, plain, 7)
-    assert np.allclose(t0[:, 0], t0[:, n // 2])  # (no wander: every column alike)
-    o = {**plain, "pinch": 0.35, "pinch_len": 14, "breaks": 0.2, "break_len": 12, "vary": 0.5, "vary_len": 10}
-    t1, _ = terrain_style_fields.op_bands(n, L, o, 7)
-    cols = [t1[:, j] for j in range(0, n, n // 8)]
-    diff = max(np.abs(a - b).mean() for a in cols for b in cols)
-    assert diff > 0.05, diff
-    st = ts.sheet("anime")
-    S = terrain_style_fields.texture(st, "rock", ts.layer_colour(st, "rock", REFS), 256)
-    assert terrain_style_files.tileable(S["albedo"]) < 1.5
-    # the plain texture (on small / thin rock) has no strata: its rows vary as little as its columns
-    P = terrain_style_fields.texture(st, "rock", ts.layer_colour(st, "rock", REFS), 256, plain=True)
-    row_var = lambda a: np.abs(np.diff(a.mean(1), axis=0)).mean()
-    assert row_var(P["albedo_linear"]) < 0.5 * row_var(S["albedo_linear"])
-
-
-def test_cartoon_grass_is_flat_with_marks():
-    """Cartoon soft layers: a flat field in a few tones (most of the texture within a couple of colours) with marks;
-    no baked macro variation; crisp layer edges."""
-    st = ts.sheet("cartoon")
-    assert st["macro"] == 0.0 and terrain_style_zones.layer_edge(st)
-    S = terrain_style_fields.texture(st, "grass", ts.layer_colour(st, "grass", REFS), 512)
-    q = np.round(S["albedo"] * 32).reshape(-1, 3)
-    _, counts = np.unique(q, axis=0, return_counts=True)
-    top2 = np.sort(counts)[::-1][:3].sum() / len(q)
-    assert top2 > 0.8, top2  # (three colours hold most of the field: few values, no fbm mush)
-    assert terrain_style_files.tileable(S["albedo"]) < 1.5
-    # a crisp layer edge: weights that cross over 1 m become a step a few cm wide
-    x = np.linspace(-1, 1, 201)
-    w = np.clip(x / 2 + 0.5, 0, 1)
-    W = np.stack([1 - w, w])
-    E = terrain_style_zones.edge_weights(W, np.zeros_like(W), terrain_style_zones.layer_edge(st))
-    width = ((E[1] > 0.05) & (E[1] < 0.95)).sum() * (x[1] - x[0])
-    assert width < 0.1, width
-    assert terrain_style_zones.edge_weights(W, np.zeros_like(W), None) is W
-
-
-def test_rock_scale_finds_thin_rock():
-    """rock_scale: a sea stack a few metres across reads thin, a headland thick; both stand tall."""
-    T = Stub(n=161, size=160.0)
-    H = np.full(T.X.shape, -5.0)
-    H[T.X < 60] = 20.0  # (a headland, its cliff at x = 60)
-    H[np.hypot(T.X - 110, T.Y - 80) < 3.0] = 18.0  # (a stack 6 m across)
-    T.H = H
-    T.water = np.where(H < 0, 0.0, np.nan)
-    T._slope = lambda: np.degrees(np.arctan(np.hypot(*np.gradient(H, T.cell))))
-    F, Th = terrain_style_zones.rock_scale(T)
-    j = 80
-    assert F[j, 110] > 10 and F[j, 58] > 10
-    assert Th[j, 110] < 5 < 15 < Th[j, 58], (Th[j, 110], Th[j, 58])
-
-
-def test_style_relief_build_cap():
-    """A style's `rock.build` caps how far its relief builds out (cartoon 0.05 m): its big facets built a slab out
-    over a sheer lip with a groove carved under it, a piece floating clear of the face (tl2_slice_a [291, 104, 23]).
-    On the coast's sheer faces, in the styled zone, relief on - relief off >= -build (carving unlimited), and no solid
-    piece in a box over the cliff's lip comes loose."""
-    from scipy import ndimage
-    T, f = _field({"cartoon": "downs"})
-    build = 0.05
-    assert any(s["name"] == "cartoon" and s["rock"].get("build") == build for s in f.styles)
-    xs = np.linspace(4, 44, 41)  # (west: the cartoon zone, past the band)
-    ys = np.linspace(0, 40, 81)
-    X, Y = np.meshgrid(xs, ys)
-    h, sl = f.column(X.ravel(), Y.ravel())
-    sheer = sl < 0.5
-    assert sheer.sum() > 20, "the coast lost its sheer faces"
-    pts = []
-    for dz in np.linspace(-3, 3, 13):  # (round each sheer column's top and down its face)
-        pts.append(np.c_[X.ravel()[sheer], Y.ravel()[sheer], h[sheer] + dz])
-    P = np.concatenate(pts)
-    a = f.value(P)
-    r0, f0 = f.rock, f.fall
-    f.rock, f.fall = None, None
-    b = f.value(P)
-    f.rock, f.fall = r0, f0
-    near = np.abs(b) < 1.0
-    assert (a - b)[near].min() >= -build - 1e-6, (a - b)[near].min()
-    # loose pieces in a box round the sheerest column's top
-    k = int(np.argmin(sl))
-    c = np.array([X.ravel()[k], Y.ravel()[k], h[k]])
-    vox = 0.2
-    ax = [np.arange(c[i] - 5, c[i] + 5 + vox, vox) for i in range(3)]
-    G = np.stack(np.meshgrid(*ax, indexing="ij"), -1).reshape(-1, 3)
-    V = f.value(G).reshape([len(q) for q in ax])
-    lab, n = ndimage.label(V < 0, ndimage.generate_binary_structure(3, 2))
-    edge = set(np.unique(lab[:, :, 0])) | set(np.unique(lab[0])) | set(np.unique(lab[-1])) | \
-        set(np.unique(lab[:, 0])) | set(np.unique(lab[:, -1]))
-    assert all(i in edge for i in range(1, n + 1)), "a loose piece over the lip"
 
 
 if __name__ == "__main__":

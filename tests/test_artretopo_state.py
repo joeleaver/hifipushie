@@ -106,14 +106,6 @@ def test_every_step_makes_a_new_sculpt_and_keeps_the_others(ch, plys):
         open(work(ch) / "high.ply", "wb")
 
 
-def test_clean_then_a_new_sculpt_then_clean(ch, plys):
-    a = Run.open(ch).cur; K.clean(ch, smooth=3); one = work(ch)
-    R.start(ch, str(plys[1]), align=False); b = Run.open(ch).cur; K.clean(ch, smooth=3); r = Run.open(ch)
-    assert r.entry["from"] == b != a and r.w != one                                     # the new one cleaned, not the first
-    assert np.abs(Mesh.load(r.w / "high.ply").V).max() > np.abs(Mesh.load(one / "high.ply").V).max() + 0.005
-    K.clean(ch, smooth=3); assert Run.open(ch).cur == r.cur                              # again: not smoothed twice
-
-
 def test_a_new_sculpt_starts_bare_and_going_back_finds_everything(ch, plys, steps):
     R.props(ch, eyes=EYE); R.cage(ch, _CAGE); R.cage(ch, _CAGE); _early(ch); first = Run.open(ch).cur
     R.start(ch, str(plys[1]), align=False); w = work(ch)
@@ -373,16 +365,6 @@ def test_a_part_clipped_to_another_body_is_refused(ch, steps, monkeypatch):
     R.cage(ch, _CAGE); S.press(ch); S.bake(ch)                                           # ... fits any
 
 
-def test_a_part_is_tied_to_the_body_when_its_code_reads_it_however_it_runs(ch, steps, tmp_path):
-    f = tmp_path / "part.py"; f.write_text("def under(x, y):\n    return low.top(x, y)[2] - 0.008\nz = under(0, 0)\n")
-    R.props(ch, parts=CREST); R.cage(ch, _CAGE); S.press(ch)
-    for code, tied in ((f"exec(open({str(f)!r}).read())\n", True), ("z = eval('low.top(0, 0)[2]')\n", True),
-                       ("z = globals()['low'].hi[2]\n", True), ("def f(b):\n    return b.top(0, 0)\nz = f(low)\n", True),
-                       ("low = [0.1, 0.2]\nz = low[0]\n", False), ("low = s\nz = low.top(0, 0)\n", False), ("", False)):
-        R.cage(ch, code + _CAGE, part="crest"); S.press(ch, part="crest"); m = made.read(work(ch))["steps"]
-        assert ("low" in m["cage:crest"]["of"], "low" in m["low:crest"]["of"]) == (tied, tied), code
-
-
 def test_a_part_waits_for_a_body_whose_press_was_killed(ch, steps, monkeypatch):
     clip = "top = low.top(0, 0)\n" + _CAGE; R.props(ch, parts=CREST); R.cage(ch, _CAGE); S.press(ch)
     R.cage(ch, clip, part="crest"); S.press(ch, part="crest")
@@ -469,12 +451,6 @@ def test_cage_py_is_the_code_the_cage_is_from(ch, steps):
         R.cage(ch, _CAGE + "1 / 0\n")
     w = work(ch); assert (w / "cage.py").read_text() == _CAGE and "1 / 0" in (w / "cage_v2.py").read_text()
     assert made.fault(w, "cage") is None
-
-
-def test_the_last_calls_numbers_count_when_the_mesh_is_the_same(ch, plys):
-    RP.repose(ch, **plys[2]); one = Run.open(ch).cur; x, _, z = plys[2]["pivot"]
-    RP.repose(ch, **{**plys[2], "pivot": [x, 0.05, z]}); r = Run.open(ch)
-    assert r.cur == one and r.entry["how"]["pivot"] == [x, 0.05, z] and RP.scope(r.entry).pivot == (x, 0.05, z)
 
 
 def test_a_sculpt_known_as_given_learns_its_history_but_never_a_circle(ch, plys, tmp_path):

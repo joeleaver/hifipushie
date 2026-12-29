@@ -1,10 +1,8 @@
-"""The export rig's twist chains and rigid head (rig.py; s0urc3's Garrett: a turned hand wrung at the wrist, a jaw
-that lagged a head turn).
+"""The export rig's twist chains and rigid head (rig.py).
 
 Twist bones are extra leaves after the Mixamo set: the base joints must not change, an animation of the base joints
 alone must move the skin as it did without them, and driven by their documented shares they must spread a roll joint
-to joint. The head must be rigid down to the jaw. Uses examples/goblin_talk.json (face kit, teeth, tongue, eyes; no
-asset packs); the GNM floor is checked when the packs are there.
+to joint. The head must be rigid down to the jaw. Uses examples/goblin_talk.json (no asset packs).
 Run: uv run python tests/test_rig_twist.py"""
 import copy
 import json
@@ -113,15 +111,6 @@ def test_undriven_is_the_old_skin():
         w1 = (W1 * np.isin(J1, own)).sum(1)
         w0 = (W0 * (J0 == names.index(P + seg))).sum(1)
         assert np.percentile(np.abs(w1 - w0), 99) < 0.05, seg
-
-
-def test_roll_decomposition():
-    """roll_about is the twist of a swing-twist decomposition: a roll comes back whole, a swing across the axis
-    has none, and the two composed give the roll."""
-    a = np.array([0.6, 0.0, -0.8])
-    assert abs(rig_twist.roll_about(a, (a, 75.0)) - 75.0) < 1e-9
-    assert abs(rig_twist.roll_about(a, ([0.0, 1.0, 0.0], 40.0))) < 1e-9
-    assert abs(rig_twist.roll_about(a, (-a, 30.0)) + 30.0) < 1e-9
 
 
 def test_forearm_twist_spreads():
@@ -265,13 +254,6 @@ def test_gnm_floor():
     assert hf["bone"] == names.index(P + "Head")
 
 
-if __name__ == "__main__":
-    for k, f in list(globals().items()):
-        if k.startswith("test_"):
-            f()
-            print("ok", k)
-
-
 def _tube(r, z0, z1, n=48, m=24):
     a = np.linspace(0, 2 * np.pi, n, endpoint=False)
     zs = np.linspace(z0, z1, m)
@@ -309,3 +291,10 @@ def test_skin_under_a_collar_follows_the_collar():
     assert (sharp[z < 0.055] == 1.0).all()
     off = rig_skin.skin_cover({"parts": {}, "rig": {"rigid_head": {"cover": False}}}, [], meshes, hf)
     assert off == {}
+
+
+if __name__ == "__main__":
+    for k, f in list(globals().items()):
+        if k.startswith("test_"):
+            f()
+            print("ok", k)

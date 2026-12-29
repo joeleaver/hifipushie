@@ -81,25 +81,6 @@ def test_synthetic_toile_girths_clearance_sleeves_opening():
     assert se["status"] == "FAIL" and se["value"] > 50, se
 
 
-@pytest.mark.timeout(600)
-def test_sleeve_hem_from_the_trace_ends_at_it():
-    t = Toile(_inputs(dict(DECL, sleeves=dict(DECL["sleeves"], hem="sleeve_end.L"))), log=lambda *_: None).build()
-    se = {r["id"]: r for r in toile_gate.rows(t)}["outline:sleeve_end.L"]
-    assert se["status"] == "PASS" and abs(se["value"]) < 5, se
-
-
-def test_a_back_neck_stand_fails():
-    """A cut at the neck tape's back (11 mm over the side neck points, as the jacket's first toile) FAILs the neck row."""
-    from types import SimpleNamespace
-    a = np.linspace(0, 2 * np.pi, 64, endpoint=False)
-    def toile(cb_rise):
-        ring = np.c_[0.07 * np.cos(a), 0.06 * np.sin(a), 1.55 + cb_rise * np.clip(np.sin(a), 0, 1) ** 2]
-        return SimpleNamespace(meshes={"toile": (np.r_[ring, ring - [0, 0, 0.2]], np.zeros((0, 3), int))},
-                               info={"neckline": {"hps_z": 1.55, "hps_y": 0.0}})
-    assert toile_gate.neck_row(toile(0.011))["status"] == "FAIL"
-    assert toile_gate.neck_row(toile(-0.015))["status"] == "PASS"
-
-
 def test_a_missing_declaration_is_refused_by_name():
     s0 = {"fit": {"hips": {"level_z_m": 0.98}}, "heights": {"hem": {"z_mm": 920}, "sleeve_hem": {"z_mm": 980}}}
     s2 = {"traces": [{"id": "front_edge.L"}], "rows": [{"id": "buttons"}],

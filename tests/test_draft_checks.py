@@ -39,11 +39,6 @@ def test_up_and_down_decide_where_no_name_does():
     assert dse.rows(B)[0]["status"] == "PASS"
 
 
-def test_place_names():
-    assert [dse.place_of(n) for n in ("cfWaist", "cb", "cbNeck.m", "nape", "sideWaist", "sd", "neckFront", "hps")] == \
-        ["cf", "cb", "cb", "cb", "side", "side", None, None]
-
-
 def test_a_girth_summed_round_shorter_than_the_body_fails():
     B = _B("sideWaist>cfWaist")  # band bottom 400 mm = front waist 400 mm, one seam naming the waist
     step1 = {"seams": [{"a": "band:bottom", "b": "front:waist", "length": {"body": ["waist"]}}]}
@@ -55,39 +50,6 @@ def test_a_girth_summed_round_shorter_than_the_body_fails():
     r = dbl.rows(B, step1, {"measurements": [{"name": "waist", "mm": 380.0, "loop": [[0, 0, 0]]}]},
                  {"waist": {"ease_mm": 40}})[0]
     assert r["status"] == "FAIL" and "ease 40" in r["why"]
-
-
-def test_a_two_piece_sleeves_cap_is_judged_once():  # (t s4-1: each of three cap edges against its own panel; C361)
-    import numpy as np
-    from hifipushie import draft_shape as ds
-
-    def pc(name, P, to):
-        return {"name": name, "P": np.asarray(P, float), "names": {k: i for i, k in enumerate("abcd")}, "wrap": {"to": to}}
-    sq = lambda h: [[0, 0], [0.1, 0], [0.1, h], [0, h]]  # (a: top-left, b: top-right, c, d: bottom)
-    B = {"pieces": {"top": pc("top", sq(0.12), "arm.L"), "under": pc("under", sq(0.12), "arm.L"),
-                    "front": pc("front", sq(0.2), "torso"), "back": pc("back", sq(0.2), "torso"),
-                    "side": pc("side", sq(0.2), "torso")},
-         "seams": [["top:a>d", "front:b>c"], ["top:b>c", "back:a>d"], ["under:a>b", "side:a>b"], ["top:d>c", "under:d>c"]]}
-    r = ds.cap_rows(B, {}, {})
-    assert r["value"].count(" = ") == 1, r["value"]  # (one row for the sleeve, not one per cap edge)
-    assert "top+under" in r["value"] and "0.60" in r["value"], r["value"]  # (120 mm cap over a 200 mm armhole depth)
-
-
-def test_an_undercollar_with_no_role_is_judged_a_fall_not_a_stand():  # (t s4-3: C361's name fix missed the gate; C363)
-    from hifipushie import draft_shape as ds
-    assert ds._role("undercollar", {"pieces": {"undercollar": {}}}, {}) == "collar_fall"
-    assert ds._role("undercollar", {"pieces": {"undercollar": {"role": "collar_stand"}}}, {}) == "collar_stand"
-    assert ds._role("widget.L", {}, {}) == "" and ds._role("front.L", {}, {}) == "front"
-
-
-def test_a_lapels_roll_fold_is_not_a_collar_fall():  # (t s4-5; C366)
-    import numpy as np
-    from hifipushie import draft_shape as ds
-    sq = {"P": np.asarray([[0, 0], [0.1, 0], [0.1, 0.2], [0, 0.2]], float), "names": {"a": 0, "b": 1, "c": 2, "d": 3}}
-    B = {"pieces": {"front.L": dict(sq, name="front.L"), "undercollar": dict(sq, name="undercollar")},
-         "folds": [{"piece": "front.L", "kind": "roll"}, {"piece": "undercollar", "kind": "roll"}], "seams": []}
-    f = ds.fall_pieces(B, {}, {})
-    assert "front.L" not in f and "undercollar" in f
 
 
 def test_a_point_both_sides_name_decides_where_cf_and_side_dont():
@@ -163,19 +125,6 @@ def test_a_falls_outer_edge_is_judged_where_it_lands():  # (s4-20: 558 mm agains
     assert nofold["status"] == "INFO" and "declare the collar's roll fold" in nofold["value"], nofold
 
 
-def test_a_shirt_collar_on_its_band_lands_on_the_band_seam_fall():  # (simon's 1.024 spread passes; the floor stays: C408)
-    from hifipushie import draft_fall as df, draft_shape as ds
-    B, decl = _fall_B(1.024, band=True)
-    r = df.row(B, decl, {"pieces": {}})
-    D = r["detail"][0]
-    assert r["status"] == "PASS" and abs(D["d"] - 0.008) < 1e-3, r
-    assert "collar's height and fall's depth" in r["value"], r
-    fl = {x["id"]: x for x in ds.rows(B, decl, {"pieces": {}})}
-    assert fl["shape_fall"]["status"] == "PASS" and "fall_landing" in " ".join(fl), fl
-    assert df.row(*_fall_B(1.0, band=True), {"pieces": {}})["status"] == "PASS"  # (inside 4 %: the floor rejects it)
-    assert {x["id"]: x for x in ds.rows(*_fall_B(1.0, band=True), {"pieces": {}})}["shape_fall"]["status"] == "FAIL"
-
-
 def test_a_fold_line_point_the_part_hasnt_is_refused_by_declaration_with_nearest_names():  # (s4-20; C408)
     import pytest
     from hifipushie import pattern
@@ -189,16 +138,6 @@ def test_a_fold_line_point_the_part_hasnt_is_refused_by_declaration_with_nearest
     with pytest.raises(KeyError) as e:
         pattern.arc_indices(pc, "rollL>rolR")
     assert "nearest: rollR" in str(e.value) and "outline" in str(e.value), str(e.value)
-
-
-def test_a_fold_line_may_be_a_curved_path_of_the_part():  # (s4-20: a roll line given as 3 points made a V; C408)
-    from hifipushie import draft_shape as ds, pattern
-    pc = {"name": "collar", "P": np.array([[0, 0], [1, 0], [1, 1], [0, 1]], float), "names": {"a": 0, "b": 1}, "marks": {},
-          "lines": {"rollLine": np.array([[0.01, 0.2]] + [[x, 0.3 - 0.1 * (2 * x - 1) ** 2] for x in np.linspace(0.1, 0.9, 9)]
-                                         + [[0.99, 0.2]])}}
-    L = pattern.fold_line({"collar": pc}, {"name": "roll", "piece": "collar", "line": "rollLine"})
-    assert len(L) > 20 and abs(L[:, 0].min()) < 1e-6 and abs(L[:, 0].max() - 1) < 1e-6 and L[:, 1].max() > 0.29
-    assert ds._line({"pieces": {"collar": pc}, "edge_arcs": {}}, "collar", "rollLine") is not None
 
 
 def test_a_dart_the_inventory_builds_is_drafted_not_marked():

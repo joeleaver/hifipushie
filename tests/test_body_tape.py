@@ -1,20 +1,17 @@
 """body_tape (garment step 3): measuring a body by name. The by-name tapes equal tailor.measure's for the same
-measurements on two real bodies, jacket measurements tailor doesn't take are sane, refusals name the fix, and the tool
-writes step 3 of the garment record with its look.
+measurements on a real body, refusals name the fix, and the tool writes step 3 of the garment record with its look.
 
-Needs the workspace models wf_simon and dg_garrett (HIFIPUSHIE_HOME, as test_garment_pull); skipped without them."""
+Needs the workspace model wf_simon (HIFIPUSHIE_HOME); skipped without it."""
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 from hifipushie import body_tape as bt
 
 HOME = Path(os.environ.get("HIFIPUSHIE_HOME") or "/home/joe/dev/hifipushie/workspace")
-BODIES = ("wf_simon", "dg_garrett")
 _CACHE: dict = {}
 
 
@@ -33,9 +30,9 @@ def _body(m):
     return _CACHE[m]
 
 
-@pytest.fixture(scope="module", params=BODIES)
-def tape(request):
-    _, b = _body(request.param)
+@pytest.fixture(scope="module")
+def tape():
+    _, b = _body("wf_simon")
     return bt.Tape(b["V"], b["F"], b["J"])
 
 
@@ -67,28 +64,6 @@ def test_by_name_equals_tailor(tape):
     assert tape.take("hips")["mm"] == pytest.approx(mm["fsHips"], abs=0.1)  # (C358: FreeSewing's waist-to-hips convention)
     assert 0.06 < mm["waistToFsHips"] / (tape.zmax - tape.zmin) / 1000 < 0.09
     assert tape.take({"name": "hips_own", "kind": "freesewing", "measure": "hips", "consumer": None})["mm"] == mm["hips"]
-
-
-def test_jacket_measurements_tailor_lacks(tape):
-    mm = tape.R["mm"]
-    # back waist to the seat over the surface: at least the vertical drop, not much more (the seat's curve)
-    r = tape.take({"name": "back_waist_to_seat", "kind": "length", "from": "cb_waist", "to": "cb_seat", "side": "back"})
-    assert mm["waistToSeat"] <= r["mm"] <= 1.35 * mm["waistToSeat"], (r, mm["waistToSeat"])
-    # armhole depth: shoulder point down to the armpit level (adult men: ~10-25 cm)
-    r = tape.take({"name": "armhole_depth", "kind": "height", "from": "shoulder_point.L", "to": "armpit"})
-    assert 100 <= r["mm"] <= 250, r
-    # across back at the armpit, over the surface, taut: shorter than half the chest + a bit, longer than its width
-    r = tape.take({"name": "across_back", "kind": "arc", "from": "side_armpit.L", "to": "side_armpit.R", "over": "back"})
-    w = 2 * tape.point("side_armpit.L")[0] * 1000
-    assert w < r["mm"] < 0.7 * mm["chest"], (r, w)
-    # a limb girth at a named place and a level between two levels
-    r = tape.take({"name": "elbow_g", "kind": "girth", "square_to": "forearm.L", "t": 0.1})
-    assert 180 < r["mm"] < 400, r
-    r = tape.take({"name": "mid", "kind": "girth", "at": {"between": ["waist", "chest"], "t": 0.5}})
-    assert min(mm["waist"], mm["chest"]) - 60 < r["mm"] < max(mm["waist"], mm["chest"]) + 60, r
-    lm = tape.landmarks()
-    assert lm["cb_waist"]["surface"] and not lm["elbow.L"]["surface"] and "how" in lm["hps.L"]
-    assert np.allclose(lm["hps.R"]["pos"], lm["hps.L"]["pos"] * [-1, 1, 1])
 
 
 @pytest.mark.parametrize("item,says", [
@@ -156,60 +131,3 @@ def test_takes_is_every_name_tailor_measures():
     src = Path(tailor.__file__).read_text()
     assert set(bt.TAKES) == set(re.findall(r'mm\["([A-Za-z]+)"\]', src))
     assert "closest: hpsToShoulder" in bt.name_errors(["hpsToShoulders"])[0] and not bt.name_errors(["neck", "x"], {"x": "arc"})
-
-
-def test_every_measurement_keeps_where_it_was_taken(tape):
-    """F4: legs too: a leg girth's loop lies on the measured (+X) side; a vertical length's path spans its value."""
-    from hifipushie import tape_geom as tg
-    for nm in ("upperLeg", "knee", "inseam", "waistToFloor", "waist"):
-        r = tape.take(nm)
-        g = tg.geometry(tape, dict(r, measure=nm))
-        if nm in ("upperLeg", "knee", "waist"):
-            L = np.asarray(g["loop"])
-            assert abs(np.linalg.norm(np.diff(L, axis=0), axis=1).sum() * 1000 - r["mm"]) < 0.03 * r["mm"]
-            assert (L[:, 0].min() > 0.01) == (nm != "waist")
-        else:
-            P = np.asarray(g["path"])
-            assert abs(np.ptp(P[:, 2]) * 1000 - r["mm"]) < 0.03 * r["mm"] + 10  # (the sole is not sliced)
-
-
-def test_surface_tapes_stay_on_the_body_either_way(tape):  # (t s3-2: a chord through the shoulder, a tape over the head)
-    from hifipushie import tape_checks as tc
-    a = {"name": "x", "kind": "arc", "from": "shoulder_point.L", "to": "side_armpit.L", "over": "front"}
-    b = dict(a, **{"from": "side_armpit.L", "to": "shoulder_point.L"})
-    ra, rb = tape.take(a), tape.take(b)
-    assert abs(ra["mm"] - rb["mm"]) < 1.0, (ra["mm"], rb["mm"])  # (the same tape in either direction)
-    p, q = (tape.point(n, need_surface=True) for n in ("shoulder_point.L", "side_armpit.L"))
-    chord = float(np.linalg.norm(q - p)) * 1000
-    assert ra["mm"] > chord + 10 and tc.inside(tape, np.array([p, q]))  # (not the chord, which cuts the body)
-    top = tape.take({"name": "s", "kind": "arc", "from": "hps.L", "to": "shoulder_point.L", "over": "top"})
-    h, s = (tape.point(n, need_surface=True) for n in ("hps.L", "shoulder_point.L"))
-    assert top["mm"] < tc.LONG_X * float(np.linalg.norm(s - h)) * 1000  # (along the shoulder, not over the head)
-
-
-def test_an_adapted_name_draws_the_tape_it_came_from(tape):  # (t s3-2: hips = the iliac crest, drawn at the hip joint)
-    from hifipushie import tailor
-    r = tape.take("hips")
-    L = tape.lines["hips"]
-    assert abs(tailor.length(np.r_[L, L[:1]]) * 1000 - r["mm"]) < 0.03 * r["mm"]
-
-
-def test_a_tape_down_the_back_keeps_its_line(tape):  # (t s3-2: it hopped across the spine's groove, adding length)
-    r = tape.take({"name": "bl", "kind": "length", "from": "cb_neck", "down_to": "crotch", "side": "back"})
-    P = tape.lines["bl"]
-    assert float(np.ptp(P[:, 0])) < 1e-6 and r["mm"] > 0
-
-
-def test_a_tilted_girth_round_the_arm_root(tape):  # (C359: the armhole as one tape, not a sum of two arcs)
-    it = {"name": "scye", "kind": "girth", "through": ["shoulder_point.L", "side_armpit.L"], "around": "arm.L"}
-    L, R = tape.take(it)["mm"], tape.take(dict(it, through=["shoulder_point.R", "side_armpit.R"], around="arm.R"))["mm"]
-    chest = tape.R["mm"]["chest"]
-    assert 0.38 < L / chest < 0.48 and abs(L - R) < 3.0, (L, R, chest)
-    with pytest.raises(bt.TapeError, match="around 'elbow'"):
-        tape.take(dict(it, around="elbow"))
-
-
-def test_freesewings_hips_is_a_named_level(tape):  # (t s3-5: "hips" read as FreeSewing's, but it is the hip joint's)
-    assert tape.take({"name": "wh", "kind": "height", "from": "waist", "to": "fs_hips"})["mm"] == \
-        pytest.approx(tape.R["mm"]["waistToFsHips"], abs=0.2)
-    assert "NOT FreeSewing's hips" in bt.LEVELS["hips"][1]

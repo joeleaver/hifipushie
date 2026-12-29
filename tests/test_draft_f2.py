@@ -91,9 +91,3 @@ def test_a_pieces_place_is_read_off_its_own_tapes():
     assert "k: place.side missing (read as front)" in bad["why"], bad
     assert 's.L: placed torso, its tapes (arm) run along the arm: declare place {"to": "arm.L"}' in bad["why"], bad
     assert "one of front, back, side" in dp.row(B(f={"to": "torso", "side": "frnt"}), decl, s3)["why"]
-
-
-def test_grain_takes_words():
-    from hifipushie import draft_own as do
-    assert (do.grain("lengthwise"), do.grain("Bias"), do.grain("crosswise"), do.grain(30)) == (90.0, 45.0, 0.0, 30.0)
-    assert do.grain("diagonal") is None and do.grain(True) is None

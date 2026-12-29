@@ -9,7 +9,6 @@ The first run builds a small test model (a MakeHuman base + an A-line skirt, ~90
 /mnt/data/hifipushie/mcp_rules/ws, kept for later runs."""
 from __future__ import annotations
 
-import inspect
 import os
 from pathlib import Path
 
@@ -17,7 +16,7 @@ import numpy as np
 import pytest
 from PIL import Image as PILImage
 
-from hifipushie import cloth, cloth_check as cc, next_steps, server, store
+from hifipushie import server
 
 WS = Path("/mnt/data/hifipushie/mcp_rules/ws")
 ASSETS = "/home/joe/dev/hifipushie/workspace/_templates"

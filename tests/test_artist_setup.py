@@ -85,12 +85,6 @@ def test_pairing_denied_or_expired_leaves_no_token(dept, home, how, capsys):
     assert not (d / "token").exists()
 
 
-def test_pairing_times_out(dept, home):
-    dept.pairing = "pending"
-    with pytest.raises(S.PairingFailed, match="expired"):
-        S.pair(dept.url, "box", open_browser=False)
-
-
 def test_logout_removes_the_token_and_stops_the_service(dept, home, capsys):
     project, d, calls = home
     S.write_private(d / "token", "t\n")

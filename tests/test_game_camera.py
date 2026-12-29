@@ -1,6 +1,6 @@
 """blender_game.set_fov: the field of view asked is the one rendered (Blender's `angle` setter uses the sensor size
 of the fit current at the time: angle before sensor_fit = VERTICAL rendered 1.5x narrower, 2026-10-16)."""
-import ast, math, shutil, subprocess, sys
+import ast, math, shutil, subprocess
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src/hifipushie/blender_game.py"

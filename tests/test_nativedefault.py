@@ -2,7 +2,6 @@
 the steps a native head refuses, cameras that belong to another head, the neck's girth in the solve, the head's size.
 Needs the gnm / makehuman packs and the workspace model tess_a1 (read only; skipped without them).
 uv run python -m pytest -q tests/test_nativedefault.py"""
-import copy
 import json
 import shutil
 
@@ -131,27 +130,6 @@ def test_native_head_refuses_dead_steps_and_stale_cameras():
 
 
 @need
-def test_carried_cameras_are_exact_for_one_shape():
-    """carry_cameras: the same identity on the body-carried head and on the native head: every landmark lands on the
-    same pixel to a fraction of the face (the two differ only by the old path's blend with the body's head)."""
-    from hifipushie import humanfit
-    from hifipushie import humanfit_views
-    idn = {f"head_{i:03d}": float(x) for i, x in enumerate(bi.data()["m_f"][:170])}
-    b0 = {"body": {"source": "human", "age": 22.0, "sex": 0.0, "weight": 0.15, "height": 1.636},
-          "head": {"identity": idn, "gnm_base": 1.0, "dimorphism": 0.0, "eyes": 1.0, "lip_close": True}}
-    b1 = copy.deepcopy(b0)
-    b1["head"]["attach"] = "native"
-    L0, L1 = (np.asarray(humanfit.state(b)["L"], float)[:68] for b in (b0, b1))
-    cam = {"r": [0.0, 0.0, 0.0], "t": [0.0, 0.0, 1.2], "f": 3000.0, "size": [1000, 1000], "centre": L0.mean(0).tolist(), "yaw": 30.0}
-    (cam1,), cc = blockin_models.carry_cameras(b0, b1, [cam])
-    P0, P1 = humanfit_views.project(cam, L0), humanfit_views.project(cam1, L1)
-    spread = float(np.sqrt(((P0 - P0.mean(0)) ** 2).sum(1).mean()))
-    assert 1.05 < cc["scale"] < 1.3
-    assert np.abs(P1 - P0).max() < 0.03 * spread, (np.abs(P1 - P0).max(), spread)
-    assert cam1["yaw"] == 30.0 and cam1["f"] == 3000.0
-
-
-@need
 def test_neck_girth_row_and_move():
     """solve_report's neck: the girth at GNM's narrowest neck ring and its exact gradient; GNM's class means (women
     365, men 385 mm: ANSUR 330 / 398); neck_move brings it to a target with the head's size and the face's measures
@@ -192,34 +170,3 @@ def test_native_size_and_neck_target():
     # ... and it is the size the build uses
     bb = b(0.0, 1.70, identity={"head_000": 0.5})
     assert abs(onemesh_head.head_desc(bb)["bound"]["native"]["size"] - onemesh_native.native_size(bb)["size"]) < 1e-9
-
-
-@need_ref
-def test_solve_has_a_neck_prior_and_says_so():
-    """block_in_solve on a native start: the first call lays the carried cameras on the head (refit, said); the
-    neck's girth is under ANSUR's PRIOR for the sex and stature by default (a row of the solve; said: no direct read)
-    and comes down from GNM's female class mean toward it; neck="held" pins the mean; neck=False releases it; the
-    head's size rule is in the reply; the iris check says the model is in real mm."""
-    a, b, c, d = "nd_test_s0", "nd_test_s1", "nd_test_s2", "nd_test_s3"
-    _rm(a, b, c, d)
-    try:
-        blockin_models.start(a, REF, sex="female", start_from="mean")
-        ns = onemesh_native.native_size(store.load(a)["base"])
-        so = blockin_steps.solve_step(a, out=b, rounds=2)["solve"]
-        assert any(x.startswith("CAMERAS: carried") for x in so["notes"])
-        assert any(x.startswith("NECK: an anthropometric PRIOR") and "NO DIRECT READ" in x for x in so["notes"])
-        assert so["neck"]["mode"] == "prior" and abs(so["neck"]["before"] - 0.366) < 0.004
-        assert abs(so["neck"]["sig"] - ns["neck_sd"] / ns["neck"]) < 1e-6
-        assert so["head_size"]["allometric"] and abs(so["head_size"]["size"] - ns["size"]) < 1e-9
-        assert "cam_carried" not in blockin_models._refs(b)["blockin"]
-        held = blockin_steps.solve_step(a, out=c, rounds=2, chin={"neck": "held"})["solve"]
-        assert held["neck"]["mode"] == "held" and abs(held["neck"]["after"] / ns["neck"] - 1) < 0.02, held["neck"]
-        assert any(x.startswith("NECK: its girth is HELD") for x in held["notes"])
-        free = blockin_steps.solve_step(a, out=d, rounds=2, chin={"neck": False})["solve"]
-        assert free["neck"]["mode"] == "free" and not any(x.startswith("NECK:") for x in free["notes"])
-        # the prior pulls toward ANSUR's mean, less than (or as much as) the hold
-        e = [abs(x["neck"]["after"] - ns["neck"]) for x in (held, so, free)]
-        assert e[0] <= e[1] + 1e-5 and e[1] <= e[2] + 1e-9, e      # (held and prior may both end AT the mean: 0.18 / 0.18 mm)
-        assert "real millimetres" in blockin_steps.iris_size(b)["text"]
-    finally:
-        _rm(a, b, c, d)

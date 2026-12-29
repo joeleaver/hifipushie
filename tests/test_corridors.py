@@ -1,7 +1,7 @@
 """River-corridor heightmaps (terrain_corridors; pushieworld note 118, gdamp's nested 0.25 m water solve): rects of at
 most 128 m covering every river's water path + 15 m, sampled from the export's field: the ground tiles' heightmap
 (pushed under the cliffs) or the cliff mesh's rock where it stands higher. A river with a 12 m fall (its face meshed
-as cliff). uv run python tests/test_corridors.py"""
+as cliff)."""
 import pytest
 import json
 import tempfile
@@ -28,7 +28,7 @@ def _load(spec):
 
 
 def test_corridors(T):
-    cfg = {**tm.DEFAULTS, **SPEC["export"]["tiles"], "corridors": True}
+    cfg = {**tm.DEFAULTS, **SPEC["export"]["tiles"], "corridors": {"spacing": 1.0}}  # (the export's is 0.25 m: 16 x the samples)
     base, vols, notes, caves = terrain_tile_jobs.build_field(T, cfg)
     G = terrain_tile_mesh.Grid(T, cfg)
     R = terrain_cliffs.Region(T, base, G, cfg)
@@ -224,12 +224,3 @@ def test_drawn_surface():
 @pytest.fixture(scope="module")
 def T():
     return _load(SPEC)
-
-
-if __name__ == "__main__":
-    test_drawn_surface()
-    test_scan_starts_in_air()
-    T = _load(SPEC)
-    n, pts, took = test_corridors(T)
-    print(f"ok: {n} rects, {pts / 1e6:.2f} M samples, {took:.1f} s")
-    test_sea_fall_matches_mesh()

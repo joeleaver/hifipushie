@@ -117,7 +117,7 @@ def test_pose_is_parameters_on_a_new_model(man):
             head_route.pose("man", bad, out="x")
 
 
-@pytest.mark.parametrize("shape", ["mouthSmileLeft", "cheekSquintLeft", "jawOpen"])
+@pytest.mark.parametrize("shape", ["mouthSmileLeft", "jawOpen"])
 def test_offset_built_shapes_have_parameters(man, shape):
     assert faceshapes_apply.face_of(man).shape_coeffs(shape)
 

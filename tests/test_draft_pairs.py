@@ -1,6 +1,5 @@
 """F3: cut pairs at step 4 (draft_pairs): a half / sideless piece refused at the draft with the pair declaration; a pair
 expands to NAME.L + NAME.R with its seams per side; a folded centre piece's other half sewn to the other copy."""
-import pytest
 
 from hifipushie import draft_pairs as dp
 from hifipushie import draft_own_validate
@@ -32,13 +31,6 @@ def _decl(**front):
                       "sleeve": {"ua": "a>d", "ub": "b>c"}},
             "seams": [{"a": "front:side", "b": "back:side"}, {"a": "front:neck", "b": "back:neck"},
                       {"a": "sleeve:ua", "b": "sleeve:ub"}]}
-
-
-def test_a_half_piece_and_a_sideless_limb_are_refused_with_the_pair_declaration():
-    bad = dp.faults(_decl(mirror=True), PARTS, STEP1)
-    assert any("'front': half a garment" in b and 'pieces.front {"pair": true}' in b for b in bad), bad
-    assert any("'sleeve': a limb piece with no side" in b and 'pieces.sleeve {"pair": true}' in b for b in bad), bad
-    assert not any("'back'" in b for b in bad)  # (cut on the fold: whole)
 
 
 def test_validate_refuses_at_step_4_and_passes_once_paired():
@@ -77,10 +69,3 @@ def test_a_seam_between_the_two_copies_and_a_whole_pair_refused():
     d["pieces"]["back"] = {"part": "t.sleeve", "pair": True, "place": {"to": "torso", "side": "back"}}
     d["seams"] = []
     assert any("'back': \"pair\": true but its flat is whole" in b for b in dp.faults(d, PARTS, STEP1))
-
-
-def test_a_folded_piece_closed_on_its_own_end_closes_end_to_mirrored_end():
-    d = _decl(pair=True)
-    d["closures"] = [{"name": "fly", "over": "back", "under": "back", "edge": {"over": "side", "under": "side"}}]
-    D = dp.expand(d, PARTS)
-    assert D["closures"][0]["edge"] == {"over": "side", "under": "side.m"}

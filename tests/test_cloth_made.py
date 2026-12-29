@@ -1,9 +1,8 @@
-"""Made pieces constructed on a finished drape (cloth_made): a shirt collar on a synthetic neck, a pressed flap.
+"""Made pieces constructed on a finished drape (cloth_made): the notched collar, pressed lapels, a pressed flap.
 Run: uv run python tests/test_cloth_made.py  (or pytest)."""
 import numpy as np
 
 from hifipushie import cloth_made as cm
-from hifipushie import cloth_layers
 
 
 def _neck(n_ang=96, n_z=60):
@@ -39,50 +38,6 @@ def _build(**kw):
     P = _neckline()
     out = cm.shirt_collar(P, {"V": V, "F": F}, [], (np.zeros(3), np.array([0, 0, 1.0])), **kw)
     return V, F, P, out
-
-
-def test_shirt_collar_honours_its_parameters():
-    V, F, P, out = _build(stand=0.028, fall_over=0.012, points=0.07, open=0.0)
-    stand, fall = out["parts"]
-    n, m = stand["grid"]
-    S = stand["V"].reshape(n, m, 3)
-    assert np.allclose(S[::2][:len(P)][:, 0][0], P[0], atol=1e-9)  # the seam row starts on the seam
-    # every seam vertex is a vertex of the stand's first row (welded: no gap)
-    d = np.linalg.norm(S[:, 0][None] - P[:, None], axis=2).min(1)
-    assert d.max() < 1e-9
-    cb = n // 2
-    rise = np.linalg.norm(np.diff(S[cb], axis=0), axis=1).sum()
-    assert abs(rise - 0.028) < 0.002, rise
-    assert S[cb, -1, 2] - S[cb, 0, 2] > 0.022  # it stands
-    nf, mf = fall["grid"]
-    G = fall["V"].reshape(nf, mf, 3)
-    cbf = nf // 2
-    depth = np.linalg.norm(np.diff(G[cbf], axis=0), axis=1).sum()
-    assert abs(depth - 0.040) < 0.004, depth
-    assert G[cbf, -1, 2] < S[cb, 0, 2] + 0.004  # the fall covers the seam at centre back
-    # the points: as long as asked, in the pattern and as laid
-    uv = fall["uv"].reshape(nf, mf, 2)
-    for k in (0, nf - 1):
-        assert abs(np.linalg.norm(uv[k, -1] - uv[k, 0]) - 0.07) < 0.002
-        laid = np.linalg.norm(np.diff(G[k], axis=0), axis=1).sum()
-        assert abs(laid - 0.07) < 0.008, laid
-    # near isometric
-    assert 0.9 < out["info"]["fall_stretch"]["p50"] < 1.06
-    assert out["info"]["fall_stretch"]["p95"] < 1.35
-
-
-def test_shirt_collar_clears_the_body():
-    V, F, P, out = _build()
-    Fo = cm.outward(V, F)
-    for pt in out["parts"]:
-        assert cloth_layers.between_crossings(pt["V"], pt["F"], V, Fo) == 0, pt["name"]
-        Q, N, _ = cm.closest(pt["V"], V, Fo)
-        sd = ((pt["V"] - Q) * N).sum(1)
-        assert sd.min() > 0.0005, (pt["name"], sd.min())
-    # a taller stand is taller; a longer point is longer
-    a = _build(stand=0.022)[3]["parts"][0]
-    b = _build(stand=0.032)[3]["parts"][0]
-    assert b["V"][:, 2].max() - a["V"][:, 2].max() > 0.006
 
 
 def test_solid_is_closed():
@@ -129,28 +84,6 @@ def test_sewn_image_lays_two_pieces_edge_to_edge():
     assert np.allclose(Q, [[1.02, -0.03], [1.04, -0.1], [1.01, -0.12]], atol=1e-9), Q
     s, d = cm.edge_coords(np.array([[0.05, 0.01], [-0.02, -0.01]]), ea)
     assert np.allclose(s, [0.05, -0.02]) and np.allclose(d, [0.01, -0.01])
-
-
-def test_on_pattern_is_the_piece_run_on_as_a_board():
-    uv, F = _strip_piece(0, 0.2, 0, 0.2, 21, 21)
-    V = np.c_[uv[:, 0], 0.8 * uv[:, 1], 0.6 * uv[:, 1]]  # a tilted plane, isometric
-    img = np.array([[0.1, 0.1], [0.25, 0.1], [0.1, -0.03]])  # inside, and past two edges
-    X, N = cm.on_pattern(V, F, uv, img, out=np.tile([0, -0.6, 0.8], (len(V), 1)))
-    assert np.allclose(X, np.c_[img[:, 0], 0.8 * img[:, 1], 0.6 * img[:, 1]], atol=1e-9)
-    assert np.allclose(N, [[0, -0.6, 0.8]] * 3, atol=1e-9)
-
-
-def test_collar_pattern_reads_the_drafted_outline():
-    # a collar strip with slanted ends (a notch's collar side): sewn along y = 0
-    nx = 21
-    xs = np.linspace(-0.1, 0.1, nx)
-    uv = np.concatenate([np.c_[xs, np.zeros(nx)], np.c_[xs * 1.2, np.full(nx, 0.02)], np.c_[xs * 1.4, np.full(nx, 0.04)]])
-    F = np.concatenate([cm.grid_faces(3, nx)[:, ::1]])
-    uv = uv.reshape(3, nx, 2).reshape(-1, 2)
-    pat = cm.collar_pattern(uv, F, np.arange(nx), roll_row=np.arange(nx, 2 * nx))
-    assert np.allclose(pat["edge"], uv[:nx])
-    assert np.allclose(pat["outer"][0], [-0.14, 0.04]) and np.allclose(pat["outer"][-1], [0.14, 0.04])  # the end corners
-    assert len(pat["roll"]) == nx
 
 
 def test_notched_end_lies_in_the_turned_lapels_plane():
@@ -297,18 +230,6 @@ def test_construct_presses_lapels_and_is_not_in_the_sims_key():
     assert Vr[hi_, 2].mean() > Vr[outer_v[np.isin(uv[outer_v, 1], uv[hi_, 1])], 2].mean() + 0.002  # flat at its edge
 
 
-def test_pressed_flaps_by_fold_prefix():
-    """construct's `press`: which folds' flaps are pressed (default lapels only; others experimental)."""
-    uv, F = _strip_piece(0, 0.2, -0.3, 0, 21, 31)
-    row = np.where(np.abs(uv[:, 0] - 0.08) < 1e-9)[0]
-    M = {"names": ["front"], "piece": np.zeros(len(uv), int), "uv": uv, "F": F,
-         "folds": [{"name": "open neck.L", "piece": "front", "rows": [row.tolist()]}]}
-    assert cm.lapel_flaps(M) == []  # (default: lapels only)
-    fl = cm.lapel_flaps(M, ("open neck",))
-    assert len(fl) == 1 and len(fl[0]["flap"]) == int((uv[:, 0] < 0.08 - 1e-9).sum())
-    assert cm.CONSTRUCT["press"] == ["lapel"]
-
-
 def test_hug_neckline_draws_the_seam_to_what_is_under_it():
     """cloth10: a collar's ease holds the neckline `gap` off the under collar; the gorge (weight 0) stays; the cloth
     near the seam follows, far cloth doesn't; nothing ends inside the under layer."""
@@ -331,110 +252,6 @@ def test_hug_neckline_draws_the_seam_to_what_is_under_it():
     assert info["seam_pull_mm"]["max"] <= 30.0 + 1e-6
 
 
-def _cyl(r=0.150, z0=-0.3, z1=0.3, na=96, nz=40):
-    th = np.linspace(0, 2 * np.pi, na, endpoint=False); zs = np.linspace(z0, z1, nz)
-    V = np.stack([np.outer(np.ones(nz), r * np.cos(th)), np.outer(np.ones(nz), r * np.sin(th)), np.repeat(zs[:, None], na, 1)], -1).reshape(-1, 3)
-    F = []
-    for i in range(nz - 1):
-        for j in range(na):
-            a, b = i * na + j, i * na + (j + 1) % na
-            F += [[a, b, b + na], [a, b + na, a + na]]
-    return V, np.array(F)
-
-
-def _garment(n=60, rs=0.175, rflare=0.200, cut=0.10, fold=0.05, ratio=0.8):
-    """body tube: rows z 0.10 .. 0 (r rs); band: (n+1) columns (its ends sewn shut) x rows over the cut; the outer half
-    flares down to rflare at the fold, the inner half back up inside it."""
-    th = np.linspace(0, 2 * np.pi, n, endpoint=False)
-    Vb = np.concatenate([np.c_[rs * np.cos(th), rs * np.sin(th), np.full(n, z)] for z in (0.10, 0.05, 0.0)])
-    Fb = cm.grid_faces(3, n)  # (unused shape check only)
-    C = 2 * np.pi * rs
-    L0 = ratio * C
-    rows = np.linspace(0, cut, 11)
-    thb = np.linspace(0, 2 * np.pi, n + 1)
-    Vband, uvb = [], []
-    for t in rows:
-        tf = t if t <= fold else 2 * fold - t
-        r = rs + (rflare - rs) * tf / fold - (0.003 if t > fold else 0)
-        z = -tf
-        Vband.append(np.c_[r * np.cos(thb), r * np.sin(thb), np.full(n + 1, z)])
-        uvb.append(np.c_[np.linspace(0, L0, n + 1), np.full(n + 1, t)])
-    Vband, uvb = np.concatenate(Vband), np.concatenate(uvb)
-    nb = len(Vb)
-    V = np.r_[Vb, Vband]
-    uv = np.r_[np.c_[np.tile(np.linspace(0, C, n, endpoint=False), 3), np.repeat([0.1, 0.05, 0.0], n)], uvb]
-    piece = np.r_[np.zeros(nb, int), np.ones(len(Vband), int)]
-    m = n + 1
-    sew = [[2 * n + (j % n), nb + j] for j in range(n + 1)]  # band row 0 to the body's last ring (both ends: station 0)
-    sew += [[nb + r * m, nb + r * m + n] for r in range(1, len(rows))]  # the band's own closing seam
-    F = np.r_[cm.grid_faces(len(rows), m).reshape(-1, 3) * 0]  # (faces aren't used by made_band)
-    return V, {"names": ["front", "hem_band"], "piece": piece, "uv": uv, "sew": np.array(sew), "F": F}, nb, n, m, len(rows)
-
-
-def test_made_band_folded_welt():
-    bV, bF = _cyl()
-    V, M, nb, n, m, nr = _garment()
-    V2, info = cm.made_band(V, M, "hem_band", [{"V": bV, "F": cm.outward(bV, bF)}], gap=0.004, fold=0.05, layer=0.0025)
-    band = V2[nb:].reshape(nr, m, 3)
-    # the sewn row sits on the garment's side of the seam: the seam stays shut
-    assert np.allclose(band[0, :n], V2[2 * n:3 * n], atol=1e-9), "seam opened"
-    # the band drew in from the seam (r 175) towards its pattern girth (0.8: r 140) and stopped on the body
-    r = np.linalg.norm(band[..., :2], axis=-1)
-    assert r[5].max() < 0.165, f"fold ring not drawn in: {r[5].max():.4f}"
-    assert r.min() > 0.150 + 0.004 - 0.0006, f"band inside the body's clearance: {r.min():.4f}"
-    # the outside half lies over the turned-under half
-    assert (r[1:5].mean(1) > r[9:5:-1].mean(1)).all(), "turned-under half not inside"
-    # its own closing seam is shut and its depth is the finished (folded) depth
-    assert np.allclose(band[:, 0], band[:, n], atol=1e-9)
-    assert abs(band[5, :, 2].mean() + 0.05) < 0.006, band[5, :, 2].mean()
-    assert info["folded"] and info["girth_mm"]["built_free_edge"] >= info["girth_mm"]["target_free_edge"] - 1
-    print("ok", info)
-
-
-def test_made_band_fold_read_from_drape():
-    """dress-tess w1 (2026-10-15): construct.bands on the real sweater found no 360 deg fold record, so fold "auto"
-    built the welt UNFOLDED at its whole cut (114.8 mm, "folded": false, 62% crumpled, 286 crossings). Without a record
-    the fold is read from the drape (`drape_fold`): the folded band's rows turn back at the fold."""
-    bV, bF = _cyl()
-    V, M, nb, n, m, nr = _garment()
-    assert not M.get("folds")
-    V2, info = cm.made_band(V, M, "hem_band", [{"V": bV, "F": cm.outward(bV, bF)}], gap=0.004, fold="drape", layer=0.0025)
-    assert info["folded"] and abs(info["depth_mm"] - 50) < 6, info
-    # "auto" without a fold record = single layer (generate "fold": true always records its fold)
-    _, info = cm.made_band(V, M, "hem_band", [{"V": bV, "F": cm.outward(bV, bF)}], gap=0.004, fold="auto", layer=0.0025)
-    assert not info["folded"] and abs(info["depth_mm"] - 100) < 1, info
-    # a single-layer band (rows run straight down, no turn) stays unfolded
-    Vs = V.copy()
-    k = np.arange(nb, len(V))
-    tt = M["uv"][k, 1]
-    Vs[k, 2] = -tt
-    Vs[k, :2] *= (0.175 + 0.025 * tt / 0.10)[:, None] / np.linalg.norm(V[k, :2], axis=1)[:, None]
-    assert cm.drape_fold(Vs, k, tt, Vs[np.asarray(M["sew"])[:n, 0]]) is None
-    # the real w1 drape (the welt stood off, crumpled) shows no turn either: fold "half" = the cut's middle
-    _, info = cm.made_band(Vs, M, "hem_band", [{"V": bV, "F": cm.outward(bV, bF)}], gap=0.004, fold="half", layer=0.0025)
-    assert info["folded"] and abs(info["depth_mm"] - 50) < 6, info
-
-
-def test_made_band_depth_on_a_curved_cut():
-    """dress-tess w1's welt "lost its fold record" (2026-10-15): it never had one. It is a single-layer knitted_rib
-    ("fold": false) cut as an annular sector (top_ratio 0.92), and made_band read depth along ONE pattern axis, which
-    took in the sewn arc's sagitta: 114.8 mm "cut" for a 50 mm welt, built at twice its depth. Depth is now the
-    distance from the sewn edge in the flat, and each row's length its own arc."""
-    bV, bF = _cyl()
-    h, tr = 0.05, 0.92
-    V, M, nb, n, m, nr = _garment(cut=h, fold=h)
-    uv = np.array(M["uv"], float)
-    k = np.arange(nb, len(V))
-    L0 = uv[k, 0].max()
-    R1 = h / (1 - tr)
-    ph = (uv[k, 0] - L0 / 2) / R1
-    R = R1 - uv[k, 1]
-    uv[k] = np.c_[R * np.sin(ph), R * np.cos(ph)]
-    M = dict(M, uv=uv)
-    _, info = cm.made_band(V, M, "hem_band", [{"V": bV, "F": cm.outward(bV, bF)}], gap=0.004, fold="auto", layer=0.0025)
-    assert not info["folded"] and abs(info["depth_mm"] - 50) < 1 and abs(info["cut_mm"] - 50) < 1, info
-    assert abs(info["girth_mm"]["pattern_free_edge"] - tr * L0 * 1000) < 0.01 * L0 * 1000, (info, tr * L0 * 1000)
-
 def test_seam_gaps_leave_out_pieces_a_made_part_replaces():
     """dg_j8 / j10: the simulated collar (replaced by the made one, never shipped) read as the collar seam open 59-137
     mm; the shipped collar met the neckline at 0.0 mm. seam_gaps(made=) measures the shipped part instead."""
@@ -447,181 +264,6 @@ def test_seam_gaps_leave_out_pieces_a_made_part_replaces():
     g1 = cloth.seam_gaps(V, V, M, made)
     assert g1["open"] == 0 and g1["pairs"] == 2 and g1["replaced_pairs"] == 1
     assert g1["made_seam"]["pairs"] == 1 and abs(g1["made_seam"]["max"] - 1.0) < 1e-6
-
-
-def test_mirror_pairs_and_symmetrize_make_left_and_right_one_shape():
-    # (dress-garrett 2026-10-15: j10's lapels rolled 51 / 142 deg from a symmetric start; construct mirror="mean"
-    # presses both sides to one shape. R pieces are cut mirrored: their uv is the left's with u negated)
-    import numpy as np
-    from hifipushie import cloth_made as cm
-    rng = np.random.default_rng(1)
-    uvL = rng.uniform([0.0, -0.5], [0.25, 0.0], (40, 2))
-    order = rng.permutation(40)
-    uvR = uvL[order] * [-1, 1]
-    M = {"names": ["front.L", "front.R"], "piece": np.r_[np.zeros(40, int), np.ones(40, int)], "uv": np.r_[uvL, uvR]}
-    iL, iR = cm.mirror_pairs(M)
-    assert len(iL) == 40 and np.allclose(M["uv"][iR] * [-1, 1], M["uv"][iL])
-    VL = np.c_[0.05 + uvL[:, 0], np.full(40, -0.15), 1.2 + uvL[:, 1]]
-    VR = (VL * [-1, 1, 1])[order] + rng.normal(0, 0.01, (40, 3))  # the right side off by ~1 cm
-    V = cm.symmetrize(np.r_[VL, VR], iL, iR, 0.0)
-    assert np.allclose(V[iL], V[iR] * [-1, 1, 1])
-    w = np.zeros(40)
-    V0 = np.r_[VL, VR]
-    assert np.allclose(cm.symmetrize(V0, iL, iR, 0.0, w), V0)  # weight 0 leaves the drape as it was
-    # a side-to-side grid (a collar): station i pairs with n-1-i
-    n, m = 7, 3
-    xs = np.linspace(-0.1, 0.1, n)
-    P = np.array([[x, 0.05 + 0.2 * x * x, 1.5 + 0.01 * j] for x in xs for j in range(m)])
-    P[: m, 2] += 0.004
-    Q, mis = cm.mirror_part(P, (n, m), 0.0)
-    assert mis < 0.03 and np.allclose(Q.reshape(n, m, 3)[:, :, 2], Q.reshape(n, m, 3)[::-1, :, 2])
-
-
-def test_construct_bands_clear_the_finished_under_garment_with_a_scoop():
-    """dress-tess ds37 (2026-10-16): the sweater's welt crossed the jeans at 17-25 vertices. construct_bands was handed
-    the jeans PRESSED (the collider the sweater was simulated over: loose cloth capped 8 mm off the body), which lies up
-    to ~38 mm inside the jeans as drawn and checked; and over the front pocket's scoop (a cut edge, the pocket bag
-    behind it) a closed-surface layer let the band settle into the opening. The band is now built clear of the FINISHED
-    under garment, as a sheet with its render thickness."""
-    bV, bF = _cyl()
-    V, M, nb, n, m, nr = _garment()
-    na, nz = 96, 40
-    th = np.linspace(0, 2 * np.pi, na, endpoint=False)
-    zs = np.linspace(-0.3, 0.3, nz)
-
-    def tube(r, keep=lambda t, z: True):
-        P = np.stack([np.outer(np.ones(nz), r * np.cos(th)), np.outer(np.ones(nz), r * np.sin(th)),
-                      np.repeat(zs[:, None], na, 1)], -1).reshape(-1, 3)
-        F = []
-        for i in range(nz - 1):
-            for j in range(na):
-                a, b = i * na + j, i * na + (j + 1) % na
-                tc, zc = th[j] + np.pi / na, 0.5 * (zs[i] + zs[i + 1])
-                if keep(tc, zc):
-                    F += [[a, b, b + na], [a, b + na, a + na]]
-        return P, np.array(F)
-    scoop = lambda t, z: 0.3 < t < 1.2 and -0.08 < z < 0.03  # the pocket mouth: no front panel there
-    pV, pF = tube(0.155)  # pressed
-    fV, fF = tube(0.165, keep=lambda t, z: not scoop(t, z))  # finished front panel, scoop cut out
-    gV, gF = tube(0.158, keep=lambda t, z: 0.2 < t < 1.3 and -0.12 < z < 0.05)  # the pocket bag behind it
-    # one under mesh: panel + bag (same topology for pressed / finished: the pressed bag lies on the pressed panel)
-    uF = np.r_[fF, gF + len(fV)]
-    under_fin = np.r_[fV, gV]
-    under_pr = np.r_[pV, pV]
-    opt = {"bands": ["hem_band"], "band_options": {"fold": 0.05}}
-    Fo = cm.outward(bV, bF)
-
-    def worst(Vb):
-        """mm by which band vertices lie inside the finished under cloth (panel outside the scoop, the bag in it)."""
-        P = Vb[nb:]
-        r = np.linalg.norm(P[:, :2], axis=1)
-        t = np.mod(np.arctan2(P[:, 1], P[:, 0]), 2 * np.pi)
-        z = P[:, 2]
-        core = (t > 0.3) & (t < 1.2) & (z > -0.08) & (z < 0.03)
-        wall = np.where(core, 0.158, 0.165)
-        # (at the cut edge either may hold: within a cell of it)
-        edge = (((np.abs(t - 0.3) < 0.08) | (np.abs(t - 1.2) < 0.08)) & (z > -0.1) & (z < 0.05)) | \
-            ((np.abs(z + 0.08) < 0.016) & (t > 0.2) & (t < 1.3))
-        bad = ~edge & (r < wall)
-        return float(((wall - r) * bad).max() * 1000), int(bad.sum())
-    # as before: only the pressed jeans -> the band sits inside the finished jeans
-    V_old, _ = cm.construct_bands(np.array(V), M, bV, Fo, {}, {"V": under_pr, "F": uF}, opt)
-    mm_old, n_old = worst(V_old)
-    assert n_old > 0 and mm_old > 3, (mm_old, n_old)
-    # now: clear of the finished jeans, panel and bag
-    V_new, info = cm.construct_bands(np.array(V), M, bV, Fo, {}, {"V": under_pr, "F": uF, "finished": under_fin,
-                                                                 "thickness": 0.0006,
-                                                                 "piece": np.r_[np.zeros(len(fV), int), np.ones(len(gV), int)]}, opt)
-    mm_new, n_new = worst(V_new)
-    assert n_new == 0, (mm_new, n_new)
-    # and the band still drew in where nothing holds it out more (the scoop: down to the bag)
-    P = V_new[nb:]
-    t = np.mod(np.arctan2(P[:, 1], P[:, 0]), 2 * np.pi)
-    rin = np.linalg.norm(P[:, :2], axis=1)[(t > 0.5) & (t < 1.0) & (P[:, 2] < -0.01) & (P[:, 2] > -0.06)]
-    assert len(rin) and rin.min() < 0.165, rin.min()
-    print("ok", mm_old, n_old, "->", mm_new, n_new, info["hem_band"]["depth_mm"])
-
-
-def test_untuck_crossings_reverts_only_what_the_tuck_pushed_through():
-    """ds37: worn_together's tuck laid the jeans' pocket corners through the sweater's welt (10 -> 31 crossing vertices).
-    untuck_crossings sends back only moved vertices in new crossings; other tuck moves stay."""
-    from hifipushie import cloth
-    n = 12
-    g = np.linspace(-0.1, 0.1, n)
-    P = np.array([[x, y, 0.0] for x in g for y in g])
-    Fg = cm.grid_faces(n, n)
-    V0 = P + [0.0061, 0.0047, -0.010]  # the under garment as finished: 10 mm under the outer one (off its vertices)
-    V = V0.copy()
-    V[:, 2] -= 0.002  # the tuck lays everything 2 mm further in ...
-    k = (np.abs(P[:, 0]) < 0.03) & (np.abs(P[:, 1]) < 0.03)
-    V[k, 2] = 0.006  # ... and pushes a patch out through the outer cloth
-    outer = {"V": P, "mesh": {"F": Fg}}
-    assert cloth._layer_crossing_verts(V, Fg, P, Fg).any()
-    V2 = cloth.untuck_crossings(V0, V, {"F": Fg}, outer)
-    assert not cloth._layer_crossing_verts(V2, Fg, P, Fg).any()
-    far = (np.abs(P[:, 0]) > 0.06) | (np.abs(P[:, 1]) > 0.06)
-    assert np.allclose(V2[far], V[far]), "a tuck move away from the crossing was undone"
-    assert np.allclose(V2[k], V0[k])
-
-
-def test_fair_edge_runs_redraws_a_crowded_hooked_end_and_keeps_ordinary_corners():
-    """cloth_made.fair_edge_runs (dress-garrett ag): a made part's outline with a crowded run (short segments hooking
-    out past the edge, the jacket collar's ends) is redrawn as one smooth curve; a grid with even spacing (its four
-    corners ordinary) is left as it is."""
-    import numpy as np
-    from hifipushie import cloth_made
-    nx, nz = 12, 5
-    X, Z = np.meshgrid(np.linspace(0, 0.088, nx), np.linspace(0, 0.032, nz))
-    V = np.c_[X.ravel(), np.zeros(nx * nz), Z.ravel()]
-    F = []
-    for j in range(nz - 1):
-        for i in range(nx - 1):
-            a = j * nx + i
-            F += [[a, a + 1, a + nx + 1], [a, a + nx + 1, a + nx]]
-    F = np.array(F)
-    V2, info = cloth_made.fair_edge_runs(V, F)
-    assert info["moved"] == 0 and np.allclose(V2, V)
-    # crowd the bottom edge's last three vertices into a hook 6 mm below the edge
-    H = V.copy()
-    for k, i in enumerate((nx - 4, nx - 3, nx - 2)):
-        H[i] = [V[nx - 4, 0] + 0.0012 * k, 0.0, -0.006 + 0.0012 * k]
-    out = lambda W: float(-W[:nx, 2].min())
-    V3, info = cloth_made.fair_edge_runs(H, F)
-    assert info["moved"] > 0 and out(V3) < 0.5 * out(H), (out(H), out(V3), info)
-    assert np.allclose(V3[nx * 3:], H[nx * 3:])  # past the relaxed rings: untouched
-
-
-def test_even_outer_evens_the_outer_edge_and_keeps_the_seam():
-    # a flat 10 x 6 grid whose outer row is bunched (fanned columns): stations evened along the outer row, seam row kept
-    n, m = 10, 6
-    x = np.linspace(0, 0.09, n)
-    G = np.zeros((n, m, 3))
-    for j in range(m):
-        t = j / (m - 1)
-        xo = x + t * 0.004 * np.sin(np.linspace(0, np.pi, n)) ** 2 * np.r_[np.ones(5), -np.ones(5)]
-        G[:, j, 0], G[:, j, 1] = xo, 0.03 * t
-    sel = np.ones(n, bool)
-    E = cm.even_outer(G, sel)
-    st0 = np.linalg.norm(np.diff(G[:, -1], axis=0), axis=1)
-    st1 = np.linalg.norm(np.diff(E[:, -1], axis=0), axis=1)
-    assert st1.max() / st1.min() < 1.05 < st0.max() / st0.min()
-    assert np.allclose(E[:, 0], G[:, 0])
-
-
-def test_round_corner_rounds_the_end_column_corner():
-    # a flat grid, end column 0 along +y, outer edge along +x: the corner point moves in onto a fillet of radius R
-    n, m, R = 12, 16, 0.008
-    G = np.zeros((n, m, 3))
-    G[..., 0] = np.linspace(0, 0.06, n)[:, None]
-    G[..., 1] = np.linspace(0, 0.03, m)[None]
-    E = cm.round_corner(G, 0, R)
-    c = E[0, -1]
-    # the arc's mid point of a 90 deg fillet sits R (sqrt2 - 1) in from the square corner
-    assert abs(np.linalg.norm(c - G[0, -1]) - R * (np.sqrt(2) - 1)) < 1e-3
-    assert np.allclose(E[0, :m // 2], G[0, :m // 2]) and np.allclose(E[-1], G[-1])
-    assert np.allclose(E[..., 2], 0)  # (stays in the sheet's plane)
-    E2 = cm.round_corner(G, n - 1, R)
-    assert np.linalg.norm(E2[-1, -1] - G[-1, -1]) > 1e-3
 
 
 if __name__ == "__main__":

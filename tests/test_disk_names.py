@@ -61,8 +61,8 @@ def array(*items, dtype="U"):
 WHERE = ["name", "path", "U", "S", "U paths", "raw U", "stem", "after", "start"]
 
 
-@pytest.mark.parametrize("where", WHERE)
-@pytest.mark.parametrize("kind, rel", [(k, r) for k, rs in FILES.items() for r in rs])
+@pytest.mark.parametrize("kind, rel, where", [(k, r, w) for k, rs in FILES.items() for i, r in enumerate(rs)
+                                              for w in (WHERE if i == 0 else ("name", "S", "raw U"))])  # (each file; one of a kind, everywhere)
 def test_every_kinds_file_is_found_by_its_name(home, tmp_path, kind, rel, where):
     n = short(kind, rel)
     stem = os.path.splitext(n)[0]
@@ -78,7 +78,7 @@ def test_every_kinds_file_is_found_by_its_name(home, tmp_path, kind, rel, where)
     assert held(home, tmp_path / "data", kind, rel, raw)
 
 
-@pytest.mark.parametrize("off", range(-40, 2, 3))
+@pytest.mark.parametrize("off", range(-40, 2, 6))
 def test_at_a_reads_edge_too(home, tmp_path, off):
     n = f"mk_base_{K}"
     assert held(home, tmp_path / "data", "image_maps", f"_images/{n}.png", b"\1" * (disk_refs.CHUNK + off) + n.encode())

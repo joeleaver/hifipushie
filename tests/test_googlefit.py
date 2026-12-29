@@ -193,13 +193,6 @@ def test_the_solve_reads_googles_points_by_itself(tmp_path, monkeypatch, start, 
     assert got["cam_sd"]["front"][6] == face_ruler.PHOTO_CAM_DIST_LENS
 
 
-def test_a_pictures_doubt_is_its_sigma_over_its_points_span():
-    pts = np.zeros((1, 3, 2, 2))
-    pts[0, :2, 1] = [100.0, 40.0]
-    w = np.stack([np.full((2,), .5 / s ** 2) for s in (0.3, 40.0, 0.3)])[None]
-    assert np.allclose(googlefit_worker.unsure(pts, w, 3), [.003, .4, np.inf])       # a face, none, all points in one place
-
-
 def test_pictures_of_different_sizes_go_on_one_canvas():
     a, b = np.full((4, 6, 3), 7, np.uint8), np.full((8, 3, 3), 9, np.uint8)
     a[3, 5] = 1

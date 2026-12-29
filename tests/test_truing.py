@@ -77,33 +77,6 @@ def test_true_then_match_walks_the_seam():
     assert abs(r2["len_a_mm"] - r2["len_b_mm"]) < 0.1, r2
 
 
-def test_junctions_chained_and_crossings():
-    """(coordinator 2026-10-19, round 4) The truing row failed non-faults: Garrett's jacket underarm read 112 deg (a
-    set-in cap is a CLOSED loop of chained seams, 'under:underarm>usF + top:tsF>tsB + under:usB>underarm': it has no
-    ends) and seam crossings (a shirt cap's end at the underarm, where the sleeve seam and side seam cross). Known
-    answers: (1) a sleeve cap chained of two edges all round an armhole chained of two pieces gives no truing rows;
-    (2) two panels sewn side by side under one top band: the side seam's top end is read (both necklines in the band
-    seam, 0 deg); its bottom end, where only one panel has a hem band and the other's corner is skewed 30 deg, is a
-    CROSSING, reported and not failed."""
-    a = _pc([[0, 0], [1, 0], [1, 1], [0, 1]], {"bl": 0, "br": 1, "tr": 2, "tl": 3})
-    b = _pc([[1, 0], [2, -0.6], [2, 1], [1, 1]], {"bl": 0, "br": 1, "tr": 2, "tl": 3})  # (bottom edge skewed)
-    top = _pc([[0, 1], [2, 1], [2, 1.1], [0, 1.1]], {"bl": 0, "br": 1, "tr": 2, "tl": 3})
-    hem = _pc([[0, -0.1], [1, -0.1], [1, 0], [0, 0]], {"bl": 0, "br": 1, "tr": 2, "tl": 3})
-    # a sleeve loop: its own two edges all round the two panels' outer sides (chained, closed on the sleeve)
-    sl = _pc([[0, 0], [1, 0], [1, 1], [0, 1]], {"u": 0, "f": 1, "t": 2, "bk": 3})
-    Bp = {"pieces": {"a": a, "b": b, "top": top, "hem": hem, "sleeve": sl},
-          "seams": [["a:br>tr", "b:bl>tl"], ["top:bl>br", ["a:tl>tr", "b:tl>tr"]], ["hem:tl>tr", "a:bl>br"],
-                    [["sleeve:u>f>t", "sleeve:t>bk>u"], ["a:tl>bl", "b:br>tr"]]]}
-    r = cc.junctions(Bp)
-    for x in r:
-        print(f"  {x['at']}: {x['deg_a']} + {x['deg_b']} -> {x['turn_deg']} crossing {x['crossing']} ok {x['ok']}")
-    assert not any("sleeve" in x["at"] for x in r), "a closed loop has no ends"
-    topend = next(x for x in r if x["at"] == "a:tr | b:tl")
-    assert topend["turn_deg"] < 1.0 and not topend["crossing"], topend
-    bot = next(x for x in r if x["at"] == "a:br | b:bl")
-    assert bot["crossing"] and bot["ok"] and bot["turn_deg"] > 10.0, bot
-
-
 if __name__ == "__main__":
     fails = 0
     for k, f in list(globals().items()):

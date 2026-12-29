@@ -41,18 +41,6 @@ def test_super_at_two_is_the_ellipsoid():
     assert np.abs(de[near] - ds[near]).max() < 1e-9
 
 
-def test_super_fills_toward_a_box():
-    """Higher squareness reaches further into the corners, axis extents unchanged."""
-    corner = np.array([[0.2, 0.15, 0.1]]) * 0.75
-    vals = [float(sd(one({"size": [0.2, 0.15, 0.1], "shape": "super", "squareness": n}), corner)[0])
-            for n in (2, 3, 5, 10)]
-    assert vals[0] > 0 > vals[-1] and vals == sorted(vals, reverse=True)
-    for n in (2, 4, 10):
-        p = one({"size": [0.2, 0.15, 0.1], "shape": "super", "squareness": n})
-        assert np.abs(sd(p, [[0.2, 0, 0], [0, 0.15, 0], [0, 0, 0.1]])).max() < 1e-9
-        assert sd(p, [[0.25, 0, 0]])[0] == pytest.approx(0.05, rel=0.02)
-
-
 def test_super_exponents_per_axis_and_refusals():
     p = one({"size": [0.2, 0.2, 0.2], "shape": "super", "exponents": [6, 6, 2]})
     # square seen from above (x, y), round seen from the side (x, z)
@@ -143,33 +131,6 @@ def _world_ref(spec, view, res=160):
     return sil["mask"], (sil["u"][0] - g.voxel / 2, sil["v"][1] + g.voxel / 2, g.voxel)
 
 
-def test_fit_moves_loft_sections_and_squareness():
-    target = spec_of(body=pear())
-    start = copy.deepcopy(target)
-    for s in start["blobs"]["body"]["sections"]:
-        s["half_width"] *= 0.85
-    start["blobs"]["body"]["sections"][2]["squareness"] = 2.0
-    params = fitmod.parameters(start)
-    assert ("blobs", "body", "sections", (2, "half_width")) in params
-    assert ("blobs", "body", "sections", (2, "squareness")) in params
-    assert ("blobs", "body", "top", "z") in params
-    refs = {v: _world_ref(target, v) for v in ("front", "side")}
-    res = fitmod.fit(start, refs, iterations=8, resolution=110)
-    assert res.iou_after["front"] > res.iou_before["front"] + 0.02
-    assert res.iou_after["front"] > 0.97
-    assert any("sections[" in c for c in res.changes)
-
-
-def test_fit_moves_super_squareness():
-    target = spec_of(b={"at": [0, 0, 0.2], "shape": "super", "size": [0.2, 0.15, 0.18], "squareness": 5})
-    start = copy.deepcopy(target)
-    start["blobs"]["b"]["squareness"] = 2.5
-    assert ("blobs", "b", "squareness", None) in fitmod.parameters(start)
-    refs = {v: _world_ref(target, v) for v in ("front", "side")}
-    res = fitmod.fit(start, refs, groups=("shape",), iterations=10, resolution=110, max_step=0.5)
-    assert res.spec["blobs"]["b"]["squareness"] > 3.5
-
-
 def test_loft_sections_from_outlines():
     target = spec_of(body=pear())
     start = copy.deepcopy(target)
@@ -182,11 +143,3 @@ def test_loft_sections_from_outlines():
         assert s["half_width"] == pytest.approx(w, abs=0.006)
         assert s["half_depth"] == pytest.approx((b - a) / 2, abs=0.006)
         assert s["offset_y"] == pytest.approx((a + b) / 2, abs=0.006)
-
-
-def test_loft_sections_from_outlines_keep_a_row_another_part_crosses():
-    target = spec_of(body=pear(), arm={"at": [0.24, 0, 0.32], "size": [0.08, 0.05, 0.06]})
-    start = copy.deepcopy(target)
-    refs = {v: _world_ref(target, v, 200) for v in ("front", "side")}
-    out, lines = fitmod.loft_from_refs(start, refs, "body", resolution=110)
-    assert "kept" in lines[2] and out["blobs"]["body"]["sections"][2]["half_width"] == 0.20

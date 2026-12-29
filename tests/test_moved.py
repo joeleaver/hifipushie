@@ -3,17 +3,15 @@
 Working scripts outside the repo call the package by module name (hair.export_hair, blockin.step). The splits moved
 those functions; the scripts then failed with a bare AttributeError and nothing said where the function was."""
 import ast
-import importlib.util
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
 from hifipushie import moved
+from test_undefined_names import SRC, TESTS, trees
 
-ROOT = Path(__file__).parent.parent
-SRC = ROOT / "src" / "hifipushie"
+ROOT = TESTS.parent
 
 
 def test_a_moved_name_says_where_it_is_and_how_to_fix_the_script():
@@ -32,8 +30,8 @@ def test_every_split_module_installs_the_refusal():
     """A module with a MODULES tuple was split: it installs moved.refuse over exactly those modules."""
     fam = moved.families()
     split = {}
-    for p in sorted(SRC.glob("*.py")):
-        for node in ast.parse(p.read_text()).body:
+    for p, _, tree in trees(SRC, "MODULES"):
+        for node in tree.body:
             if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == ["MODULES"]:
                 split[p.stem] = [e.value for e in node.value.elts if e.value != p.stem]
     assert len(split) >= 14 and "server" in fam
@@ -93,8 +91,6 @@ def test_bin_repoint_runs_without_the_environment(tmp_path):
     p.write_text("from hifipushie import blockin\nprint(blockin.step)\n")
     r = subprocess.run([sys.executable, "-I", str(ROOT / "bin" / "repoint"), str(p)], capture_output=True, text=True)
     assert r.returncode == 0 and "blockin.step -> blockin_steps.step" in r.stdout, r.stdout + r.stderr
-    spec = importlib.util.spec_from_file_location("moved_alone", SRC / "moved.py")
-    assert spec is not None
 
 
 def test_no_script_in_the_repo_names_a_moved_name():
@@ -144,7 +140,7 @@ def test_a_split_off_module_reads_no_docstring_or_source_of_its_own():
     assert not bad, f"reads its own docstring or hashes only its own file, in a module split off another: {bad}"
 
 
-def read_by_its_other_name(src: str) -> list:
+def read_by_its_other_name(tree: ast.Module) -> list:
     """`function line N: reads M where only ALIAS was imported`: one function imports one module under two names, and
     a line reads one of them on a path where only the other was certainly imported (both branches of an `if` count; a
     loop's, a handler's or a case's body counts for itself only; nested functions are functions of their own)."""
@@ -211,7 +207,12 @@ def read_by_its_other_name(src: str) -> list:
         return have
 
     found = []
-    for fn in ast.walk(ast.parse(src)):
+    nodes, inside = list(ast.walk(tree)), {}
+    for n in nodes:  # (a file that never imports one thing under two names has no such function)
+        if isinstance(n, (ast.Import, ast.ImportFrom)) and n.col_offset:
+            for a in n.names:
+                inside.setdefault((getattr(n, "module", None), a.name), set()).add(a.asname or a.name)
+    for fn in nodes if any(len(g) > 1 for g in inside.values()) else []:
         if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and (gs := groups(fn)):
             out = []
             run(fn.body, set(), gs, out)
@@ -228,14 +229,15 @@ def test_no_function_reads_a_module_by_a_name_its_path_did_not_import():
     unit was unchanged, and no test ran the job (tests/test_hair_cards_job.py does now)."""
     old = ("def job(clumped):\n    if clumped:\n        from . import hair_clumps\n        hair_clumps.cut()\n"
            "    if not clumped:\n        from . import hair_clumps as _hk\n        return hair_clumps.ARCH, _hk.strands\n")
-    assert read_by_its_other_name(old) == ["job line 7: reads hair_clumps where only _hk was imported"]
-    assert read_by_its_other_name(old.replace(" as _hk", "").replace("_hk.", "hair_clumps.")) == []
-    assert read_by_its_other_name("def f(a):\n    if a:\n        import json as _js\n        _js.dumps(1)\n"
-                                  "    else:\n        import json\n        json.dumps(1)\n") == []
+    assert read_by_its_other_name(ast.parse(old)) == ["job line 7: reads hair_clumps where only _hk was imported"]
+    assert read_by_its_other_name(ast.parse(old.replace(" as _hk", "").replace("_hk.", "hair_clumps."))) == []
+    assert read_by_its_other_name(ast.parse("def f(a):\n    if a:\n        import json as _js\n        _js.dumps(1)\n"
+                                            "    else:\n        import json\n        json.dumps(1)\n")) == []
     bad = {}
-    for p in sorted(SRC.glob("*.py")) + sorted((ROOT / "tests").glob("*.py")):
-        if found := read_by_its_other_name(p.read_text()):
-            bad[p.name] = found
+    for folder in (SRC, TESTS):
+        for p, _, tree in trees(folder, "import "):
+            if found := read_by_its_other_name(tree):
+                bad[p.name] = found
     assert not bad, f"a module read by a name this path did not import (import it where it is read, under ONE name): {bad}"
 
 

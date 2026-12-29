@@ -18,11 +18,9 @@ os.environ["HIFIPUSHIE_HOME"] = _TMP  # before hifipushie.store reads it
 import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from hifipushie import asset, faceshapes, sdf, store  # noqa: E402
+from hifipushie import asset, faceshapes, store  # noqa: E402
 from hifipushie import asset_glb, asset_split
 from hifipushie import faceshapes_apply, faceshapes_face, faceshapes_gnm
-from hifipushie import faceshapes
-from hifipushie import faceshapes
 from hifipushie.spec import SpecError, compile_prims  # noqa: E402
 
 store.HOME = Path(_TMP)
@@ -59,22 +57,6 @@ def _parts() -> dict:
                       "tangent": (t / np.linalg.norm(t, axis=1, keepdims=True)).astype(np.float32),
                       "uv": np.zeros((len(cv), 2), np.float32), "sign": np.ones(len(cv), np.float32), "atlas": 0}
     return _PARTS
-
-
-def test_kit_interior():
-    """The slit opens the lips into the bag; teeth and tongue are parts of their own inside it."""
-    spec = _spec()
-    face = faceshapes_face.Face(spec)
-    prims = compile_prims(spec)
-    body = [p for p in prims if p.part == "body"]
-    inside = face.M - face.out * (face.thick + face.bag[1])  # the bag's middle
-    lips = face.M - face.out * 0.5 * face.thick              # between the lips, half way to the bag
-    cheek = face.M - face.out * face.thick + face.up * 3 * face.lip  # the upper lip's flesh
-    f = sdf.field_at(body, np.array([inside, lips, cheek]))
-    assert f[0] > 0 and f[1] > 0 and f[2] < 0, f
-    assert face.parts_teeth == {"teeth"} and face.parts_tongue == {"tongue"}
-    assert {p.part for p in prims} >= {"body", "eyes", "teeth", "tongue"}
-    assert face.voxels()["body"] < face.slit / 2
 
 
 def test_needs_interior():
@@ -247,56 +229,6 @@ def test_neutral_sealed():
     assert r[np.abs(mids) <= 0.92].max() <= 0.0003, r.max()
 
 
-def test_closed_combos_stay_closed():
-    """A2F's sealed-lip stress combos (and mouthClose alone) keep the sealed neutral sealed and don't push one lip
-    through the other: the upper lip's skin is never seen below the lower lip's from the front."""
-    parts = {pn: dict(p) for pn, p in _parts().items()}
-    Xm, T = parts["body"]["verts"].copy(), parts["body"]["corner_vert"].reshape(-1, 3)
-    faceshapes_apply.apply(_spec(), parts, True, [])
-    face = faceshapes_face.Face(_spec())
-    inner = _inner(face, Xm, T)
-    up = face.local(Xm)["h0"][T].mean(1) >= 0
-    xs = np.linspace(-0.9 * face.W2, 0.9 * face.W2, 61)
-    zs = np.arange(-2 * face.lip, 2 * face.lip, 5e-5)
-    for combo in ("CL alone", "MBP", "PK+RL", "RL+SL", "PK+CL+JO", "warm f31", "open+close"):
-        geo = _posed(parts, faceshapes.COMBOS[combo])
-        shown = _interior_shown(geo, face, inner)
-        # (warm f31, A2F's worst frame on the GNM human, is a full pucker and roll with mouthClose 1.0 over jawOpen
-        # 0.58: its pursed middle may part a hair; open+close, the jaw at 1.0 (past A2F's ~0.6) closed by the
-        # corrective, a column 2.1 mm)
-        assert shown.max() <= (0.0025 if combo in ("warm f31", "open+close") else 0.001), (combo, shown.max())
-        who, tri = _front_hits(geo, face, xs, zs)
-        skin = (who == "body") & ~inner[np.where(who == "body", tri, 0)]  # (the lips' outsides: not the bag seen through)
-        su, sl = skin & up[np.where(skin, tri, 0)], skin & ~up[np.where(skin, tri, 0)]
-        z = zs[:, None] * np.ones((1, len(xs)))
-        flip = np.max(np.where(sl, z, -1), 0) - np.min(np.where(su, z, 1), 0)
-        # the closing combos: none. The rolls/shrugs/puckers press the lower lip up against the upper and with the
-        # lips sealed it shows in front of it by a few mm (goblin 2026-10-03: PK+RL 2.7, RL+SL 3.9, PK+CL+JO 5.0, and
-        # warm f31, mouthClose 1.0 + pucker 1.0 + roll 1.0 over jawOpen 0.58, 13.1; the slit-open neutral 0-10.5)
-        bound = 0.0005 if combo in ("CL alone", "MBP", "open+close") else 2 * face.lip if combo == "warm f31" else face.lip
-        assert flip.max() <= bound, (combo, flip.max())
-
-
-def test_upper_teeth_show():
-    """An open mouth (jawOpen 0.3-0.6, as far as A2F's curves go) shows the upper teeth below the upper lip, not
-    just the lower row (the upper row's edge was level with the lip: buried)."""
-    parts = {pn: dict(p) for pn, p in _parts().items()}
-    faceshapes_apply.apply(_spec(), parts, ["jawOpen"], [])
-    face = faceshapes_face.Face(_spec())
-    Tt = parts["teeth"]["corner_vert"].reshape(-1, 3)
-    upper = (np.abs(parts["teeth"]["shapes"]["jawOpen"][0]).max(1) == 0)[Tt].all(1)  # (the row the jaw leaves)
-    xs = np.linspace(-0.5 * face.W2, 0.5 * face.W2, 41)
-    zs = np.arange(-4 * face.lip, 2 * face.lip, 1e-4)
-    for w in (0.3, 0.5):
-        who, tri = _front_hits(_posed(parts, {"jawOpen": w}), face, xs, zs)
-        rows = (who == "teeth") & upper[np.where(who == "teeth", tri, 0)]
-        shown = rows.sum(0) * 1e-4  # per column, how much upper tooth shows
-        print("upper teeth shown at jawOpen", w, np.median(shown))
-        assert np.median(shown) > 0.3 * face.ru, (w, np.median(shown))
-    who, _ = _front_hits(_posed(parts, {}), face, xs, zs)
-    assert not (who == "teeth").any()  # closed: none
-
-
 def test_clothes_take_no_shapes():
     """Only the face's own skin (and parts listed in face_shapes.parts) takes the skin's shapes: a collar under the
     chin stays still (transferred by distance, Garrett's collar followed his jaw 31 mm)."""
@@ -383,7 +315,6 @@ def test_focus_warp():
     assert abs(np.linalg.norm(a[1] - a[0]) - 0.002) < 1e-4  # 2x at the centre
     far = np.array([[1.0, 1.0, 1.0]])
     assert np.abs(focuswarp.warp(far, S) - far).max() < 1e-12
-
 
 
 def _lid_line(face, V, d, s, nb=10):
@@ -688,136 +619,6 @@ def test_jaw_leaves_the_body_under_the_neck():
         assert head[~trunk].max() > 0.99 and head[trunk].max() == 0.0, (how, float(head[trunk].max()))
 
 
-def _lid_edges(V: dict, centre, half: float):
-    """Per eye: the eyeball's visible top / bottom (m, z) seen from the front in its centre columns (+-15% of its
-    half width), rays along +Y (the face looks down -Y): the lids' margins as a render sees them."""
-    from types import SimpleNamespace
-    f = SimpleNamespace(M=np.asarray(centre, float), out=np.array([0.0, -1.0, 0.0]), up=np.array([0.0, 0.0, 1.0]),
-                        side=np.array([1.0, 0.0, 0.0]), width=0.03)
-    xs = np.linspace(-0.15 * half, 0.15 * half, 7)
-    zs = np.arange(-0.010, 0.010, 0.00005)
-    hit, _ = _front_hits(V, f, xs, zs)
-    top, bot = [], []
-    for k in range(len(xs)):
-        r = np.flatnonzero(hit[:, k] == "eyes")
-        if len(r):
-            top.append(zs[r.max()]), bot.append(zs[r.min()])
-    return np.mean(top), np.mean(bot)
-
-
-def test_exported_squint_matches_fit():
-    """(r40) The fitted smile's squint survives the export: in the exported GLB (HP_SQUINT_GLB), mouthSmile + cheekSquint
-    at 1 move each lid's visible margin (front rays at the eye's centre columns, against the GLB's own eyeballs) as far
-    as the FITTED GNM head (HP_SQUINT_SPEC: the head model's spec.json, e.g. tp_k19's, posed read-only with the fit's coefficients, the eye
-    components x SMILE_FIT_EYE_GAIN) moves it, within 0.25 mm. Skipped without HP_SQUINT_GLB / HP_SQUINT_SPEC / HP_SMILE_FIT."""
-    glb = os.environ.get("HP_SQUINT_GLB")
-    if not glb or not faceshapes.SMILE_FIT or not os.environ.get("HP_SQUINT_SPEC"):
-        print("skip: HP_SQUINT_GLB / HP_SQUINT_SPEC / HP_SMILE_FIT not set")
-        return
-    import copy
-    from hifipushie import humanfit, rig_audit
-    from hifipushie import likeness_render
-    from hifipushie import base_identity
-    g = rig_audit.read_glb(glb)["meshes"]
-    W = {"mouthSmileLeft": 1.0, "mouthSmileRight": 1.0, "cheekSquintLeft": 1.0, "cheekSquintRight": 1.0}
-
-    def posed(m, w):
-        V = np.asarray(m["V"], float).copy()
-        for k, a in w.items():
-            if k in m.get("targets", {}):
-                V = V + a * np.asarray(m["targets"][k], float)
-        return V
-    names = [str(n) for n in base_identity._gnm_data()["expression_names"]]
-    e = np.asarray(np.load(faceshapes.SMILE_FIT), float).copy()
-    for i, n in enumerate(names[:len(e)]):
-        if n.startswith(("left_eye", "right_eye")):
-            e[i] *= faceshapes.SMILE_FIT_EYE_GAIN
-    spec = json.loads(Path(os.environ["HP_SQUINT_SPEC"]).read_text())  # (this module points HIFIPUSHIE_HOME at a temp dir)
-
-    def gnm(ev):
-        s = copy.deepcopy(spec)
-        if ev is not None:
-            s["base"]["head"]["expression"] = {n: float(x) for n, x in zip(names, ev) if abs(x) > 1e-5}
-        m = likeness_render.model_mesh_from_state(humanfit.state(s["base"]))
-        F = np.asarray(m["F"])
-        if F.shape[1] == 4:
-            F = np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]]])
-        return np.asarray(m["V"], float), F
-    G0, GF = gnm(None)
-    G1, _ = gnm(e)
-    E0 = posed(g["eyes"], {})
-    for side, sel in (("L", E0[:, 0] > 0), ("R", E0[:, 0] < 0)):
-        c = E0[sel].mean(0)
-        half = 0.5 * np.ptp(E0[sel][:, 0])
-        Eg = (np.asarray(g["eyes"]["V"], float), np.asarray(g["eyes"]["F"]))
-        moved = {}
-        for lab, n, s_ in (("export", {"head": (posed(g["head"], {}), np.asarray(g["head"]["F"])), "eyes": Eg},
-                                       {"head": (posed(g["head"], W), np.asarray(g["head"]["F"])),
-                                        "eyes": (posed(g["eyes"], W), Eg[1])}),
-                           ("fit", {"head": (G0, GF), "eyes": Eg}, {"head": (G1, GF), "eyes": Eg})):
-            t0, b0 = _lid_edges(n, c, half)
-            t1, b1 = _lid_edges(s_, c, half)
-            moved[lab] = (t1 - t0, b1 - b0, t0 - b0)
-        ex, fi = moved["export"], moved["fit"]
-        print(f"eye{side}: upper {1e3 * ex[0]:+.2f} (fit {1e3 * fi[0]:+.2f}) lower {1e3 * ex[1]:+.2f} (fit {1e3 * fi[1]:+.2f}) mm,"
-              f" neutral opening {1e3 * ex[2]:.2f} (fit head {1e3 * fi[2]:.2f}) mm")
-        # (r43) the export's lower lid travels SMILE_LOWLID_GAIN x the fit's at the lid's centre (a hand pass on the solve)
-        lo = fi[1] * float(os.environ.get("HP_SMILE_LOWLID_GAIN", faceshapes.SMILE_LOWLID_GAIN))
-        assert abs(ex[0] - fi[0]) < 0.00025 and abs(ex[1] - lo) < 0.00025, (side, ex, fi, lo)
-
-
-
-def _lid_profile(V: dict, centre, half: float, n: int = 9):
-    """The eyeball's visible top / bottom (m, z) seen from the front at n columns across the eye (15% .. 85% of its
-    width): the lids' margins along the whole eye, as a render sees them (nan where no eye shows)."""
-    from types import SimpleNamespace
-    f = SimpleNamespace(M=np.asarray(centre, float), out=np.array([0.0, -1.0, 0.0]), up=np.array([0.0, 0.0, 1.0]),
-                        side=np.array([1.0, 0.0, 0.0]), width=0.03)
-    xs = np.linspace(-0.7 * half, 0.7 * half, n)
-    zs = np.arange(-0.010, 0.010, 0.00005)
-    hit, _ = _front_hits(V, f, xs, zs)
-    top, bot = np.full(n, np.nan), np.full(n, np.nan)
-    for k in range(n):
-        r = np.flatnonzero(hit[:, k] == "eyes")
-        if len(r):
-            top[k], bot[k] = zs[r.max()], zs[r.min()]
-    return top, bot
-
-
-def test_exported_neutral_eye_opening_matches_source():
-    """(r41) The exported head's NEUTRAL lid margins are the approved source head's: in the GLB (HP_SQUINT_GLB), each lid's
-    visible margin at 9 columns across each eye (front rays against the GLB's own eyeballs) lies within 0.2 mm of the
-    source GNM head's (HP_SQUINT_SPEC, e.g. tp_k19's spec.json, read-only), and the opening at the centre within 0.2 mm.
-    Before retopo.LID_KEEP the drop onto the smoothed field moved the lids' skin up to 1 mm: 9.9 against 8.6 mm."""
-    glb = os.environ.get("HP_SQUINT_GLB")
-    if not glb or not os.environ.get("HP_SQUINT_SPEC"):
-        print("skip: HP_SQUINT_GLB / HP_SQUINT_SPEC not set")
-        return
-    from hifipushie import humanfit, rig_audit
-    from hifipushie import likeness_render
-    g = rig_audit.read_glb(glb)["meshes"]
-    spec = json.loads(Path(os.environ["HP_SQUINT_SPEC"]).read_text())
-    m = likeness_render.model_mesh_from_state(humanfit.state(spec["base"]))
-    F = np.asarray(m["F"])
-    if F.shape[1] == 4:
-        F = np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]]])
-    E = np.asarray(g["eyes"]["V"], float)
-    Eg = (E, np.asarray(g["eyes"]["F"]))
-    for side, sel in (("L", E[:, 0] > 0), ("R", E[:, 0] < 0)):
-        c = E[sel].mean(0)
-        half = 0.5 * np.ptp(E[sel][:, 0])
-        ex = _lid_profile({"head": (np.asarray(g["head"]["V"], float), np.asarray(g["head"]["F"])), "eyes": Eg}, c, half)
-        so = _lid_profile({"head": (np.asarray(m["V"], float), F), "eyes": Eg}, c, half)
-        dt, db = 1e3 * (ex[0] - so[0]), 1e3 * (ex[1] - so[1])
-        mid = len(dt) // 2
-        op_e, op_s = 1e3 * (ex[0][mid] - ex[1][mid]), 1e3 * (so[0][mid] - so[1][mid])
-        print(f"eye{side}: neutral opening export {op_e:.2f} source {op_s:.2f} mm; upper margin export - source "
-              f"{np.round(dt, 2)}, lower {np.round(db, 2)} mm")
-        ok = ~np.isnan(dt) & ~np.isnan(db)
-        assert ok.sum() >= len(dt) - 2, (side, dt, db)
-        assert np.abs(dt[ok]).max() < 0.2 and np.abs(db[ok]).max() < 0.2 and abs(op_e - op_s) < 0.2, (side, dt, db)
-
-
 _FACE_REGIONS = ("upper_lip", "lower_lip", "upper_lip_region", "lower_lip_region", "nose_region", "chin_region",
                  "middle_brow_region", "left_brow_region", "left_orbital_region", "right_orbital_region")
 
@@ -858,16 +659,19 @@ def test_face_keep_regions_match_source():
     dropped the cage onto the SMOOTHED body field, which moved the lips' skin 1.2 mm on average (max 6.6), the lower
     vermilion 3.5 mm shorter, the nose tip 0.34 mm back ("neutral lips thin"). With retopo.FACE_KEEP every feature item
     (lips per column, corners, nose, philtrum, brows) and every region's vertices stay within 0.1 mm of the cage.
-    Model: HP_FACE_KEEP_SPEC (a one-mesh GNM model's spec.json, e.g. ga_tess_v54's; read-only)."""
-    m = os.environ.get("HP_FACE_KEEP_SPEC")
-    if not m:
-        print("skip: HP_FACE_KEEP_SPEC not set")
+    On a one-mesh man of 30 with the native attach."""
+    from hifipushie import assets, humans
+    try:
+        assets.path("gnm", "gnm/shape/data/versions/v3_0/gnm_head.npz")
+    except Exception as err:  # noqa: BLE001
+        print("skipped:", str(err)[:80])
         return
     from hifipushie import base as basemod, onemesh, gnmloops
     from hifipushie import retopo_wrap
     from hifipushie import base_identity, base_surface
     from hifipushie.spec import expand_mirror
-    spec = json.loads(Path(m).read_text())
+    spec = humans.spec(age=30, sex=1.0, seed=3, source="human", skin=False, outfit_kind="none")
+    spec["base"]["head"].update({"attach": "native", "lip_close": True})
     log = []
     r = retopo_wrap.base_quads(spec, log)
     sf = base_surface.surface(expand_mirror(spec), spec["base"])

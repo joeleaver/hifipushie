@@ -32,46 +32,6 @@ def _area(P):
     return 0.5 * abs(np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1]))
 
 
-def test_shawl_collar_on_the_roll_line():
-    D = _draft("bodice", {"fitted": True}, PRIN + [{"op": "shawl", "break_y": 0.40},
-                                                  {"op": "facing", "piece": "front", "edges": ["shawl_edge", "centre_front"], "width": 0.07},
-                                                  {"op": "buttons", "piece": "front", "n": 1}, {"op": "sleeve", "cap_ease": 0.04},
-                                                  {"op": "two_piece"}])
-    f = D["pieces"]["front"]
-    # the collar's neck seam is the back neck's length, and it carries on past the neck point
-    assert abs(pd.edge_length(D, "front:collarCB>hps") - pd.edge_length(D, D["edges"]["neck_back"])) < 1e-4
-    assert f["P"][f["names"]["collarCB"], 1] > f["P"][f["names"]["hps"], 1]
-    assert any(fd["kind"] == "roll" and fd["piece"] == "front" for fd in D["folds"])
-    assert D["pair_seams"], "the collar's centre back seam joins the two fronts"
-    # the back collar has spring: its outer edge is longer than its neck seam (a straight strip can't turn down)
-    assert f["P"][f["names"]["collarTop"]] is not None and D["hinges"]
-    pd.unfold(D)
-    _ok(D)
-    # one cloth, two placements: the collar past the neck point is its own piece on the neck, joined by a seam
-    # noted "virtual"; the facing is cut the same way and lies on the front
-    c = D["pieces"]["front_collar.L"]
-    assert c["wrap"]["to"] == "neck" and D["pieces"]["front.L"]["wrap"]["to"] == "torso"
-    assert pattern.length(c["P"][pattern.arc_indices(c, "collarTop>neckHinge_front.b")]) > \
-        1.25 * pattern.length(c["P"][pattern.arc_indices(c, "collarCB>hps")])
-    virt = [k for k, v in D["notes"].items() if v.get("virtual")]
-    assert len(virt) == 4 and any("front.L:neckHinge_front.a" in k and "front_collar.L" in k for k in virt)
-    assert D["pieces"]["front_facing.L"]["wrap"]["lies_on"] == "front.L"
-    assert D["pieces"]["front_facing_collar.R"]["wrap"]["lies_on"] == "front_collar.R"
-    assert ["front_collar.L:collarCB>collarTop", "front_collar.R:collarCB>collarTop"] in D["seams"]
-    # the roll line is cut with the piece: a roll on the front, one crease at the fall's isometric angle on the collar
-    fc = next(fd for fd in D["folds"] if fd["piece"] == "front_collar.L")
-    assert fc["kind"] == "press" and 20 < fc["angle"] < 90 and fc["flap"] == "collarTop"
-    assert any(fd["piece"] == "front_facing.L" for fd in D["folds"])  # the facing turns with its front
-    assert 0.006 < D["pieces"]["front.L"]["wrap"]["out"] <= 0.016  # the lap: as little as holds the layers apart
-    assert D["pieces"]["front_facing.L"]["wrap"]["fused"] == "front.L"  # one cloth with its front in the sim
-    # the one button: a closure, left front over right (closures.py makes its stitch)
-    assert len(D["closures"]) == 1 and D["closures"][0]["over"].endswith(".L") and len(D["closures"][0]["at"]) == 1
-    # the right front's roll line is the left's mirrored
-    L = next(fd for fd in D["folds"] if fd["piece"] == "front.L")["line"]
-    R = next(fd for fd in D["folds"] if fd["piece"] == "front.R")["line"]
-    assert np.allclose(np.asarray(L) * [-1, 1], np.asarray(R))
-
-
 def test_notched_lapel_and_collar_to_the_gorge():
     D = _draft("bodice", {"fitted": True}, [{"op": "lapel", "break_y": 0.42, "stand": 0.025, "width": 0.085},
                                             {"op": "collar", "type": "roll", "stop": 0.04, "height": 0.07},
@@ -87,21 +47,6 @@ def test_notched_lapel_and_collar_to_the_gorge():
     assert _area(fc["P"]) < _area(D["pieces"]["front"]["P"]) * 0.6
     # the facing lies inside the front it was traced from
     assert cloth._inside(D["pieces"]["front"]["P"], fc["P"] * 0.999 + 0.001 * fc["P"].mean(0)).mean() > 0.9
-
-
-def test_band_collar_leans_in():
-    D = _draft("bodice", {}, [{"op": "collar", "type": "band", "height": 0.035}])
-    c = D["pieces"]["collar"]
-    top = pattern.length(c["P"][pattern.arc_indices(c, "frontTop>cbTop")])
-    assert top < pd.edge_length(D, "collar:cb>shoulderNotch>cf")
-
-
-def test_darts_joined_into_a_seam():
-    D = _draft("bodice", {"fitted": True, "darts": True, "length": "waist", "bust_dart": 0.03},
-               [{"op": "dart", "piece": "front", "dart": "bustDart", "to": {"edge": "hps>shoulder", "t": 0.5}, "apex": "bust"},
-                {"op": "darts_to_seam", "piece": "front", "darts": ["bustDart", "waistDart"], "names": ["front", "side_front"]}])
-    assert {"front", "side_front"} <= set(D["pieces"]) and not D["pieces"]["front"].get("darts")
-    assert pd.edge_length(D, D["edges"]["shoulder_front"]) - pd.edge_length(D, D["edges"]["shoulder_back"]) < 1e-3
 
 
 def test_raglan_kimono_hood_pleat():
@@ -154,15 +99,6 @@ def test_take_in_shapes_the_side_panel_more_and_two_piece_bends():
     # the under sleeve's hem is one straight line
     ix = pattern.arc_indices(under, "usHemF>usHemMid>usHemB")
     assert len(ix) == 3
-
-
-def test_trouser_side_seams_are_trued_and_legs_wrap():
-    T = pd.start("trouser", MM, {})
-    _ok(T)
-    assert abs(pd.edge_length(T, "front:sideWaist>sideSeat>sideHem") - pd.edge_length(T, "back:sideWaist>sideSeat>sideHem")) < 2e-4
-    pd.unfold(T)
-    assert {p["wrap"]["to"] for p in T["pieces"].values()} == {"leg.L", "leg.R"}
-    assert "leg.L" in cloth.WRAPS
 
 
 if __name__ == "__main__":

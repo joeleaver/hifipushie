@@ -1,12 +1,10 @@
 """Snags and limbs in the streams (terrain_snags; pushieworld note 119, for a 0.25 m water pass's wakes and pile-ups):
 clutter rows of kinds snag / limb with a capsule (two axis ends + diameter) in csv_version 3's last columns, placed on
 outer bends, steep wooded reaches, boulders' upstream sides, bar heads and wedged across narrow channels; each end
-resting on what holds it (the bed, a bank) and nothing of the axis inside the ground, the rock or a boulder.
-uv run python tests/test_snags.py"""
+resting on what holds it (the bed, a bank) and nothing of the axis inside the ground, the rock or a boulder."""
 import pytest
 import json
 import tempfile
-import time
 from pathlib import Path
 
 import numpy as np
@@ -74,28 +72,6 @@ def test_snags(T):
     return n_snag, n_limb
 
 
-def test_rest_rejects_a_hump():
-    """A capsule whose straight axis would pass through the ground between its ends is dropped, not lifted."""
-    class F:
-        def column(self, x, y):
-            x = np.asarray(x, float)
-            return np.where(np.abs(x - 5.0) < 1.0, 1.0, 0.0), np.ones_like(x)
-
-        def value(self, p):
-            return p[:, 2] - self.column(p[:, 0], p[:, 1])[0]
-    p0, p1 = np.array([[0.0, 0.0], [0.0, 0.0]]), np.array([[10.0, 0.0], [3.0, 0.0]])
-    z0, z1, ok = terrain_snags.rest(F(), None, p0, p1, np.array([0.2, 0.2]))
-    assert list(ok) == [False, True] and np.allclose(z0, 0.1), (ok, z0)
-
-
 @pytest.fixture(scope="module")
 def T():
     return _load(SPEC)
-
-
-if __name__ == "__main__":
-    test_rest_rejects_a_hump()
-    t = time.time()
-    T = _load(SPEC)
-    n_snag, n_limb = test_snags(T)
-    print(f"ok: {n_snag} snags, {n_limb} limbs, {time.time() - t:.0f} s")

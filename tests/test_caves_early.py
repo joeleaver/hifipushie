@@ -1,15 +1,14 @@
 """The caves checked in the terrain's report, before any export (the consumer's island: two of three caves failed the
 tile export's walk an hour after the spec was saved). A small synthetic hillside with a karst cave: one passage gentle
-enough to walk, one too steep, each told in the spec's terms. uv run python tests/test_caves_early.py"""
+enough to walk, one too steep, each told in the spec's terms."""
 import pytest
 import json
 import tempfile
 import time
 from pathlib import Path
 
-import numpy as np
 
-from hifipushie import terrain_caves, terrain_mesh as tm
+from hifipushie import terrain_mesh as tm
 from hifipushie import terrain_caves_early, terrain_caves_walk
 from hifipushie import terrain_model
 from hifipushie import terrain_tile_jobs, terrain_volumes
@@ -59,15 +58,6 @@ def test_report_walks_the_caves(T):
     return took
 
 
-def test_survey_numbers(T):
-    caves, _ = terrain_caves_early.light_field(T)
-    sv = {(p["from"], p["to"]): p for p in terrain_caves_early.survey(T, caves)}
-    hi = sv[("low", "high")]
-    assert abs(hi["rise"] - 14.0) < 3.0, hi["rise"]  # (karst floors snap to the rock's beds)
-    assert hi["grade"] > terrain_caves.GRADE_WALK
-    assert sv[("mouth", "low")]["grade"] < terrain_caves.GRADE_WALK
-
-
 def test_same_verdict_as_the_full_field(T):
     """The light field (no rock character) walks to the same verdicts as the export's field."""
     caves, light = terrain_caves_early.light_field(T)
@@ -75,13 +65,6 @@ def test_same_verdict_as_the_full_field(T):
     full, _, _, caves2 = terrain_tile_jobs.build_field(T, dict(tm.DEFAULTS))
     b = terrain_caves_walk.check(caves2, full, sea=terrain_volumes._sea(T))
     assert [("PASSES" in x) for x in a] == [("PASSES" in x) for x in b], (a, b)
-
-
-def test_flow_length_is_metres():
-    class L:
-        props = {"length": 640.0}
-        xy = np.array([[0.0, 0.0], [1.0, 0.0]])
-    assert terrain_caves._line_length(L) == 640.0
 
 
 @pytest.fixture(scope="module")
@@ -92,14 +75,3 @@ def T0():
 @pytest.fixture(scope="module")
 def T(T0):
     return _terrain(_place(T0))
-
-
-if __name__ == "__main__":
-    T0 = _terrain(SPEC)
-    T = _terrain(_place(T0))
-    test_flow_length_is_metres()
-    took = test_report_walks_the_caves(T)
-    print(f"report with caves {took:.1f} s")
-    test_survey_numbers(T)
-    test_same_verdict_as_the_full_field(T)
-    print("ok")

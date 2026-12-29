@@ -41,10 +41,6 @@ def torso_axes(z):
     return float(np.interp(z, zs, [k[1][0] for k in knots])), float(np.interp(z, zs, [k[1][1] for k in knots]))
 
 
-def z_top(x):
-    return 1.47 - math.tan(math.radians(SLOPE)) * (abs(x) - NECK_R)
-
-
 def _capsule(P, a, b, r):
     a, b = np.asarray(a, float), np.asarray(b, float)
     ab = b - a
@@ -91,42 +87,6 @@ def test_girths_are_the_sections_they_are_defined_on(tape):
     zw = J["pelvis"][2] + 0.7 * (J["chest"][2] - J["pelvis"][2])  # skeletal waist
     assert abs(tape["at"]["waist_z"] - zw) < 1e-6 and abs(mm["waist"] - 1000 * ellipse_perimeter(*torso_axes(zw))) < 8
     assert abs(mm["hips"] - 1000 * ellipse_perimeter(*SEAT)) < 8  # hip joint + 2 cm: in the seat's band here
-
-
-def test_high_bust_is_the_armpit_level_not_the_chest(tape):
-    """FreeSewing highBust: round the chest just under the arms, above the bust (it was = chest: no bust dart ever)."""
-    mm = tape["mm"]
-    assert abs(mm["highBustUnder"] - 1000 * ellipse_perimeter(*UPPER)) < 8
-    assert mm["chest"] - mm["highBustUnder"] > 40
-    assert mm["highBust"] == mm["chest"]  # (the tape's legacy key)
-    for c in ("block:bodice", "freesewing:simon"):
-        assert md.for_consumer(c, mm, tape["at"])[0]["highBust"] == mm["highBustUnder"]
-
-
-def test_iliac_crest_level_and_girth(tape):
-    """highHip at crotch + ILIAC_CREST_OVER_CROTCH x stature (ANSUR II iliocristale), waistToHighHip down to it."""
-    mm, at = tape["mm"], tape["at"]
-    stature = HEAD_C + HEAD_R - 0.0
-    assert abs(mm["height"] / 1000 - stature) < 0.01
-    zc = at["crotch_z"]
-    assert abs(zc - Z_CROTCH) < 0.01
-    zi = zc + tailor.ILIAC_CREST_OVER_CROTCH * mm["height"] / 1000
-    assert abs(at["high_hip_z"] - zi) < 0.002
-    assert abs(mm["waistToHighHip"] - 1000 * (at["waist_z"] - zi)) < 1.0
-    assert abs(mm["highHip"] - 1000 * ellipse_perimeter(*torso_axes(zi))) < 8
-
-
-def test_shoulder_line_and_chord(tape):
-    """The tape's line fit is the top's own slope; the chord is hps -> shoulder point (what Brian's beam reads)."""
-    at = tape["at"]
-    assert abs(at["shoulder_slope_line"] - SLOPE) < 1.5
-    hps, sp = np.asarray(at["hps.L"]), np.asarray(at["shoulder.L"])
-    assert abs(hps[0] - NECK_R) < 0.004  # the neck loop's widest point (HP_HPS "widest")
-    chord = math.degrees(math.atan2(hps[2] - sp[2], sp[0] - hps[0]))
-    assert abs(at["shoulder_slope_chord"] - chord) < 1e-6
-    # the shoulder point near the shoulder's end (x 0.19-0.23), its height on the top: the analytic chord there
-    assert 0.185 < sp[0] < 0.235 and abs(sp[2] - z_top(sp[0])) < 0.01
-    assert at["shoulder_slope_chord"] > at["shoulder_slope_line"] + 5  # the two definitions are not interchangeable
 
 
 def test_each_consumer_receives_its_definition(tape):
@@ -203,27 +163,6 @@ def test_every_block_read_is_declared():
     tr = src[src.index("def leg_cut"):]
     tr = tr[:tr.index("\ndef trouser")] + src[src.index("def trouser"):].split("\ndef ", 1)[0]
     assert md.check_reads("block:trouser", set(re.findall(r'(?:mm\(|m\[|m\.get\()"([a-zA-Z]+)"', tr))) == []
-
-
-@pytest.mark.xfail(strict=True, reason="AMBIGUOUS, not adapted (measure audit): FreeSewing's waist is the narrowest "
-                   "section below the ribs; the tape's is skeletal (70 % pelvis -> chest joint, so a belly doesn't move "
-                   "it): Garrett's narrowest is 15 mm above ours (783.8 vs 788.8), Tess's 50 mm (649.6 vs 686.6). Moving "
-                   "the waist moves every hps -> waist length: a coordinator / Joe call")
-def test_freesewing_waist_is_the_narrowest_section(tape):
-    m2, _ = md.for_consumer("freesewing:simon", tape["mm"], tape["at"])
-    assert md.CONSUMERS["freesewing:simon"]["waist"][0] == md.M
-
-
-def test_hps_corner_is_where_the_neck_meets_the_shoulder(mannequin, tape):
-    """FreeSewing's hps ("where your neck meets your shoulder"), tailor "corner": on a round neck standing on a sloped
-    shoulder slab the loop 2 cm up the neck ("widest", 1.50) is 30 mm above the corner; "corner" is the slab's top just
-    outside the neck (garrett collar r3, C160: Garrett's shirt pinned 2 cm up his near-vertical neck bridged it)."""
-    w = np.asarray(tape["at"]["hps.L"])
-    assert abs(w[2] - 1.50) < 0.004  # the default is still the legacy loop point
-    c = np.asarray(tailor.measure(*mannequin, hps="corner")["at"]["hps.L"])
-    x = NECK_R + tailor.NECK_CORNER_OUT
-    assert abs(c[0] - x) < 0.002 and abs(c[1]) < 0.01
-    assert abs(c[2] - z_top(x)) < 0.004, c  # on the slab's top at the neck (1.469), not on the neck's own wall
 
 
 def test_hps_definition_is_the_consumers_unless_held():

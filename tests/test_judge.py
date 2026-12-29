@@ -1,6 +1,6 @@
 """judge.py's measures and readers on synthetic data (no Blender): uv reader orientation on a hand-made GLB, explicit
-back faces counted, measures zero against themselves, a planted blot found where it was put, the signed sharpness,
-the A/B controls. Run: uv run python tests/test_judge.py"""
+back faces counted, measures zero against themselves, a planted blot found where it was put, the A/B controls and
+region names. Run: uv run python tests/test_judge.py"""
 from __future__ import annotations
 
 import json
@@ -92,16 +92,6 @@ def test_blot_found_where_planted():
     assert c["spot"] > 1.0 and c["L50"] <= 0
 
 
-def test_sharp_is_signed():
-    from PIL import ImageFilter
-    a = np.asarray(_face(seed=4)).copy()
-    a[60:90, 50:110, :3] = (a[60:90, 50:110, :3] * 0.6).astype(np.uint8)  # a hard-edged decal (a lip sticker)
-    ref = Image.fromarray(a, "RGBA")
-    soft = ref.filter(ImageFilter.GaussianBlur(2))
-    assert judge_measures.compare(soft, ref)["sharp"] < -0.1
-    assert judge_measures.compare(ref, soft)["sharp"] > 0.1
-
-
 def test_review_controls():
     with tempfile.TemporaryDirectory() as td:
         p = Path(td) / "review.md"
@@ -110,7 +100,6 @@ def test_review_controls():
         assert r["controls_ok"] and r["votes"]["new"] == 1
         p.write_text("KEY APPLIED:\nmouth: NEW\nmouth_b: NEW\nmouth_c: NEW\nVERDICT: NEW\n")
         assert judge_ab.score_review(Path(td))["verdict"].startswith("REFUSED")
-
 
 
 # the 2026-11-14 ear review (ab2_d1_d4): every region named short; read through the key by hand, old 4, new 1
@@ -146,16 +135,6 @@ def test_review_ambiguous_name_refused():
     r = _apply("REGION ear near: X\nREGION nose_b: X\nREGION nose_c: X\n", key)
     assert r["verdict"].startswith("REFUSED") and "ambiguous" in r["verdict"], r
     assert set(r["unread"]) == {"ear, near side, from the front", "ear, near side, from the back"}
-
-
-def test_review_exact_names_as_before():
-    exact = "".join(f"REGION {n}: {v}\n" for n, v in zip(_EAR_KEY, "XXXXYXX"))
-    r = _apply(exact, _EAR_KEY)
-    assert r["verdict"] == "OLD" and r["votes"] == {"old": 4, "new": 1, "same": 0}
-    r = _apply(exact.replace("three-quarter: X", "three-quarter: SAME"), _EAR_KEY)
-    assert r["votes"] == {"old": 3, "new": 0, "same": 2} and r["verdict"] == "OLD"
-    r = _apply(exact.replace("from the front: X", "from the front: Y").replace("from its side: Y", "from its side: X"), _EAR_KEY)
-    assert r["votes"] == {"old": 1, "new": 4, "same": 0} and r["verdict"] == "NEW"
 
 
 if __name__ == "__main__":

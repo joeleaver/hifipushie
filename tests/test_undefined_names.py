@@ -3,12 +3,28 @@ blockin.ruler read `store` without importing it, so gnm_controls(ruler="a,b") fa
 deletion that leaves a name behind fails here too."""
 import ast
 import builtins
+import gc
 import symtable
 from pathlib import Path
 
-SRC = Path(__file__).parent.parent / "src" / "hifipushie"
+TESTS = Path(__file__).parent
+SRC = TESTS.parent / "src" / "hifipushie"
 # __conditional_annotations__: Python's own name in a module with annotated module-level names
 ALWAYS = set(dir(builtins)) | {"__file__", "__name__", "__doc__", "__spec__", "__package__", "__conditional_annotations__"}
+
+
+def trees(folder: Path, having: str = ""):
+    """(path, text, syntax tree) of each file whose text holds `having`, one at a time. No collector while it runs: a
+    tree has no cycles, and the collections its million nodes set off cost ten times the parse."""
+    was = gc.isenabled()
+    gc.disable()
+    try:
+        for p in sorted(folder.glob("*.py")):
+            if having in (text := p.read_text()):
+                yield p, text, ast.parse(text)
+    finally:
+        if was:
+            gc.enable()
 
 
 def bound(tree: ast.Module) -> set:
@@ -26,22 +42,23 @@ def bound(tree: ast.Module) -> set:
                 have.add(n.target.id)
             elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
                 have.add(n.id)
-    for n in ast.walk(tree):  # a function that declares a name global and assigns it binds it too
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+    nodes = list(ast.walk(tree))
+    for n in nodes if any(isinstance(x, ast.Global) for x in nodes) else []:
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):  # a function that assigns a global binds it too
             g = {x for s in ast.walk(n) if isinstance(s, ast.Global) for x in s.names}
             have |= {x.id for x in ast.walk(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store) and x.id in g}
     return have
 
 
-def unbound(src: str, name: str = "<module>") -> list:
-    tree = ast.parse(src)
+def unbound(src: str, name: str = "<module>", tree: ast.Module | None = None) -> list:
+    tree = tree or ast.parse(src)
     if any(isinstance(n, ast.ImportFrom) and any(a.name == "*" for a in n.names) for n in tree.body):
         return []  # (a star import binds names this cannot see)
     have, missing = bound(tree), set()
 
     def walk(tb):
-        for s in tb.get_symbols():
-            if not s.is_referenced() or s.get_name() in have:
+        for s in (tb.lookup(n) for n in tb.get_identifiers() if n not in have):
+            if not s.is_referenced():
                 continue
             if tb.get_type() == "module":
                 if not s.is_assigned() and not s.is_imported():
@@ -63,7 +80,7 @@ def test_the_check_sees_a_name_read_but_never_bound():
 
 
 def test_no_module_reads_a_name_it_never_binds():
-    bad = {p.name: names for p in sorted(SRC.glob("*.py")) if (names := unbound(p.read_text(), p.name))}
+    bad = {p.name: names for p, s, t in trees(SRC) if (names := unbound(s, p.name, t))}
     assert not bad, f"read as globals but never bound in their module: {bad}"
 
 
@@ -71,7 +88,7 @@ def test_no_test_file_reads_a_name_it_never_binds():
     """The tests too: most slow tests never run in the fast suite, so a name a move left behind in one is only found
     when someone runs it (test_exported_squint_matches_fit read likeness_render inside a nested function whose
     import the rewrite had not added; it is skipped without its environment, so nothing ever said)."""
-    bad = {p.name: names for p in sorted(Path(__file__).parent.glob("*.py")) if (names := unbound(p.read_text(), p.name))}
+    bad = {p.name: names for p, s, t in trees(TESTS) if (names := unbound(s, p.name, t))}
     assert not bad, f"read as globals but never bound in their test file: {bad}"
 
 
@@ -79,8 +96,8 @@ def test_no_function_deletes_a_name_it_never_binds():
     """`del name` of a local the function does not bind is an UnboundLocalError when the line runs (onemesh_head._carried
     imported retopo and ended with `del retopo`; a caller rewrite dropped the import and kept the del)."""
     bad = []
-    for p in sorted(SRC.glob("*.py")):
-        for f in ast.walk(ast.parse(p.read_text())):
+    for p, _, tree in trees(SRC, "del "):
+        for f in ast.walk(tree):
             if not isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             dels = [x for x in ast.walk(f) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Del)]

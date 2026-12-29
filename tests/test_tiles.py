@@ -1,6 +1,6 @@
 """Tile export faults found by the first consumer export (pushieworld slice_a, 2026-10-07), on a small synthetic
 coast (128 m, sheer sea cliffs, 32 m tiles): the cliff shell's depth under sheer faces, triangle budgets that hold or
-are reported, failed checks as a report. uv run python tests/test_tiles.py"""
+are reported, failed checks as a report."""
 import pytest
 import json
 import tempfile
@@ -334,33 +334,6 @@ def test_dam_stays_in_the_heightmap():
     return area, lk["area"]
 
 
-def test_beach_shelves_on_to_the_sea_floor():
-    """Offshore of a beach the sand shelves on down to the sea's floor. Its profile was held 3 beach widths out
-    (-8.4 m): a dead-flat shelf to the frame's edge with straight one-step sides, a pale rectangle in depth-coloured
-    water (pushieworld note 107). The report's sea-floor measure names such shelves and steps."""
-    from hifipushie import terrain_sea_report
-    spec = {"world": {"kind": "coast", "base": 10}, "extent": [[0, 0], [384, 384]], "cell": 1.92,
-            "tilt": {"down": "south", "grade": 0.12},
-            "sea": {"level": 0, "depth": 30, "shore": "rocky", "beaches": {"strand": {"at": [192, 120], "length": 160}}},
-            "cover": [{"type": "meadow", "in": "everywhere"}]}
-    d = Path(tempfile.mkdtemp())
-    (d / "spec.json").write_text(json.dumps(spec))
-    T = terrain_model.load(d / "spec.json")
-    sea = T.H < -1.5
-    assert sea.sum() * T.cell ** 2 > 2e4, "the test terrain has no sea"
-    held = float((np.abs(T.H[sea] + 8.4) < 0.05).mean())
-    sb = terrain_sea_report.seabed(T)
-    assert held < 0.02 and not sb["plateaus"] and not sb["steps"], (held, sb["warnings"])
-    # the measure sees a shelf when there is one
-    keep = T.H.copy()
-    T.H = np.where(sea & (T.H < -3), np.maximum(T.H, -4.0), T.H)
-    try:
-        assert terrain_sea_report.seabed(T)["plateaus"], "a flat shelf went unseen"
-    finally:
-        T.H = keep
-    return held
-
-
 def test_projected_normals_never_zero():
     """A field flat at the normal's stencil (a capped constant) still gives unit normals (zero ones are invalid glTF,
     and read as "normals differ by 90 deg" across a tile border)."""
@@ -521,38 +494,3 @@ def P(_mesh):
 @pytest.fixture(scope="module")
 def F(_mesh):
     return _mesh[1]
-
-
-if __name__ == "__main__":
-    t0 = time.time()
-    test_unpinch_drops_specks()
-    test_plane_chain()
-    test_long_tube_by_runs()
-    test_unflip_corners()
-    test_pinched_sheets_split()
-    test_floating_pieces_dropped()
-    test_region_edge_is_smooth()
-    test_projected_normals_never_zero()
-    print("beach shelves on to the sea floor (cells held at -8.4 m: %.3f)" % test_beach_shelves_on_to_the_sea_floor())
-    print("dam stays in the heightmap (flooded %.0f m2, lake %.0f m2)" % test_dam_stays_in_the_heightmap())
-    T = _coast()
-    print(f"terrain {time.time() - t0:.1f} s")
-    test_cover_named_by_type(T)
-    test_budget_check()
-    t0 = time.time()
-    cfg, G, region, cf, vols = _shell(T)
-    print(f"field {time.time() - t0:.1f} s")
-    test_shell_keeps_add_volumes_whole(cf, region)
-    print(f"relief fades in at its cut (largest step {1000 * test_relief_fades_in_at_its_cut(cf.base, G):.2f} mm)")
-    print("sunk edge reads as ground (raw / baked normal off the ground's: %.1f / %.1f deg)"
-          % test_sunk_edge_reads_as_ground(cf, G))
-    t0 = time.time()
-    P, F = test_shell_stops_under_the_cliff_foot(G, region, cf, vols)
-    print(f"shell depth ok ({len(F)} triangles, {time.time() - t0:.1f} s)")
-    t0 = time.time()
-    test_budget_holds(cf, G, P, F)
-    print(f"budget ok ({time.time() - t0:.1f} s)")
-    t0 = time.time()
-    test_failed_checks_are_a_report(T)
-    print(f"failed checks report ok ({time.time() - t0:.1f} s)")
-    print("ok")

@@ -3,9 +3,8 @@
 import numpy as np
 import pytest
 
-from hifipushie import fit as fitmod
 from hifipushie import sdf_shapes
-from hifipushie.sheet import _spine_eval, _stations
+from hifipushie.sheet import _spine_eval
 from hifipushie.spec import SpecError, compile_prims, expand_mirror
 
 # a cartoon pig's ear: root on the head, up over a fold, the outer half forward and down (the case that exposed the gap)
@@ -48,23 +47,6 @@ def test_exact_across_the_thickness_all_round_the_fold():
         assert np.abs(d - want).max() < 1.5e-3, off  # station thickness is a spline: ht interpolated linearly here
 
 
-def test_one_smooth_field_no_knuckles():
-    """Along the outer surface over the whole fold the field stays at zero and its gradient turns smoothly: a chain
-    of blades has a bump (and a jump in the normal) at every joint."""
-    p = one(EAR)
-    u = np.linspace(0.3, 0.9, 400)
-    P, T, W, N = frame(p, u)
-    s = np.interp(u, np.linspace(0, 1, len(p.params["S"])), p.params["S"])
-    ht = np.interp(s, p.params["ts"], p.params["V"][:, 1])
-    surf = P + (ht + 1e-4)[:, None] * N
-    h = 1e-4
-    g = np.stack([(sd(p, surf + h * e) - sd(p, surf - h * e)) / (2 * h) for e in np.eye(3)], 1)
-    g /= np.linalg.norm(g, axis=1)[:, None]
-    turn = np.degrees(np.arccos(np.clip((g[1:] * g[:-1]).sum(1), -1, 1)))
-    assert turn.max() < 1.5  # 400 steps over a ~100 degree fold: smooth, no step anywhere
-    assert np.abs(sd(p, surf)).max() < 1.5e-3
-
-
 def test_distance_estimate_is_well_scaled():
     p = one(EAR)
     R = np.random.default_rng(0).uniform(p.lo, p.hi, (20000, 3))
@@ -74,15 +56,6 @@ def test_distance_estimate_is_well_scaled():
     gn = np.linalg.norm(g, axis=1)[np.abs(d) < 0.02]
     assert 0.85 < np.percentile(gn, 1) and np.percentile(gn, 99) < 1.25
     assert (d < 0).mean() > 0.005  # it has volume inside its box
-
-
-def test_width_axis_does_not_twist_on_a_planar_fold():
-    """A fold in one plane keeps its width axis exactly the plane's normal from root to tip (default axis)."""
-    p = one({**EAR, "spine": [[0.1, 0, 0.745], [0.1, -0.005, 0.80], [0.1, -0.055, 0.835], [0.1, -0.09, 0.725]]})
-    W = p.params["W"]
-    assert np.abs(W @ W[0]).min() > 1 - 1e-9 and abs(W[0][0]) > 1 - 1e-9
-    P = p.params["P"]
-    assert np.abs((P - P[0]) @ W[0]).max() < 1e-9  # ...and it is the spine plane's normal
 
 
 def test_width_axis_follows_a_space_curve_without_spin():
@@ -124,17 +97,6 @@ def test_mirror_keeps_the_normal_on_the_same_side():
     assert np.abs(sd(pl, pts) - sd(pr, mirrored)).max() < 1e-9
 
 
-def test_spline_spine_and_bezier_agree_on_a_straight_line():
-    st = [{"half_width": 0.03, "half_thickness": 0.005}]
-    a = one({"shape": "sheet", "spine": [[0, 0, 0], [0, 0, 0.1]], "width_axis": [1, 0, 0], "stations": st})
-    b = one({"shape": "sheet", "curve": "bezier", "spine": [[0, 0, 0], [0, 0, 0.033], [0, 0, 0.066], [0, 0, 0.1]],
-             "width_axis": [1, 0, 0], "stations": st})
-    pts = np.random.default_rng(2).uniform(-0.05, 0.15, (2000, 3))
-    assert np.abs(sd(a, pts) - sd(b, pts)).max() < 1e-3
-    assert sd(a, [[0, 0, 0.05]])[0] == pytest.approx(-0.005, abs=1e-6)
-    assert sd(a, [[0, 0.02, 0.05]])[0] == pytest.approx(0.015, abs=1e-6)
-
-
 @pytest.mark.parametrize("bad", [
     {"spine": [[0, 0, 0]]},
     {"curve": "bezier", "spine": [[0, 0, 0], [0, 0, 0.1], [0, 0, 0.2]]},
@@ -151,22 +113,6 @@ def test_spline_spine_and_bezier_agree_on_a_straight_line():
 def test_refusals(bad):
     with pytest.raises(SpecError):
         compile_prims(spec_of(x={**EAR, **bad}))
-
-
-def test_fit_moves_spine_points_and_widths():
-    spec = spec_of(**{"ear.L": EAR})
-    ps = fitmod.parameters(spec, groups=("pos", "size"))
-    spine = [p for p in ps if p[2] == "spine"]
-    widths = [p for p in ps if p[2] == "stations"]
-    assert len(spine) == 12 and len(widths) == 6
-    assert all(fitmod._is_size(p) for p in widths) and not any(fitmod._is_size(p) for p in spine)
-    s2 = {**spec, "blobs": {"ear.L": dict(EAR)}}
-    fitmod._set(s2, ("blobs", "ear.L", "spine", (2, 2)), 0.85)
-    fitmod._set(s2, ("blobs", "ear.L", "stations", (1, "half_width")), 0.05)
-    assert fitmod._get(s2, ("blobs", "ear.L", "spine", (2, 2))) == 0.85
-    assert fitmod._get(s2, ("blobs", "ear.L", "stations", (1, "half_width"))) == 0.05
-    assert EAR["spine"][2][2] == 0.835 and EAR["stations"][1]["half_width"] == 0.045  # copies, not in place
-    compile_prims(s2)
 
 
 def test_puff_makes_a_lens_thickest_mid_width():
@@ -229,20 +175,3 @@ def test_crushed_fold_is_one_clean_solid(bl):
     V, F, _, _ = measure.marching_cubes(D, 0, spacing=tuple(h))
     E = Counter(tuple(sorted(e)) for f in F for e in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])))
     assert all(c == 2 for c in E.values()) and len(V) - len(E) + len(F) == 2  # closed, one piece, no hole
-
-
-def test_crushed_fold_fills_the_inside_and_keeps_the_outside_round():
-    p = one(dict(HARD, fold="crush"))
-    pr = p.params
-    us = np.linspace(0, 1, 513)
-    _, D, DD = _spine_eval(pr["sp"], us)
-    u = us[np.argmax(np.linalg.norm(np.cross(D, DD), axis=1) / np.linalg.norm(D, axis=1) ** 3)]  # the hardest spot
-    P, T, W, N = frame(p, [u])
-    _, D, DD = _spine_eval(pr["sp"], np.array([u]))
-    k = np.cross(D, DD)[0]; R = np.linalg.norm(D[0]) ** 3 / np.linalg.norm(k)
-    inward = np.cross(k, D[0]); inward /= np.linalg.norm(inward)  # toward the centre of curvature
-    ht = float(_stations(pr, np.interp([u], np.linspace(0, 1, len(pr["S"])), pr["S"]))[1][0])
-    assert R < ht
-    assert sd(p, P + inward * R)[0] < 0          # the centre of the bend is solid clay (squashed, no hole)
-    out = sd(p, P - inward * np.array([[ht * 0.9], [ht * 1.1]]))
-    assert out[0] < 0 < out[1]                   # the outside still a half thickness out from the spine

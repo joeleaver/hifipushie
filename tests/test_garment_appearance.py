@@ -66,47 +66,6 @@ def test_print_runs_on_the_grain(grain):
     assert on[line].mean() > 0.95 and np.ptp(along[line]) > 0.1
 
 
-def test_stitches_follow_the_seam_not_the_free_edges():
-    d = _drape()
-    plan = {"c": {"variation": {"amount": 0.0}, "stitch": {"edges": "seams", "colour": [255, 0, 0], "offset_mm": 4}}}
-    tex = ga.bake(d, {"A": "c", "B": "c"}, CL, plan, {"A": 90, "B": 90}, 1024)
-    r, c, P = _pattern_xy(tex, d, "A")
-    red = (tex["base"][r, c, 0].astype(int) - tex["base"][r, c, 2]) > 25
-    assert red.sum() > 50
-    x, y = P[red, 0], P[red, 1]
-    assert np.all(np.abs(x - (0.2 - 0.004)) < 0.0015)  # 4 mm inside the sewn (right) edge, nowhere else
-    assert np.ptp(y) > 0.25  # all the way along it
-    # the stitches are dashes: along the seam, texels on the line are part stitch, part cloth
-    online = np.abs(P[:, 0] - 0.196) < 0.0003
-    assert 0.4 < red[online].mean() < 0.9
-    plan["c"]["stitch"]["edges"] = "hems"
-    tex = ga.bake(d, {"A": "c", "B": "c"}, CL, plan, {"A": 90, "B": 90}, 1024)
-    r, c, P = _pattern_xy(tex, d, "A")
-    red = (tex["base"][r, c, 0].astype(int) - tex["base"][r, c, 2]) > 25
-    mid = (P[:, 1] > 0.02) & (P[:, 1] < 0.28)  # (away from the corners, where the top / bottom hems cross x = 0.196)
-    assert red.any() and not np.any(np.abs(P[red & mid, 0] - 0.196) < 0.0015)  # hems only: the seam side stays clean
-    assert np.any(np.abs(P[red & mid, 0] - 0.004) < 0.0015)  # the free left edge is stitched
-
-
-def test_wear_only_where_the_plan_says():
-    d = _drape()
-    body = d["V"] + np.array([0.0, 0.005, 0.0])  # touching everywhere
-    rb = [{"name": "mixamorig:LeftForeArm", "head": [0.1, 0.0, 0.15]}, {"name": "mixamorig:LeftLeg", "head": [0.3, 0.0, 0.15]}]
-    w = ga.high_point_wear(d, body, rb, ["elbows"])
-    near = np.linalg.norm(d["V"] - [0.1, 0.0, 0.15], axis=1) < 0.03
-    assert w[near].min() > 0.5 and w[d["piece"] == 1].max() < 0.2  # the elbow (on A), not the knee (on B)
-    assert not ga.high_point_wear(d, body, rb, []).any()
-    cl = {"a": {"colour": [120, 60, 40]}, "b": {"colour": [120, 60, 40]}}
-    q = {"variation": {"amount": 0.0}, "stitch": {"edges": "none"}, "edges": 0.0}
-    plan = {"a": dict(q, wear=1.0, why="t", where=["elbows"]), "b": dict(q, wear=0.0)}
-    tex = ga.bake(d, {"A": "a", "B": "b"}, cl, plan, {"A": 90, "B": 90}, 256, {"a": w})
-    new = ga.bake(d, {"A": "a", "B": "b"}, cl, {"a": dict(q), "b": dict(q)}, {"A": 90, "B": 90}, 256)
-    diff = np.abs(tex["base"][..., :3].astype(int) - new["base"][..., :3]).sum(2)
-    assert diff[tex["pid"] == 1].max() == 0  # B: no wear planned, untouched
-    assert diff[tex["pid"] == 0].max() > 10  # A: worn at the elbow
-    assert (diff[tex["pid"] == 0] > 3).mean() < 0.5  # and only there
-
-
 def test_plan_check_and_fray():
     assert any("why" in b for b in ga.check_plan({"c": {"wear": 0.3}}, ["c"]))
     assert any("unknown" in b for b in ga.check_plan({"c": {"colur": 1}}, ["c"]))

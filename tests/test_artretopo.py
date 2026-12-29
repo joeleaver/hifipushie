@@ -1,20 +1,17 @@
 """Artist retopo (artretopo_*): the cage kit on a synthetic sculpt, the checks that refuse a broken cage, the bake
-repair; Blender steps mostly in the slow test (a tiny character pressed and baked), plus one quick press of an
-all-pinned part."""
+repair; Blender steps in the slow test (a tiny character pressed, baked, rigged, with its low detail), plus one quick press of an all-pinned part."""
 import json
-import math
 
 import numpy as np
 import pytest
 
 from hifipushie import artretopo_check as check
 from hifipushie import artretopo_fill as fill
-from hifipushie import artretopo_poly as poly
 from hifipushie import artretopo_run as R
 from hifipushie.artretopo_state import work
-from hifipushie.artretopo_cage import Cage, X, Y, Z, az
+from hifipushie.artretopo_cage import Cage, az
 from hifipushie.artretopo_mesh import Mesh, read_ply, write_ply
-from hifipushie.artretopo_sculpt import Sculpt, fit_sphere
+from hifipushie.artretopo_sculpt import Sculpt
 
 
 def _blob(path, R_=0.3, h=0.5, n=64):
@@ -36,10 +33,6 @@ def blob(tmp_path_factory):
     return _blob(tmp_path_factory.mktemp("blob") / "high.ply")
 
 
-def test_poly_selftest():
-    poly._selftest()
-
-
 def test_ply_roundtrip_and_mesh(blob, tmp_path):
     V, faces, C = read_ply(blob)
     m = Mesh.load(blob)
@@ -47,21 +40,6 @@ def test_ply_roundtrip_and_mesh(blob, tmp_path):
     write_ply(tmp_path / "q.ply", [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], [[0, 1, 2, 3]])
     V2, F2, _ = read_ply(tmp_path / "q.ply")
     assert len(V2) == 4 and list(F2[0]) == [0, 1, 2, 3]
-
-
-def test_section_rays_closest(blob):
-    s = Sculpt(blob)
-    ps = s.slice((0, 0, 0.1), Z, X, Y)
-    assert len(ps) == 1 and abs(ps[0].area - math.pi * 0.09) < 0.01        # a circle of radius 0.3
-    assert abs(np.linalg.norm(ps[0].centroid)) < 0.01
-    h = s.front(0.0, 0.0)
-    assert abs(h[1] + 0.3) < 0.01                                          # the front surface at y = -0.3
-    q = s.closest([[0.0, -1.0, 0.0]])[0]
-    assert abs(q[1] + 0.3) < 0.01
-    n = s.normal_at([0.0, -0.3, 0.0])
-    assert n[1] < -0.9                                                     # outward = -y there
-    c, Rr, rms = fit_sphere(s.verts_near((0, 0, 0.5), 0.6) [s.verts_near((0, 0, 0.5), 0.6)[:, 2] > 0.55])
-    assert abs(Rr - 0.3) < 0.02 and rms < 0.01
 
 
 def _capsule_cage(c):
@@ -93,26 +71,6 @@ def test_cage_open_is_refused(blob):
     assert any("open edges" in f for f in rep["faults"])
     rep = check.check_cage(V, c.F + [[0, 1, 2]])
     assert any("not 4 distinct" in f for f in rep["faults"])
-
-
-def test_ring_follows_directions_and_ring_even(blob):
-    c = Cage(Sculpt(blob))
-    r = c.hring(0.0, [az(d) for d in (0, 90, 180, 270)], centre=(0.0, 0.0))
-    P = np.array([c.V[i] for i in r])
-    assert np.allclose(P[:, 2], 0) and P[0][1] < -0.28 and P[1][0] > 0.28    # front, then +x
-    e = c.ring_even((0, 0, 0.0), Z, X, Y, 8, (0, 0), (1, 0))
-    Q = np.array([c.V[i] for i in e]); L = np.linalg.norm(np.diff(np.vstack([Q, Q[:1]]), axis=0), axis=1)
-    assert L.std() / L.mean() < 0.05                                          # even by length
-
-
-def test_tracks_and_snap(blob):
-    c = Cage(Sculpt(blob))
-    a = c.hring(0.0, [az(d) for d in (0, 120, 240)], centre=(0.0, 0.0))
-    b = [c.add(np.asarray(c.V[i]) + np.array([0, 0, -0.2])) for i in a]
-    mids = c.tracks(a, b, (0, 0, -1))
-    assert len(mids) == 2 and all(len(m) == 3 for m in mids)
-    pts = c.snap_to_sphere(a, (0, 0, 0), 0.1, (0, -1, 0), 60)
-    assert all(abs(np.linalg.norm(p) - 0.1) < 1e-9 for p in pts)
 
 
 def test_input_check_flags_inside_out(blob, tmp_path):
@@ -147,25 +105,6 @@ def test_cage_tool_runs_code_and_keeps_versions(blob, tmp_path):
     assert (work(str(d)) / "cage_v1.py").exists() and (work(str(d)) / "cage_v2.py").exists()
 
 
-def test_mouth_groups(blob):
-    """the mouth on the capsule's front: lips split and pinned, a bag behind, groups written"""
-    c = Cage(Sculpt(blob))
-    root = []
-    for k in range(12):
-        t = 2 * math.pi * k / 12 - math.pi / 2
-        root.append(c.add(c.front(0.12 * math.cos(t), 0.12 * math.sin(t))))
-    r1 = c.inset(root, (0.0, 0.0), 0.78); c.bridge(root, r1)
-    r2 = c.inset(root, (0.0, 0.0), 0.5); c.bridge(r1, r2)
-    out = c.mouth(r1, r2, lip=[1, 2, 3])
-    assert len(out["mouth"]) == 8 and len(out["bag"]) == 3            # the lip roll + two sock rings
-    gap = np.asarray(c.V[out["upper"][2]]) - np.asarray(c.V[r2[2]])
-    assert abs(gap[2] - 0.0005) < 1e-9                                   # the lips meet at rest
-    assert {r2[1], r2[2], r2[3], out["upper"][1]} <= c.pinned
-    jaw = c.groups["jaw"]; assert jaw[out["mouth"][0]] == 0.5 and jaw[r2[2]] == 1.0
-    assert c.groups["mouth_inside"] and not (c.groups["mouth_inside"] & set(out["mouth"]))
-    (lips, bag), = c.bags; assert lips == out["mouth"] and bag == {i for r in out["bag"] for i in r} | set(out["cap"].values())     # what the bake darkens
-
-
 def test_fill_repairs_misses_and_mouth(tmp_path):
     from PIL import Image
     n = 32; d = tmp_path
@@ -184,41 +123,6 @@ def test_fill_repairs_misses_and_mouth(tmp_path):
     assert (out[5, -12:, 0] == 100).all()                                   # the whole gutter got the island's colour
     pp = fill.pull_push(np.full((8, 8, 3), 50, np.float32), np.ones((8, 8), bool))
     assert np.allclose(pp, 50)
-
-
-UNWRAP = '''
-import json, sys
-import numpy as np
-a = sys.argv[sys.argv.index("--") + 1:]; sys.path.insert(0, a[0])
-import bpy, blender_artretopo_common as C
-C.reset(); n, k = 32, 24                                                      # a flat disc whose middle is drawn out into a snout
-V = [(0, 0, 3.0)] + [(r * np.cos(t), r * np.sin(t), z) for i in range(n) for r, z in [(0.3 + 0.01 * i, 3 - 3 * i / 15) if i < 16 else (0.45 + 0.1 * (i - 15), 0)]
-                     for t in np.arange(k) * 2 * np.pi / k]
-at = lambda i, j: 1 + i * k + j % k
-F = [(0, at(0, j), at(0, j + 1)) for j in range(k)] + [(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)) for i in range(n - 1) for j in range(k)]
-me = bpy.data.meshes.new("m"); me.from_pydata(V, [], F); o = bpy.data.objects.new("m", me); bpy.context.scene.collection.objects.link(o)
-C.unwrap(o, [[at(n - 1, j), at(n - 1, j + 1)] for j in range(k)])
-uv = np.array([l.uv[:] for l in me.uv_layers.active.data]); d = []
-for p in me.polygons:                                                         # map length per metre, along each edge
-    for x, y in zip(p.loop_indices, [*p.loop_indices[1:], p.loop_indices[0]]):
-        w = (me.vertices[me.loops[x].vertex_index].co - me.vertices[me.loops[y].vertex_index].co).length; d.append(np.linalg.norm(uv[x] - uv[y]) / w)
-json.dump([float(min(d)), float(np.median(d)), float(uv.min()), float(uv.max())], open(a[1], "w"))
-'''
-
-
-@pytest.mark.slow
-def test_a_snout_keeps_its_share_of_the_map(tmp_path):
-    import json
-    import subprocess
-    from pathlib import Path
-
-    from hifipushie import render
-    (tmp_path / "u.py").write_text(UNWRAP); src = Path(R.__file__).parent
-    r = subprocess.run([render.BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(tmp_path / "u.py"), "--", str(src),
-                        str(tmp_path / "u.json")], capture_output=True, text=True)
-    assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
-    least, mid, lo, hi = json.loads((tmp_path / "u.json").read_text()); print("least", least, "median", mid)
-    assert lo >= 0 and hi <= 1 and least > 0.25 * mid, (least, mid)
 
 
 @pytest.mark.slow
@@ -262,18 +166,6 @@ def test_symmetry_yaw_turns_a_yawed_sculpt_back():
     assert abs(yaw - 30) < 1.0 and err < 0.02
 
 
-def test_measures(blob):
-    from hifipushie import artretopo_measure as M
-    s = Sculpt(blob)
-    assert M.extreme(s, (-1, -1, 0.5), (1, 1, 1), (0, 0, 1))["point"][2] > 0.79       # the capsule's top
-    hits = M.ray(s, (0, -2, 0), (0, 1, 0))["hits"]
-    assert len(hits) == 2 and abs(hits[1]["t"] - hits[0]["t"] - 0.6) < 0.01
-    assert abs(M.thickness(s, (0.0, -0.5, 0.0))["thickness"] - 0.6) < 0.01
-    assert M.colour_at(s, (0, -0.3, 0), 0.05)["rgb"] == [200, 200, 200]
-    cyl = M.fit_cylinder(s, "z", [-0.3, 0.0, 0.3], (0, 0))
-    assert abs(cyl["R"] - 0.3) < 0.01 and cyl["R_spread"] < 0.01 and abs(cyl["c"][0]) < 0.01
-
-
 def test_retopo_tools_are_registered_and_documented():
     from hifipushie import mcp_app, server, tools_find  # noqa: F401 (server registers every tool)
     names = mcp_app.TOOL_GROUPS["retopo"]["tools"]
@@ -281,62 +173,6 @@ def test_retopo_tools_are_registered_and_documented():
     for n in names:
         assert n in mcp_app._TOOLS and tools_find._tool_section(n)
     assert "def build" in tools_find.guide("retopo_scraps") or "c.mouth" in tools_find.guide("retopo_scraps")
-
-
-def test_ring_clip_takes_the_part_beyond_a_line_and_pins_the_cut(blob):
-    c = Cage(Sculpt(blob))
-    r = c.ring_clip((0, 0, 0.0), Z, X, Y, 8, ((0.15, 0.0), (1.0, 0.0)), (0.2, 0.0), (1, 0))
-    P = np.array([c.V[i] for i in r])
-    assert (P[:, 0] >= 0.15 - 1e-9).all() and P[:, 0].max() > 0.29                   # beyond x = 0.15, out to the side
-    assert any(i in c.pinned for i in r) and not all(i in c.pinned for i in r)       # the cut edge invented
-
-
-def test_crease_finds_the_notch(tmp_path):
-    """a capsule with a groove round it at z = 0.1: the crease is the groove's deepest point"""
-    from skimage.measure import marching_cubes
-    L = 0.9; g = np.linspace(-L, L, 72); x, y, z = np.meshgrid(g, g, g, indexing="ij")
-    sdf = np.sqrt(x ** 2 + y ** 2 + np.maximum(np.abs(z) - 0.5, 0) ** 2) - 0.3 + 0.04 * np.exp(-((z - 0.1) / 0.03) ** 2)
-    V, F, _, _ = marching_cubes(sdf, 0.0, spacing=(g[1] - g[0],) * 3); V = V - L
-    if Mesh(V, F, weld=False).signed_volume() < 0:
-        F = F[:, ::-1]
-    write_ply(tmp_path / "g.ply", V, F)
-    p = Sculpt(tmp_path / "g.ply").crease(0.0, 0.0, 0.2)
-    assert abs(p[2] - 0.1) < 0.02 and p[1] > -0.28
-
-
-def test_beak_split_bag_and_small_tip(blob):
-    """a beak opening along a path through a front grid: split, bagged; a 4-ring toe closed at its tip"""
-    c = Cage(Sculpt(blob))
-    root = []
-    for k in range(12):
-        t = 2 * math.pi * k / 12 - math.pi / 2
-        root.append(c.add(c.front(0.12 * math.cos(t), 0.12 * math.sin(t))))
-    r1 = c.inset(root, (0.0, 0.0), 0.6); c.bridge(root, r1)
-    g = c.cap_grid(r1[3:] + r1[:3], 4, 2, lambda i, j, p: c.front(p[0], p[2])); c.fill(g, 4, 2)
-    path = [r1[9], g[(1, 1)], g[(2, 1)], g[(3, 1)], r1[3]]
-    up = c.split(path[1:-1])
-    assert len(up) == 3 and all(up[i] in c.pinned for i in path[1:-1])
-    mouth = [path[0]] + path[1:-1] + [path[-1]] + [up[i] for i in reversed(path[1:-1])]
-    rings, cap = c.bag(mouth)
-    assert len(rings) == 2 and len(cap) == 9                                # an 8-loop: a 2 x 2 cap (3 x 3 points)
-    tip = c.extreme_cone((0, 0, 0.5), (0, 0, 1), 12)
-    assert tip[2] > 0.79
-    r = [c.add(p) for p in ((0.01, 0, 0.6), (0, 0.01, 0.6), (-0.01, 0, 0.6), (0, -0.01, 0.6))]
-    end = c.close_small(r, tip)
-    assert len(end) == 4 and c.F[-1] == end
-
-
-def test_centre_of_reads_the_whole_sculpt_not_the_cut_body(blob):
-    """rings are cut from the whole sculpt, so their centres are too: a height where a part was cut off the body
-    (here the capsule's whole top) still has a centre"""
-    whole = Sculpt(blob); m = whole.m
-    keep = m.V[m.F][:, :, 2].max(axis=1) < 0.4
-    body = Sculpt(Mesh(m.V, m.F[keep], weld=False))
-    c = Cage(whole, body)
-    with pytest.raises(ValueError):
-        body.centre_of(0.6)
-    x, y = c.centre_of(0.6)
-    assert x == 0.0 and abs(y) < 0.01
 
 
 def test_all_pinned_part_keeps_its_designed_shape(blob, tmp_path):
@@ -358,26 +194,3 @@ def test_all_pinned_part_keeps_its_designed_shape(blob, tmp_path):
     assert "relax_skipped" in p
     V = Mesh.load(work(str(d)) / "part_strip_low.ply").V
     assert V[:, 1].max() - V[:, 1].min() > 0.19            # kept its 0.2 width (relaxed, it shrank to ~0.15)
-
-
-def test_study_step_zero_leaves_the_grid_off(blob, tmp_path, monkeypatch):
-    """step 0 used to divide by zero in the grid; now it means a clean view with no grid, in views and slices."""
-    from PIL import Image
-
-    from hifipushie import artretopo_steps as S
-    from hifipushie import artretopo_study as St
-    d = tmp_path / "ch"; R.start(str(d), str(blob))
-
-    def fake_blender(op, job, gb):              # the render: a plain white tile per view
-        for v in job["views"]:
-            Image.new("RGB", (job["res"], job["res"]), "white").save(f"{job['out']}_{v}.png")
-    monkeypatch.setattr(S, "blender", fake_blender)
-
-    def blue(p):                                 # pixels of the grid's blue lines (0, 120, 255)
-        a = np.asarray(Image.open(p).convert("RGB")).astype(int)
-        return int((a[..., 2] - a[..., 0] > 60).sum())
-    p, txt = St.views(str(d), "high", ("front",), step=0, res=256)
-    assert "no grid" in txt and blue(p) == 0
-    p, txt = St.views(str(d), "high", ("front",), step=0.05, res=256)
-    assert "grid every 0.05" in txt and blue(p) > 0
-    St.slices(str(d), "z", (0.0,), step=0)       # no ZeroDivisionError

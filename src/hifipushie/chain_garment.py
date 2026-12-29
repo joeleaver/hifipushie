@@ -11,7 +11,7 @@ torso. A closure between two pieces is the FRONT. A role the core can't build is
 
 THE ORDER (R3c, C399; each from a visible fault, C259-C262): ONE sequence for every garment, read from what holds what
 (chain_holds.read): stiff parts first, in Holds' order, each resting on what is under it; soft parts hang from them,
-never the reverse. run() branches on no worn state and no role (tests/test_chain_one_build.py reads its source).
+never the reverse. run() branches on no worn state and no role.
 THE STATE (T7 C287, R1 C391, R3c C399; chain_plan.py, closure_ties.py): the worn state is only which closure pairs are
 tied (step 2's ties): any set, none included. A tied pair is held a layer apart (a zip's teeth edge to edge); an edge
 neither sewn nor tied is FREE: its own lengths and the body as a floor, nothing else (an open front's edges lie where

@@ -1,5 +1,5 @@
-"""Matched views (matched.py) and join reports (joins.py): the concept mask, the camera's frame, a fitted camera
-recovering a known one, the mirror flag, same-box tiles the review gate accepts, a planted stalk found.
+"""Matched views (matched.py) and join reports (joins.py): the camera's frame, a fitted camera
+recovering a known one and handed to look, a planted stalk found.
 
 Run: uv run python tests/test_matched.py   (or pytest)."""
 
@@ -14,9 +14,9 @@ _TMP = tempfile.mkdtemp(prefix="hp-matched-")
 os.environ["HIFIPUSHIE_HOME"] = _TMP  # before hifipushie.store reads it
 
 import numpy as np  # noqa: E402
-from PIL import Image, ImageDraw  # noqa: E402
+from PIL import Image  # noqa: E402
 
-from hifipushie import joins, matched, reviewgate, store  # noqa: E402
+from hifipushie import joins, matched, store  # noqa: E402
 
 store.HOME = Path(_TMP)
 
@@ -52,32 +52,6 @@ def _concept(name: str, cam: dict) -> Path:
     return p
 
 
-def test_mask_skips_a_soft_shadow_keeps_grey_inside():
-    W = H = 200
-    im = Image.new("RGB", (W, H), (222, 222, 222))
-    d = ImageDraw.Draw(im)
-    for r in range(30, 0, -1):  # a soft grey shadow, darkening to its centre
-        g = 222 - (30 - r)
-        d.ellipse([60 - 2 * r, 175 - r // 3, 140 + 2 * r, 185 + r // 3], fill=(g, g, g))
-    d.ellipse([60, 40, 140, 170], fill=(230, 150, 130))  # the figure
-    d.rectangle([85, 150, 115, 168], fill=(90, 85, 85))  # a grey hoof inside the figure's outline
-    m = matched.mask_of(_save(im, "mask"))
-    ref = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(ref).ellipse([60, 40, 140, 170], fill=255)
-    ImageDraw.Draw(ref).rectangle([85, 150, 115, 168], fill=255)
-    want = np.asarray(ref) > 0
-    iou = (m & want).sum() / (m | want).sum()
-    assert iou > 0.95, iou
-    assert m[160, 100], "the grey hoof inside the figure is figure, not background"
-    assert not m[190, 30:170].any(), "the soft shadow is background"
-
-
-def _save(im, stem) -> Path:
-    p = Path(_TMP) / f"{stem}.png"
-    im.save(p)
-    return p
-
-
 def test_frame_and_look_camera_agree():
     cam = _cam()
     xy, z = matched.project(np.array([cam["aim"]]), cam)
@@ -106,38 +80,6 @@ def test_fit_recovers_a_known_camera():
     assert matched.load_camera("fig")["az"] == cam["az"]
 
 
-def test_symmetric_silhouette_is_flagged_mirror():
-    _figure("sym", arm=False)
-    img = _concept("sym", _cam(roll=0.0))
-    cam = matched.fit_camera("sym", str(img))
-    assert cam["mirror"] is not None, cam  # az and -az fit about as well: said, not guessed silently
-    assert np.sign(cam["mirror"]["az"]) != np.sign(cam["az"]), cam
-
-
-def test_tiles_share_boxes_and_pass_the_review_gate():
-    _figure("fig")
-    img = _concept("fig", _cam())
-    matched.fit_camera("fig", str(img))
-    # a stand-in for the matched render (Blender isn't run here): the concept itself, same size
-    Image.open(img).save(matched.cam_path("fig", "concept").with_name("concept_render.png"))
-    r = matched.tiles("fig", {"arm": ["arm"], "face": ["snout", "head"], "corner": [0, 0, 50, 40]}, min_px=300)
-    assert set(r["tiles"]) == {"arm", "face", "corner"}
-    for region, (a, b, box) in r["tiles"].items():
-        A, B = Image.open(a), Image.open(b)
-        assert A.size == B.size and A.size[0] == A.size[1] >= 300
-        assert box[2] - box[0] == box[3] - box[1]
-        assert np.array_equal(np.asarray(A), np.asarray(B)), region  # same box from both images
-    ax0, ay0, ax1, ay1 = r["tiles"]["arm"][2]
-    cx = matched.project(np.array([[0.16, -0.03, 0.27]]), matched.load_camera("fig"))[0][0]
-    assert ax0 < cx[0] < ax1 and ay0 < cx[1] < ay1 and ax1 - ax0 < 240, "the arm's box is round the arm, and tight"
-    paths = [p for a, b, _ in r["tiles"].values() for p in (a, b)]
-    reviewgate.refuse_inputs(paths, list(r["tiles"]), "a test figure")  # no caption, no sheet: accepted
-    # the answer is the tool an agent has, one call per region, on that region's own pair (never a shell command)
-    assert len(r["review"]) == len(r["tiles"]) and not any("bin/review" in c or "/mnt/" in c.split("reference=")[0] for c in r["review"])
-    arm = next(c for c in r["review"] if c.startswith('review_view(region="arm"'))
-    assert f'reference="{r["tiles"]["arm"][0]}"' in arm and f'result="{r["tiles"]["arm"][1]}"' in arm and "context=" in arm
-
-
 def _eared(name: str, stalk: bool) -> None:
     """A body with an ear: laid along the body (stalk=False) or held off it on a thin neck (stalk=True)."""
     blobs = {"body": {"shape": "ellipsoid", "at": [0, 0, 0], "size": [0.15, 0.15, 0.15], "part": "body"}}
@@ -161,22 +103,12 @@ def test_join_finds_a_planted_stalk():
     assert "no element or part" in joins.report("based", ["tail"])
 
 
-def test_put_and_edit_model_report_joins():
-    from hifipushie import server
-    _eared("stalked", stalk=True)
-    spec = store.load("stalked")
-    out = server.put_model("stalked2", spec, joins=["ear,neck"])
-    assert "WARNING: join ear,neck" in out
-    out = server.edit_model("stalked2", [{"op": "set", "kind": "blobs", "name": "neck",
-                                          "value": {"size": [0.06, 0.02, 0.03]}}], joins=["ear,neck"])
-    assert "join ear,neck" in out and "WARNING: join" not in out, out  # a broad neck: joined along its base
-
-
 def test_look_resolves_a_fitted_camera():
-    from hifipushie import server
     from hifipushie import tools_model
     _figure("fig")
-    matched.fit_camera("fig", str(_concept("fig", _cam())))
+    p = matched.cam_path("fig", "concept")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(_cam()))
     c = tools_model._resolve_camera("fig", {"fitted": "concept"})
     assert len(c["eye"]) == 3 and 5 <= c["fov"] <= 150 and len(c["up"]) == 3
     try:

@@ -45,16 +45,6 @@ def marked():
     return mark.run_marks(V, F, mark.mirrored(MARKS), Stub(), log=lambda *_: None)
 
 
-def test_marks_cut_into_one_region_each_and_seams_marked():
-    V, F, lab, names, rep = marked()
-    assert sorted(names) == sorted(S1["pieces"])
-    assert all(r["length_mm"] > 0.5 * H * 1000 for r in rep)
-    got, miss, skipped, extra, pairs, free = mark.seam_map(V, F, lab, names, S1, {})
-    assert not miss and len(got) == 5 and not extra
-    rows = mark.gate(rep, names, lab, V, F, S1, {}, got, miss, skipped, extra)
-    assert all(r["status"] in ("PASS", "INFO") for r in rows), rows
-
-
 def test_mark_that_does_not_separate_is_refused():
     V, F = torso()
     bad = MARKS[:1] + [{"name": "nothing.L", "line": {"kind": "none"}, "region": "body.L", "into": ["a.L", "b.L"]}]

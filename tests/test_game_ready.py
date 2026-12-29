@@ -1,4 +1,5 @@
-"""Game-ready assembly (docs/notes/game_ready.md): frozen garments (cloth.freeze / thaw / carry)."""
+"""Game-ready assembly and export (docs/notes/game_ready.md): frozen garments (cloth.freeze / thaw / carry), LODs, cloth and
+skin culling, bakes, budgets, the approved-head gates."""
 import sys
 import tempfile
 from pathlib import Path
@@ -51,19 +52,6 @@ def test_carry_moves_with_the_body_and_reports():
     assert same["carried"]["max_mm"] == 0.0 and np.array_equal(same["V"], G)
 
 
-def test_carry_pushes_out_what_ends_inside():
-    b0, b1 = cloth.Body(_grid_body()), cloth.Body(_grid_body(bulge=0.02))
-    # cloth hugging the +x face 1 mm out: the face moves 20 mm out, the cloth with it; nothing ends inside
-    G = b0.V[b0.V[:, 0] > 0.099] + [0.001, 0, 0]
-    out = cloth.carry({"V": G, "body": b0}, b1)
-    assert (out["V"][:, 0] > 0.1195).all()
-    try:
-        cloth.carry({"V": G, "body": b0}, cloth.Body({"V": b0.V[:-1], "F": [[0, 1, 2]], "J": {}}))
-        raise AssertionError("another topology must be refused")
-    except cloth.ClothError:
-        pass
-
-
 def test_freeze_thaw_round_trip_keeps_the_garment_and_takes_look_overrides():
     b0 = cloth.Body(_grid_body())
     G = b0.V[:10] * 1.05
@@ -114,23 +102,6 @@ def _sheet_part(n=24):
     W = np.zeros((len(V), 4))
     W[:, 0], W[:, 1] = 1 - V[:, 0], V[:, 0]
     return p, (J, W)
-
-
-def test_per_character_face_fits_from_the_environment_are_reported():
-    """(Garrett assembly 2026-10-18) HP_SMILE_FIT / HP_JAW_FIT / HP_SHAPE_SCULPT are ONE person's fitted / sculpted face
-    inputs but apply to whatever head is exported: env_fits() names them, so the export can log each as a WARNING."""
-    from hifipushie import faceshapes as fs
-    from hifipushie import faceshapes
-    old = (faceshapes.SMILE_FIT, faceshapes.JAW_FIT, faceshapes.SHAPE_SCULPT)
-    try:
-        faceshapes.SMILE_FIT, faceshapes.JAW_FIT, faceshapes.SHAPE_SCULPT = "", "", ""
-        assert faceshapes.env_fits() == {}
-        faceshapes.SMILE_FIT, faceshapes.JAW_FIT = "/x/smile_w4_shape.npy", "/x/jaw_w1_shape.npy"
-        assert faceshapes.env_fits() == {"HP_SMILE_FIT": "/x/smile_w4_shape.npy", "HP_JAW_FIT": "/x/jaw_w1_shape.npy"}
-    finally:
-        faceshapes.SMILE_FIT, faceshapes.JAW_FIT, faceshapes.SHAPE_SCULPT = old
-    src = open(fs.__file__.replace("faceshapes.py", "asset.py")).read()
-    assert "faceshapes.character_fits(" in src
 
 
 def test_per_character_face_fits_come_from_the_spec():
@@ -217,14 +188,6 @@ def test_skin_under_cloth_is_dropped_with_a_rim():
     assert keep[(cz < 0) & (cz > -0.02)].all(), "the rim at the opening stays"
 
 
-def test_cards_take_the_strands_desaturation():
-    from hifipushie import hair
-    lk = hair.full_look({"eevee_sat": 0.3})
-    assert abs(lk["card_sat"] - 0.3 ** hair.CARD_SAT_EXP) < 1e-3
-    assert hair.full_look({"eevee_sat": 0.3, "card_sat": 0.9})["card_sat"] == 0.9  # (given wins)
-    assert hair.full_look({})["card_sat"] == hair.LOOK["card_sat"]
-
-
 def test_card_lod_thins_one_layer_by_whole_cards():
     from hifipushie import lods_part
     # 10 cards of 2 triangles (4 verts each) after a 2-triangle cap: one layer, as tied hair has
@@ -273,7 +236,6 @@ def test_shading_notes_cover_every_material():
 def test_hair_atlas_bakes_what_the_notes_say():
     """shading.HAIR_ALBEDO_TERMS against the atlas itself: deep strands are darker and the strands' values differ IN
     the colour, so a shader must not apply them again."""
-    import numpy as np
     from hifipushie import hair_cards as hc
     from hifipushie import hair_cards_atlas
     S = {**hc.strands_of({}), "atlas": 128, "source": "drawn"}
@@ -416,62 +378,6 @@ def test_two_sided_cloth_decimation_keeps_the_inner_shell_inside():
     # and a LOD of the LOD keeps the structure
     q2, _, _ = lods_part.lod_part(q, None, 0.5)
     assert len(np.asarray(q2["corner_vert"])) // 3 == 2 * q2["shell"]["outer"]
-
-
-def test_cards_from_a_seen_look_take_the_strands_lift():
-    """Garrett session 4: G88a's look is `seen` (a photo's colour); its cards' atlas came out as seen itself (no lift)
-    while the EEVEE strands draw lit x eevee_gain: near-black cards beside grey strands."""
-    from hifipushie import hair
-    lk = hair.full_look({"seen": [0.242, 0.232, 0.226]})
-    assert lk["card_gain"] == lk["eevee_gain"] == 1.6
-    assert hair.full_look({"seen": [0.242, 0.232, 0.226], "eevee_gain": 1.3})["card_gain"] == 1.3
-    assert hair.full_look({"seen": [0.242, 0.232, 0.226], "card_gain": 0.9})["card_gain"] == 0.9  # measured wins
-    assert hair.full_look({"lit": "#574536", "eevee_gain": 1.4})["card_gain"] == 1.0  # (Tess: explicit colours, as before)
-
-
-def test_lod_reduces_past_uv_island_borders():
-    """(r51) a part cut into many uv islands reaches its LOD share (welded decimation): Tess's body / coat / jeans
-    stopped reducing after LOD1 because every island's border was kept."""
-    from hifipushie import lods as _l
-    _l.LOD_DEV_MAX, _dev0 = 0.0, _l.LOD_DEV_MAX  # (r60: the shape guard trades budget for shape; this tests the budget)
-    try:
-        _test_lod_reduces_past_uv_island_borders_body()
-    finally:
-        _l.LOD_DEV_MAX = _dev0
-
-
-def _test_lod_reduces_past_uv_island_borders_body():
-    import numpy as np
-    from hifipushie import lods
-    from hifipushie import lods_part
-    n = 40
-    g = np.linspace(0, 1, n + 1)
-    X, Y = np.meshgrid(g, g)
-    V = np.c_[X.ravel(), Y.ravel(), 0.05 * np.sin(6 * X.ravel()) * np.cos(5 * Y.ravel())]
-    idx = lambda i, j: i * (n + 1) + j
-    F = []
-    for i in range(n):
-        for j in range(n):
-            F += [(idx(i, j), idx(i, j + 1), idx(i + 1, j + 1)), (idx(i, j), idx(i + 1, j + 1), idx(i + 1, j))]
-    F = np.array(F)
-    cv = F.ravel()
-    # every 4x4 cell block its own uv island (offset uv per block), so island borders are everywhere
-    blk = ((F[:, 0] // (n + 1)) // 4) * 100 + ((F[:, 0] % (n + 1)) // 4)
-    uv = V[cv, :2] + np.repeat(blk, 3)[:, None] * 0.01
-    p = {"verts": V.astype(np.float32), "corner_vert": cv, "uv": uv, "normal": np.tile([0, 0, 1.0], (len(cv), 1)),
-         "tangent": np.tile([1.0, 0, 0], (len(cv), 1)), "sign": np.ones(len(cv))}
-    for r in (0.25, 0.1):
-        q, _, rep = lods_part.lod_part(p, None, r)
-        assert rep["triangles"] <= lods.LOD_WELD_OVER * r * len(F) + 4, (r, rep["triangles"], len(F))
-        assert rep["welded"]
-        uvq = np.asarray(q["uv"])
-        assert np.isfinite(uvq).all() and len(q["corner_vert"]) % 3 == 0
-    lods.LOD_WELD = False
-    try:
-        _, _, rep0 = lods_part.lod_part(p, None, 0.1)
-        assert rep0["triangles"] > lods.LOD_WELD_OVER * 0.1 * len(F)  # the floor this replaces
-    finally:
-        lods.LOD_WELD = True
 
 
 def test_lod_reduces_pattern_pieces():
@@ -631,21 +537,6 @@ def test_cloth_under_cloth_culled():
     assert asset_hidden._over_chain({"coat": "sweater", "sweater": "jeans", "jeans": None}, "coat") == ["sweater", "jeans"]
 
 
-def test_bake_cage_is_per_vertex():
-    """(r51) the bake cage pushes each vertex by its OWN faces' stray (skin r14: one extrusion per part, the part's worst
-    stray, baked pinwheel fans into Tess's nostrils)."""
-    import numpy as np
-    from hifipushie import asset_scene
-    V = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [5, 0, 0], [6, 0, 0], [5, 1, 0]], float)
-    C = np.array([0, 1, 2, 3, 4, 5])
-    p = {"verts": V, "corner_vert": C, "normal": np.tile([0, 0, 1.0], (6, 1))}
-    d = np.r_[[0.0, -0.01], np.zeros(3), np.full(3, -0.01)]  # face 1 strays 10 mm (its centre and edges), face 0 not
-    cg = asset_scene.cage_verts(p, d, 0.001)
-    off = cg[:, 2]
-    assert np.allclose(off[:3], 0.002) and np.allclose(off[3:], 0.017)
-    assert np.allclose(cg[:, :2], V[:, :2])
-
-
 def test_bake_cage_stops_short_of_the_opposite_wall():
     """(r64) a cage vertex never reaches past its own part's opposite wall (Tess rc2p: the 2-voxel floor, ~14 mm on
     "body", crossed the alar groove and the nostril rims; their texels baked the far wall: a dark blocky patch)."""
@@ -721,139 +612,6 @@ def test_lod_made_pieces_stay_over_their_shell():
             assert len(T) - 2 * no >= 0.8 * min(lods.LOD_MADE_FLOOR, lods.LOD_MADE_FLOOR_X * 0.08) * len(Fp), (len(T) - 2 * no, len(Fp))
             assert through == 0 and np.nanmax(t) <= -lods.LOD_MADE_GAP + 1e-6, (through, np.nanmax(t))
             assert r["made_lifted"] > 0
-
-
-def test_lod_buttons_whole_folds_rewound_small_parts_far():
-    """(r55) rc2d's LOD2 coat: buttons decimated with the lapels at the made floor became grey cones (now a small own
-    piece is kept whole at LOD1-2 and cut to LOD_KEEP_PIECE_FAR at LOD3); folded-over decimated triangles shaded dark as
-    radial fans on the pockets (now wound to face their normals: no triangle is wound against its corners' normals); and
-    small parts (< MIN_PART) halve at the far LOD (LOD3 was 164 over 12,360, ~4.9k of it small parts kept whole)."""
-    import numpy as np
-    from hifipushie import lods_part
-    wave = lambda x, y: 0.01 * np.sin(70 * x) * np.cos(60 * y)
-    Vo, Fo = _grid_sheet(50, 50, 0.4, 0.4, wave)
-    Vb, Fb = _grid_sheet(8, 8, 0.02, 0.02, lambda x, y: 0.004 * np.cos(80 * x) * np.cos(80 * y) + 0.03)  # a button: 98
-    Vb[:, :2] += 0.19
-    Vl, Fl = _grid_sheet(20, 20, 0.1, 0.1, lambda x, y: wave(x + 0.25, y + 0.25) + 0.0015)  # a lapel: 722
-    Vl[:, :2] += 0.25
-    th, n = 0.0008, len(Fo)
-    V = np.r_[Vo, Vo - [0, 0, th], Vl, Vb]
-    F = np.r_[Fo, Fo[:, [0, 2, 1]] + len(Vo), Fl + 2 * len(Vo), Fb + 2 * len(Vo) + len(Vl)]
-    fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
-    N = np.zeros_like(V)
-    for k in range(3):
-        np.add.at(N, F[:, k], fn)
-    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
-    cv = F.ravel()
-    p = {"verts": V.astype(np.float32), "corner_vert": cv, "uv": V[cv, :2], "normal": N[cv],
-         "tangent": np.tile([1.0, 0, 0], (len(cv), 1)), "sign": np.ones(len(cv)), "shell": {"outer": n, "thickness": th}}
-    for ratio, want in ((0.25, len(Fb)), (0.07, None)):
-        q, _, r = lods_part._lod_shell(dict(p), None, ratio)
-        T = np.asarray(q["corner_vert"]).reshape(-1, 3)
-        Vq = np.asarray(q["verts"], np.float64)
-        cen = Vq[T].mean(1)
-        nb = int((cen[:, 2] > 0.02).sum())  # the button's triangles (all above the sheet and the lapel)
-        if want:
-            assert nb == want, (nb, want)
-        else:
-            assert 0 < nb < 0.7 * len(Fb), nb  # (r61: at LOD3 the button is its convex hull, decimated: a closed lens)
-        gn = np.cross(Vq[T[:, 1]] - Vq[T[:, 0]], Vq[T[:, 2]] - Vq[T[:, 0]])
-        back = (gn * np.asarray(q["normal"]).reshape(-1, 3, 3).sum(1)).sum(1) < 0
-        assert not back.any(), int(back.sum())
-    small = {"verts": Vb.astype(np.float32), "corner_vert": Fb.ravel(), "uv": Vb[Fb.ravel(), :2],
-             "normal": np.tile([0, 0, 1.0], (Fb.size, 1)), "tangent": np.tile([1.0, 0, 0], (Fb.size, 1)), "sign": np.ones(Fb.size)}
-    for ratio, kept in ((0.25, True), (0.07, False)):
-        out, _, rep = lods_part.lod_parts({"clip": small, "eyes": small}, None, ratio)
-        assert (len(out["clip"]["corner_vert"]) == Fb.size) == kept, (ratio, len(out["clip"]["corner_vert"]) // 3)
-        assert len(out["eyes"]["corner_vert"]) == Fb.size  # (the eyes: never)
-
-
-def test_lod_small_outer_pieces_whole_and_made_pieces_lifted_rigidly():
-    """(r56) rc2e's LOD2 coat pockets: a patch pocket is its own small piece of the OUTER shell (106 triangles, 62 border
-    vertices); welded with the coat and decimated with its border held it became a fan of long triangles (pale streaks).
-    Now kept whole at LOD1-2 like a button, with its inner shell rebuilt. And a small made piece (a button) lifted over
-    the decimated shell moves as one (vertex by vertex it came out lumpy)."""
-    import numpy as np
-    from hifipushie import lods
-    from hifipushie import lods_part
-    wave = lambda x, y: 0.02 * np.sin(40 * x) * np.cos(35 * y)
-    Vo, Fo = _grid_sheet(50, 50, 0.4, 0.4, wave)
-    Vp, Fp = _grid_sheet(10, 10, 0.08, 0.08, lambda x, y: wave(x + 0.1, y + 0.1) + 0.002)  # a pocket: 162, own piece
-    Vp[:, :2] += 0.1
-    Vb, Fb = _grid_sheet(6, 6, 0.016, 0.016, lambda x, y: 0.024 + 0.0 * x)  # a flat button (50), close over the sheet
-    Vb[:, :2] += 0.25
-    th = 0.0008
-    Vout, Fout = np.r_[Vo, Vp], np.r_[Fo, Fp + len(Vo)]
-    n = len(Fout)
-    V = np.r_[Vout, Vout - [0, 0, th], Vb]
-    F = np.r_[Fout, Fout[:, [0, 2, 1]] + len(Vout), Fb + 2 * len(Vout)]
-    fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
-    N = np.zeros_like(V)
-    for k in range(3):
-        np.add.at(N, F[:, k], fn)
-    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
-    cv = F.ravel()
-    p = {"verts": V.astype(np.float32), "corner_vert": cv, "uv": V[cv, :2], "normal": N[cv],
-         "tangent": np.tile([1.0, 0, 0], (len(cv), 1)), "sign": np.ones(len(cv)), "shell": {"outer": n, "thickness": th}}
-    got = {}
-    for keep in (False, True):
-        lods.LOD_KEEP_OUTER_PIECES = keep
-        try:
-            q, _, r = lods_part._lod_shell(dict(p), None, 0.2)
-        finally:
-            lods.LOD_KEEP_OUTER_PIECES = True
-        T = np.asarray(q["corner_vert"]).reshape(-1, 3)
-        Vq = np.asarray(q["verts"], np.float64)
-        no = q["shell"]["outer"]
-        cen = Vq[T[:no]].mean(1)
-        inp = ((cen[:, :2] > 0.1) & (cen[:, :2] < 0.18)).all(1) & (cen[:, 2] > wave(cen[:, 0], cen[:, 1]) + 0.001)
-        got[keep] = int(inp.sum())
-    assert got[True] >= len(Fp) > got[False], got  # (the box may catch a few big sheet triangles)
-    # the button: its vertices all moved by the same offset from LOD0
-    from scipy.spatial import cKDTree
-    bt = T[2 * no:]
-    vb = np.unique(bt)
-    d, i = cKDTree(Vb).query(Vq[vb])
-    off = Vq[vb] - Vb[i]
-    assert np.allclose(off, off[0], atol=1e-6), np.ptp(off, 0)
-
-
-def test_lod_under_faces_pushed_where_the_cover_dips_between_vertices():
-    """(r57) rc2f LOD1: three long sweater faces 3.5 mm outside the coat beside the lapel, all their vertices 2 mm under it
-    (the coat bends between them). push_under_layers also tests face centroids: a coarse under quad whose corners sit
-    under a flat cover with a dent between them ends with every face centroid under the cover; with LOD_UNDER_FACES off
-    nothing moves (the vertices alone are under)."""
-    import numpy as np
-    from hifipushie import lods
-    from hifipushie import lods_under
-    g = np.linspace(-0.05, 0.05, 41)
-    X, Y = np.meshgrid(g, g)
-    Z = -0.008 * np.clip(1 - np.hypot(X - 0.01, Y + 0.01) / 0.02, 0, None)  # flat, a dent 8 mm deep inside the quad
-    Vc = np.c_[X.ravel(), Y.ravel(), Z.ravel()]
-    Fc = []
-    for i in range(40):
-        for j in range(40):
-            q = i * 41 + j
-            Fc += [(q, q + 1, q + 42), (q, q + 42, q + 41)]
-    Fc = np.array(Fc).ravel()
-    cover = {"verts": Vc.astype(np.float32), "corner_vert": Fc, "normal": np.tile([0, 0, 1.0], (len(Fc), 1))}
-    Vu = np.array([[-0.03, -0.03, -0.0025], [0.03, -0.03, -0.0025], [0.03, 0.03, -0.0025], [-0.03, 0.03, -0.0025]])
-    Fu = np.array([0, 1, 2, 0, 2, 3])
-    under = {"verts": Vu.astype(np.float32), "corner_vert": Fu, "normal": np.tile([0, 0, 1.0], (6, 1))}
-    for faces in (False, True):
-        lods.LOD_UNDER_FACES = faces
-        try:
-            parts = {"sw": dict(under), "coat": cover}
-            rep = lods_under.push_under_layers(parts, {"sw": ["coat"]})
-        finally:
-            lods.LOD_UNDER_FACES = True
-        V = np.asarray(parts["sw"]["verts"], float)
-        C = V[Fu.reshape(-1, 3)].mean(1)
-        tf = lods_under.cover_depth(C, np.tile([0, 0, 1.0], (2, 1)), [cover])
-        if not faces:
-            assert np.allclose(V, Vu, atol=1e-6) and (tf < 0).any(), (rep, tf)
-        else:
-            assert rep["sw"]["faces_poking0"] >= 1 and (tf > 0).all(), (rep, tf)
 
 
 def test_lod_under_face_grid_finds_pokes_away_from_vertices_and_centroids():
@@ -1034,28 +792,6 @@ def test_cull_restores_faces_exposed_in_a_pose():
     assert q["shell"]["outer"] == int(k2[:under["shell"]["outer"]].sum())
 
 
-def test_lod_worn_part_drops_its_covered_rim_far():
-    """(r60) at far LODs a worn part (socks) drops the faces that were deep under a garment at LOD0 (beyond a rim from
-    the nearest point that was not): rc2j's LOD2 sock tops showed through the decimated jeans' calf as a shard."""
-    import numpy as np
-    from hifipushie import lods
-    from hifipushie import lods_under
-    Vu, Fu = _grid_sheet(30, 30, 0.3, 0.3, lambda x, y: np.zeros_like(x))
-    Vc, Fc = _grid_sheet(8, 8, 0.15, 0.3, lambda x, y: np.full_like(x, 0.003))  # the cover over x < 0.15 only
-    mk = lambda V, F: {"verts": V.astype(np.float32), "corner_vert": F.ravel(), "uv": V[F.ravel(), :2],
-                       "normal": np.tile([0, 0, 1.0], (F.size, 1)), "tangent": np.tile([1.0, 0, 0], (F.size, 1)),
-                       "sign": np.ones(F.size)}
-    sock, cover = mk(Vu, Fu), mk(Vc, Fc)
-    P0, un0 = lods_under.under_at_lod0(sock, [cover])
-    assert un0.any() and not un0.all()
-    keep = lods_under.cull_covered(sock, P0, un0)
-    T = Fu.reshape(-1, 3)
-    xc = Vu[T].mean(1)[:, 0]
-    assert keep[xc > 0.15].all(), "faces in the open stay"
-    assert keep[(xc > 0.15 - lods.LOD_UNDER_CULL_RIM + 0.011) & (xc < 0.15)].all(), "the rim under the opening stays"
-    assert not keep[xc < 0.15 - lods.LOD_UNDER_CULL_RIM - 0.011].any(), "deep under the cover is dropped"
-
-
 def test_lod_welded_decimation_redone_where_it_strays():
     """(r60) a welded group decimated to a small target must not collapse across a deep fold (rc2j's LOD2 jeans bridged
     the crotch, 41 mm off LOD0: a slit at the fly): the result is redone at a bigger target while it strays past
@@ -1085,36 +821,6 @@ def test_lod_welded_decimation_redone_where_it_strays():
     d1, n1 = run(0.003)
     assert d0 > 0.003, f"the unguarded decimation should stray here ({d0 * 1000:.0f} mm)"
     assert d1 < 0.6 * d0 and n1 > n0, (d0, n0, d1, n1)  # (36 mm, 24 tris -> 18 mm, 68)
-
-
-def test_lod_worn_part_push_is_capped():
-    """(r61) a worn part (the skin) moves at most LOD_UNDER_WORN_MAX when it is put back under its covers: rc2l's LOD3
-    neck was pushed up to 49 mm under the sweater's collar and its big triangles dragged the visible neck into wedges."""
-    import numpy as np
-    from hifipushie import lods
-    from hifipushie import lods_under
-    Vu, Fu = _grid_sheet(20, 20, 0.2, 0.2, lambda x, y: np.zeros_like(x))
-    Vc, Fc = _grid_sheet(8, 8, 0.2, 0.2, lambda x, y: np.full_like(x, -0.015))  # the cover 15 mm INSIDE the skin
-    mk = lambda V, F: {"verts": V.astype(np.float32), "corner_vert": F.ravel(), "uv": V[F.ravel(), :2],
-                       "normal": np.tile([0, 0, 1.0], (F.size, 1)), "tangent": np.tile([1.0, 0, 0], (F.size, 1)),
-                       "sign": np.ones(F.size)}
-    skin, cover = mk(Vu, Fu), mk(Vc, Fc)
-    masks = {"skin": (Vu.astype(np.float64), np.ones(len(Vu), bool), None, np.tile([0, 0, 1.0], (len(Vu), 1)))}
-    parts = {"skin": skin, "cover": cover}
-    lods_under.push_under_layers(parts, {"skin": ["cover"]}, masks=masks)
-    mv = np.linalg.norm(np.asarray(parts["skin"]["verts"], np.float64) - Vu, axis=1)
-    assert mv.max() > 0.005, "the skin is pushed in"
-    assert mv.max() <= lods.LOD_UNDER_WORN_MAX + 1e-6, mv.max()
-
-
-def test_drawn_made_parts_without_thickness():
-    """(Garrett export 2026-10-18) the frozen shirt's made stand / collar had no "thickness": drawn() fell over (KeyError)."""
-    from hifipushie import cloth_made
-    V = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]], float)
-    F = np.array([[0, 1, 2], [1, 3, 2]])
-    res = {"mesh": {"F": F, "piece": [0, 0], "names": ["a"]}, "made": {"parts": [{"name": "stand", "V": V, "F": F}]}}
-    hide, parts = cloth_made.drawn(res)
-    assert parts[0][0] == "stand" and not hide.any()
 
 
 def test_lod0_hair_tier_defaults_to_the_role():
@@ -1181,41 +887,6 @@ def test_frozen_garments_keep_their_over_chain_in_the_export():
     log = []
     assert asset_glb.garment_over({"cloth": {"a": {}, "b": {}}}, log.append) == {"a": None, "b": None}
     assert any(l.startswith("WARNING garment layers") for l in log)
-
-
-def test_push_under_trusts_the_cover_for_outward():
-    """(Garrett s7) an under garment with reversed normals (Garrett's frozen shirt: ~half its outer normals point into the
-    forearm) poking 1 mm through its cover was pushed OUT along its own normal (v6b: a white shirt mass through the jacket
-    sleeve, up to 39 mm). push_under_layers orients the under part's normals by the cover's outward (lods_under.orient_to_covers)."""
-    from hifipushie import lods
-    from hifipushie import lods_under
-    xs = np.linspace(0, 0.1, 11)
-    X, Y = np.meshgrid(xs, xs, indexing="ij")
-    F = []
-    for i in range(10):
-        for j in range(10):
-            q = i * 11 + j
-            F += [(q, q + 11, q + 12), (q, q + 12, q + 1)]
-    F = np.array(F)
-
-    def sheet(z, nz):
-        V = np.c_[X.ravel(), Y.ravel(), np.full(X.size, z)]
-        cv = F.ravel()
-        return {"verts": V.astype(np.float32), "corner_vert": cv, "normal": np.tile([0, 0, nz], (len(cv), 1)).astype(float)}
-
-    for nz in (1.0, -1.0):  # under normals right (+z) and reversed (-z): both must end under the cover (z = 0)
-        parts = {"cover": sheet(0.0, 1.0), "under": sheet(0.001, nz)}
-        lods_under.push_under_layers(parts, {"under": ["cover"]}, masks=None)
-        z = np.asarray(parts["under"]["verts"])[:, 2]
-        assert z.max() < 0, (nz, z.max())
-    old = lods.LOD_UNDER_ORIENT
-    try:  # without the orientation the reversed sheet goes out through the cover (the v6b fault)
-        lods.LOD_UNDER_ORIENT = False
-        parts = {"cover": sheet(0.0, 1.0), "under": sheet(0.001, -1.0)}
-        lods_under.push_under_layers(parts, {"under": ["cover"]}, masks=None)
-        assert np.asarray(parts["under"]["verts"])[:, 2].min() > 0.001
-    finally:
-        lods.LOD_UNDER_ORIENT = old
 
 
 def test_push_under_move_is_capped():
@@ -1322,53 +993,6 @@ def test_export_head_is_the_approved_head():
             pass
 
 
-def test_stack_lid_layers_follow_the_export_head():
-    """(Garrett s9 / Tess rc2: the export's upper lids carried a dark crease band from a lid_fold head the approved head
-    does not have) the stack's occlusion / occlusion_lid / crease are re-baked on the export's head; a head without
-    lid_fold drops the crease; a stack measured on the same head is left alone."""
-    from unittest import mock
-    import numpy as np
-    from hifipushie import likeness_texture as lt
-    from hifipushie import skin_layers_shade, skin_layers_stack, skin_project_atlas, skin_project_detail
-    spec = {"base": {"head": {"identity": [0.1]}}, "skin": {"stack": {"head": "other", "occlusion": "o", "occlusion_lid": "ol",
-                                                                       "crease": "c", "crease_strength": 1.6, "layers": []}}}
-    at = {"shape": (4, 4), "ii": np.arange(4), "jj": np.arange(4)}
-    blank = lambda at_, v, *a: np.zeros((4, 4) + np.shape(v)[1:], np.uint8)  # noqa: E731
-    with mock.patch.object(skin_project_atlas, "atlas", return_value=at), \
-            mock.patch.object(skin_project_atlas, "image", side_effect=blank), \
-            mock.patch.object(skin_project_detail, "_bleed", side_effect=lambda a, v: a), \
-            mock.patch.object(skin_layers_shade, "occlusion", return_value=np.ones((4, 3))), \
-            mock.patch.object(skin_layers_shade, "crease_map", return_value=np.zeros(4)), mock.patch("hifipushie.images.ingest", return_value="new"):
-        log = []
-        out = skin_layers_stack.stack_on_head(spec, log)
-        st = out["skin"]["stack"]
-        assert st["occlusion"] == "new" and st["occlusion_lid"] == "new" and "crease" not in st and "crease_strength" not in st
-        assert st["head"] == lt.head_key(spec["base"]) and "DROPPED" in log[0]
-        assert skin_layers_stack.stack_on_head(out, []) is out   # same head: untouched
-
-
-def test_face_light_check_flags_a_dark_lid_band():
-    """(Garrett s10, coordinator) the shipped head's eyes render vs the approved head's stage render: a lid band darker
-    than approved (the v6 / v7 blink map crease) and forehead grooves (s21 wrinkles in the normal map) are WARNINGs with
-    the numbers; the same render passes."""
-    from hifipushie import asset_gates
-    h = w = 520
-    base = np.full((h, w, 3), 200.0)
-    for x in (130, 400):    # pupils
-        base[280:300, x - 10:x + 10] = 20.0
-    lid = base.copy()
-    for x in (130, 400):    # the upper lid band, 0.07-0.15 eye distances above the pupils (d = 270 px)
-        lid[290 - 40:290 - 19, x - 40:x + 40] = 120.0
-    groove = base.copy()
-    groove[60:125:8, 100:430] = 150.0   # forehead stripes
-    ok = asset_gates.face_light_check(base, base, views=("Khronos PBR Neutral",) * 2)
-    assert not any(l.startswith("WARNING") for l in ok), ok
-    bad = asset_gates.face_light_check(base, lid, views=("Khronos PBR Neutral",) * 2)
-    assert bad[0].startswith("WARNING") and "lid-cheek" in bad[0], bad
-    gr = asset_gates.face_light_check(base, groove, views=("Khronos PBR Neutral",) * 2)
-    assert gr[2].startswith("WARNING") and "forehead" in gr[2], gr
-
-
 def test_lod_under_garment_drops_faces_deep_under_its_cover():
     """(Garrett s10) from LOD1 an under GARMENT (the shirt) drops its faces deep under its covers at LOD0 (v7's LOD1
     right forearm: a white shirt shard where the decimated sleeve dipped under it past the push-under cap); LOD0 and
@@ -1450,22 +1074,6 @@ def test_game_light_matches_blender_game_and_glb_basecolor_is_the_albedo():
         assert np.abs(dec[y, x] - lin[y, x]).max() < 0.01, (y, x, dec[y, x], lin[y, x])
 
 
-def test_push_under_takes_a_small_deep_flap_through_its_cover():
-    """(r65, rc2p's coat speck) a small flap of the under garment 15 mm through its cover, ringed by faces under the
-    cover, is a poke (pushed under), though deeper than LOD_UNDER_FACE_DEEP; the same depth at an open edge (neighbours
-    with no cover) is left alone."""
-    import numpy as np
-    from hifipushie import lods
-    from hifipushie import lods_under
-    # faces: 0-1 the flap (deep), 2-5 its ring (under), 6 a deep face whose neighbour 7 has no cover
-    F = np.array([[0, 1, 2], [1, 3, 2], [0, 2, 4], [2, 3, 5], [1, 0, 6], [3, 1, 6], [7, 8, 9], [8, 10, 9]])
-    deep_t = np.array([-0.015, -0.015, 0.003, 0.003, 0.003, 0.003, -0.015, np.inf])
-    t = np.where(deep_t > -lods.LOD_UNDER_FACE_DEEP, deep_t, np.inf)
-    r = lods_under.ringed_islands(F, deep_t, t, 11)
-    assert r.tolist() == [True, True, False, False, False, False, False, False], r
-    assert not lods_under.ringed_islands(F, deep_t, t, 11, most=1)[:2].any()  # an island over the size limit stays
-
-
 def test_missed_texels_fill_from_the_surface_not_the_atlas():
     """(r66) a run of texels whose bake ray missed takes its colour from its 3D neighbours on the same part, not from
     whatever lies next to it in the atlas (rc2p/q's blocky nostril patch: a tiny island beside a big one)."""
@@ -1524,17 +1132,6 @@ def test_push_under_takes_a_flap_with_sideways_normals_through_its_cover():
     half = grid(n, 0.1, 0.01)
     under2 = grid(n, 0.2, 0.0, flap=[9 * n + 5])
     assert len(lods_under.stray_flaps(under2, [half])[0]) == 0
-
-
-def test_game_check_reads_the_exports_specular_map():
-    """(Garrett s13) blender_game (the game check) takes the skin's / standard materials' specular level from the export's
-    specular map (shading notes "specular": Blender IOR level, 0.5 = F0 0.04; the GLB's KHR_materials_specular), not a fixed
-    0.5: the skin's map is ~0.36. Hair cards keep their own factor."""
-    from pathlib import Path
-    src = (Path(__file__).parents[1] / "src/hifipushie/blender_game.py").read_text()
-    i = src.index('if "specular" in m["maps"]')
-    blk = src[i:i + 700]
-    assert 'hair_cards' in blk and 'pb.inputs["Specular IOR Level"]' in blk and 'tex(nt, m, "specular", "linear")' in blk
 
 
 def test_bake_prefilters_paint_images_finer_than_its_samples():
@@ -1658,15 +1255,6 @@ def test_scene_auto_refine_brings_the_part_mesh_onto_the_kept_face():
     assert scene_objects.face_refine(P, scene.FACE_REFINE_VOXEL) == []  # (a part already that fine: nothing to do)
 
 
-def test_point_mesh_distance_is_exact_on_a_triangle():
-    from hifipushie import scene_objects
-    V = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0.0]])
-    F = np.array([[0, 1, 2]])
-    P = np.array([[0.2, 0.2, 0.5], [2, 0, 0], [-1, -1, 0], [0.5, 0.5, 1.0], [0.5, -1, 0]])
-    d = scene_objects.point_mesh_distance(P, V, F)
-    assert np.allclose(d, [0.5, 1.0, np.sqrt(2), 1.0, 1.0]), d
-
-
 def test_push_under_never_moves_a_flipped_normal_out_through_its_cover():
     """(r67) rc2s's coat speck was made BY the push: a sweater fold's vertex normals pointed into the body, so the coat
     (outside it) read as behind it, a poke, and the vertex was moved 'in' along that normal = 5-22 mm out through the
@@ -1698,7 +1286,6 @@ def test_push_under_never_moves_a_flipped_normal_out_through_its_cover():
     parts = {"u": under, "c": cover}
     lods_under.push_under_layers(parts, {"u": ["c"]}, gap=0.002)
     assert np.asarray(parts["u"]["verts"])[:, 2].max() <= 0.008 + 1e-9
-
 
 
 def test_lod_made_slab_decimated_as_a_sheet():
