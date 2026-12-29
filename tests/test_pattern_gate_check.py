@@ -282,11 +282,14 @@ def _start(res, **kw):
 
 def test_a_flat_start_passes():
     rows = _start(_sheets())
-    assert {r["status"] for r in rows.values()} == {"PASS"}, rows
+    assert rows["start_opened"]["ours"]["spots"] == 0
+    assert {r["status"] for i, r in rows.items() if i != "start_opened"} == {"PASS"}, rows
 
 
 @pytest.mark.parametrize("mm, status", [(0.02, "FAIL"), (0.1, "FAIL"), (0.29, "FAIL"), (0.7, "WARN"), (3.0, "PASS")])
-def test_crushed_cloth_is_graded_by_distance(mm, status):
+def test_crushed_cloth_is_graded_by_distance(mm, status, monkeypatch):
+    from hifipushie import settle_open
+    monkeypatch.setattr(settle_open, "relax", lambda M, X, *_: (X, OPENED))  # (the grade of what opening it leaves)
     res = _sheets()
     X, n = res["A"], 11
     k = np.arange(n * n) // n
@@ -301,7 +304,7 @@ def test_crushed_cloth_is_graded_by_distance(mm, status):
 def test_a_made_piece_may_start_nearer_itself(monkeypatch, mm, status):
     from hifipushie import cloth
     monkeypatch.setattr(cloth, "made_pieces", lambda *a, **k: ["front"])
-    test_crushed_cloth_is_graded_by_distance(mm, status)
+    test_crushed_cloth_is_graded_by_distance(mm, status, monkeypatch)
 
 
 def test_crushed_cloth_is_read_after_the_solver_parts_its_seams(monkeypatch):
@@ -309,17 +312,21 @@ def test_crushed_cloth_is_read_after_the_solver_parts_its_seams(monkeypatch):
     seen, real = [], cloth_zozo.part_stitches
     monkeypatch.setattr(cloth_zozo, "part_stitches", lambda X, *a, **k: seen.append(k["gap"]) or (real(X, *a, **k)[0] + [0, 0, 9.0], None, None))
     from hifipushie import cloth_job
-    monkeypatch.setattr(cloth_job, "start_self_check", lambda a, *_: seen.append(float(np.min(a["X"][:, 2]))) or {"ok": True, "pairs": []})
+    monkeypatch.setattr(cloth_job, "start_self_check", lambda a, *_, **k: seen.append(float(np.min(a["X"][:, 2]))) or {"ok": True, "pairs": []})
     g = {"fabric": "jersey", "zozo": {"stitch_gap": 0.003}}
     start.start_rows(_sheets(), g)
-    assert 0.003 in seen and seen[-1] > 5  # the garment's own stitch gap, and the parted positions are what is judged
+    read = [s for s in seen if s != 0.003]
+    assert 0.003 in seen and read[-1] > 5  # the garment's own stitch gap, and the parted positions are what is judged
+
+
+OPENED = {"spots": 0, "left": 0, "moved": 0, "moved_mm": 0.0}
 
 
 def test_a_lap_the_wrong_way_round_fails(monkeypatch):
     from hifipushie import settle_start
     for lap, status in (({"after_mm": -1.4, "crossing": 0}, "FAIL"), ({"after_mm": 1.5, "crossing": 0}, "PASS"),
                         ({"after_mm": 1.5, "crossing": 3}, "FAIL"), ({"after_mm": None, "crossing": 0}, "PASS")):
-        monkeypatch.setattr(settle_start, "clear", lambda M, X, body, g: (X, {"front": lap}))
+        monkeypatch.setattr(settle_start, "start", lambda res, g: (np.asarray(res["A"], float), {"front": lap}, OPENED))
         assert _start(_sheets())["start_lap_front"]["status"] == status
 
 
@@ -376,11 +383,13 @@ def test_a_fit_that_is_not_numbers_fails():
 
 def test_cloth_inside_the_body_offset_fails(monkeypatch):
     """The start is moved clear first; what could not be moved is what the solver stops on."""
+    from hifipushie import settle_start
     res = _sheets()
     b = res["body"]
     res["body"] = _body(b.V * 3 + [0.1, 0.1, 15.0 - 0.3 - 0.0005], b.T)  # its tip half a millimetre under the front
     assert _start(res)["start_body"]["status"] == "PASS"
     monkeypatch.setattr(cloth, "_clear_exact", lambda X, *a, **k: (X, None))
+    settle_start._LAST.clear()  # (the same garment: its start is kept)
     assert _start(res)["start_body"]["status"] == "FAIL"
 
 
@@ -504,8 +513,8 @@ def test_the_m0_tee_passes_whole(gate):
     rec = pg.pattern_gate("unjam_tee", "tee", SPEC, res=_m0(), refs=REFS, **QUIET)
     rows = {r["id"]: r for r in rec["rows"]}
     assert rec["status"] == "PASS", cc.blocking(rec)
-    assert rows["start_crushed"]["status"] == "WARN" and rows["start_crushed"]["ours"]["pairs"] == 4
-    assert rows["start_crossing"]["ours"] == {"tangled": 0, "at_seams": 2, "pieces": []}
+    assert rows["start_crushed"]["status"] == "PASS"  # (4 pairs from the fit, opened by settle_open)
+    assert rows["start_crossing"]["status"] == "PASS"
     assert rows["start_sewn"]["ours"]["gap_max_mm"] == 0.0
 
 

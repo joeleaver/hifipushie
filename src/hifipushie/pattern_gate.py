@@ -53,7 +53,7 @@ def reading_rows(kind: str, design: dict | None, g: dict, targets: dict | None) 
         ours = {"over": g.get("over") or "none", "fabric": fab}.get(m, chosen.get(i, "none"))
         ref = (targets or {}).get(i) or {}
         if m in ("button_count", "has_belt"):
-            out.append(row(i, "UNMEASURED", None, ref.get("value"), "nothing on main counts this on a pattern"))
+            out.append(row(i, "UNMEASURED", None, ref.get("value"), "not counted on a pattern: count them in the picture"))
         elif not ref.get("visible"):
             out.append(row(i, "UNMEASURED", ours, None, "the reference does not show it" if ref else
                             "no reference reading given (refs)"))
@@ -92,7 +92,8 @@ def pattern_gate(model: str, garment: str, spec: dict | None = None, waive: dict
                  refs: dict | str | Path | None = None, lifts: bool = False, log=print) -> dict:
     """Measure the garment's pattern and fitted start, write the record the solver path asks for, return it
     ("status": PASS | PASS_WAIVED | FAIL; "rows"; cloth_check.blocking(record) names what blocks). No sim, no render.
-    waive: {row id: reason} for a FAIL / UNMEASURED row accepted by name. res: pattern_form.on_form's result when you
+    waive: {row id: reason} for a FAIL / UNMEASURED row accepted by name; a row that can't be built stays FAIL
+    (cloth_check.cannot_waive). res: pattern_form.on_form's result when you
     already have it (fitting takes minutes). refs: a reference reading, {"targets": {garment: {item: {"value",
     "visible"}}}} or its file. lifts: see start_rows; a record that holds only because of
     it ("needs_lift") opens the solver only for a job that carries releaseIdx."""

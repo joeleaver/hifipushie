@@ -506,7 +506,8 @@
   "simon": {"kind": "shirt", "kinds": ["shirt", "blouse"], "default_fit": "regular",
     "can": {
      "collar": {"shirt_collar": {"options": {"collarGap": 0}, "folds": [{"piece": "collar", "line": {"edge": "collar:leftBottomEdge>bottomMid>rightBottomEdge", "offset": 0.004}, "angle": 15, "kind": "roll", "radius": 0.003, "strength": 0.6, "name": "collar roll"}]},
-                "band": {"drop": ["collar"]}},
+                "band": {"drop": ["collar"]},
+                "none": {"drop": ["collar", "stand"]}},
      "cuff": {"barrel": {"options": {"cuffStyle": "angledBarrelCuff"}},
               "french": {"options": {"cuffStyle": "straightFrenchCuff"},
                          "folds": [{"piece": "cuff.L", "line": {"mid": "x"}, "angle": 0, "kind": "press", "name": "cuff turn-back"},
