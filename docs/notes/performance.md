@@ -23,7 +23,8 @@ Moved verbatim from CLAUDE.md on 2026-10-19 (CLAUDE.md slimmed to <8 KB).
   overlay's visibility is a z-buffer splatted from the built mesh's vertices.
 
 ## Memory of an export (2026-12-29)
-Peak = the parent + its child Blenders at one moment. What keeps it low; keep these when changing things:
+Peak = the parent + its child Blenders at one moment. Garrett's body (hero, 2K, LODs): 4.8 GB,
+9.4 and 7.2 before. What keeps it low; keep these when changing things:
 - A part's field is a `sdf_blocks.BlockField`: one float per block, values only for blocks near the surface (~5% of a
   body's). Marching cubes takes it a slab at a time (`SLAB_CELLS`) and returns what the whole array would, bit for bit.
 - A primitive that looks up k neighbours per point slices its points (`base_imls.IMLS_POINTS`): a grid chunk is 131,072

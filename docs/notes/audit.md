@@ -104,7 +104,7 @@ the export branches (not main): the test skips until the coordinator merges them
 count_review.py still counted a REVIEW FAILED file as 0 MAJORs. The hair fit counted drawn triangles (c10) against the
 role default, against the coordinator's 2026-10-19 rule: now card faces (hair.BUDGET_UNIT), drawn <= range max at export.
 Added: faceshapes.refuse_sculpt + EXPRESSION_PRESETS smile_tess; asset.hair_budget / export_gb / write_glb back-face
-guard; resources.heavy refuses undeclared jobs, EXPORT_HUMAN_GB (5 since 2026-12-29); reviewgate.py (caption detector checked on 150 real
+guard; resources.heavy refuses undeclared jobs, EXPORT_HUMAN_GB (6 since 2026-12-29); reviewgate.py (caption detector checked on 150 real
 crops: 3 hits, all real captions); validated.py (known-answer self-tests for gate measures); bin/hooks/guard.py +
 bin/install-hooks (installed; scratch commits tested and reset); bin/ copies of review / review-ab / approve / capped /
 slot + bin/link-tools; golden mesh stats per BUILD_VERSION (tests/data/build_golden.json).
