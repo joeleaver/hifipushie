@@ -72,14 +72,13 @@ def hardsurf_vote(name: str, kind: str, axis: list[float] | str, origin: list[fl
 
 @mcp.tool(structured_output=False)
 def hardsurf_fit(name: str, kind: str, part: dict):
-    """Fit a part to the fused mesh and add it to parts.json (a part with the same name is replaced). kind:
-    "turned" {name, origin, axis, t0, t1, rmax, [step, angles, keep, tol], + part keys}: a lathe part from the
-      revolution vote (warns when the vote is weak: thin shell / not round -> draw the profile, kind "part");
-    "sweep" {name, profile [[a,b],...], x0, x1, [axis "x", round_r, side (2nd profile), side_from, n]}: a slab;
-    "outline_tube" {name, axis, value, window, r}: a tube round a plane's biggest outline pulled in by r (a frame);
-    "trace" {start, direction}: measure a tube's centreline + radius (returns it; add it as kind "part");
-    "ring" {centre, normal, [rmin, rmax]}: a ring's centre + radius (wheels, rims; returns it);
-    "part" {any part dict, hardsurf_parts.TYPES}: add a part you wrote (boxes, plates, radial lugs / studs ...)."""
+    """Fit a part to the fused mesh and add it to parts.json (same name: replaced). kind, and part's keys:
+    "turned" {name, origin, axis, t0, t1, rmax, ...}: a lathe part (warns when the vote is weak: draw it, "part");
+    "sweep" {name, profile [[a,b],...], x0, x1, ...}: a slab;
+    "outline_tube" {name, axis, value, window, r}: a tube round a plane's biggest outline;
+    "trace" {start, direction}: returns a tube's centreline + radius (add it as "part");
+    "ring" {centre, normal, [rmin, rmax]}: returns a ring's centre + radius (wheels, rims);
+    "part" {any part dict}: a part you wrote (boxes, plates, lugs). Every key: guide(topic="hardsurf_fit")."""
     from . import hardsurf_run as R, hardsurf_fit as F
     S = R.solid(name) if kind != "part" else None
     p = dict(part)

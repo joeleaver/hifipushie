@@ -507,6 +507,14 @@ def test_pairs_expand_side_named_seams_darts_and_marks(home):  # (t s4-5: half t
     assert D["marks"]["pad"]["piece"] == "front.L" and D["marks"]["pad"]["follows"] == ["front.L:side"] and D["marks"]["pad"]["mirror"]
 
 
+def test_a_gate_rows_reasons_print_in_full():  # (t s4-8: one line cut at 600 characters hid `change:`; C378)
+    from hifipushie import draft_own_tool as dot
+    why = "; ".join(f"collar.{s}: {'x' * 400} change: make it 26 mm taller at the back" for s in "LR")
+    ln = dot.row_lines({"status": "FAIL", "id": "shape_stand", "value": "v" * 900, "why": why, "fix": "redraft"})
+    assert sum("change: make it 26 mm taller" in x for x in ln) == 2 and ln[-1] == "      fix: redraft", ln
+    assert dot.row_lines({"status": "PASS", "id": "seams", "value": "ok", "why": "", "fix": "redraft"}) == ["  PASS seams: ok"]
+
+
 def test_an_edge_sewn_in_two_seams_is_sampled_once():  # (t s4-9: a collar's neck edge on the neckline and its canvas; C379)
     from hifipushie import cloth
 
@@ -751,3 +759,16 @@ def test_piece_tapes_row_fails_each_way_and_passes():
     r = _tape_row(dict(stiff, tapes={"panel.L": {"side": "waist", "back": "waist"}, "panel.R": ["waist"]}))
     assert r["status"] == "PASS" and r["value"].startswith("2 of 2"), r
     assert _tape_row(DECL)["status"] == "PASS"
+
+
+def test_piece_tapes_row_refuses_what_step5_refuses():  # (D3: s4-31's facing on a length, collar on two half tapes)
+    s3 = {"measurements": STEP3["measurements"] + [
+        {"name": "length", "mm": 700.0, "kind": "length", "path": [[0.1, -0.1, 1.4], [0.1, -0.1, 0.7]]},
+        {"name": "half", "mm": 100.0, "kind": "length", "path": [[0.0, 0.1, 1.5], [0.07, 0.0, 1.5]]}]}
+    from hifipushie import draft_tapes as dt
+    row = lambda tapes: dt.row({"pieces": {"panel.L": {}, "panel.R": {}}}, dict(DECL, tapes=tapes), s3)
+    r = row({"panel.L": ["length"], "panel.R": ["waist"]})
+    assert r["status"] == "FAIL" and "panel.L names no girth (length)" in r["why"] and "panel.R names" not in r["why"], r
+    r = row({"panel.L": {"side": "waist", "back": "half"}, "panel.R": ["waist", "length"]})
+    assert r["status"] == "FAIL" and "panel.L's edges name 2 tapes (half, waist)" in r["why"], r
+    assert row({"panel.L": {"side": "half", "back": "half"}, "panel.R": ["waist", "length"]})["status"] == "PASS"

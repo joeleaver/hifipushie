@@ -47,9 +47,8 @@ def texrepaint_regions(name: str, materials: list[dict], sigma: float | None = N
     smoothed on the surface (sigma m, default 0.5 % of the height), the art outvoting the texture where it sees the
     texel squarely. materials: [{name, colour [r,g,b], kind (clay|gloss|horn|metal|wood|paint|flat), rough, paint
     [r,g,b], keep_texture, zones [[z0,z1]] (height fractions), ignore (another part's colour: an eyeball, a held
-    prop)}]. Returns the sheet (concept | texture | texture read |
-    concept read | regions per view, contradictions outlined red) and the contradictions: where the texture has one
-    material and the art shows another (fixed by the art), plus what no view of the art shows (texture kept)."""
+    prop)}]. Returns the sheet (concept | texture | both read | regions, contradictions outlined red) and the
+    contradictions (fixed by the art), plus what no view of it shows (kept). Details: guide(topic="texrepaint_regions")."""
     from . import texrepaint_run as R
     rep = R.regions(name, materials, sigma, authority, min_area_cm2)
     top = rep["contradictions"][:15]

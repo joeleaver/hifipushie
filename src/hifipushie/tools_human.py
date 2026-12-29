@@ -216,13 +216,13 @@ def block_in_start(name: str, refs: str | list[dict], sex: str | float | None = 
                    body: dict | None = None, ethnicity: str | dict | None = None,
                    cameras: str = "keep", replace: bool = False, save: str | None = None, expression: bool = False,
                    carry: bool = False, start: str | None = None):
-    """THE DEFAULT START for a person's head from pictures: their body, Google's photo fit of these pictures on a GNM-NATIVE
-    head (true base, GNM's eyeball / mouth, its own size; the body fitted), nothing of ours on its surface (the reply
-    names what was dropped), the cameras, the first look + table. refs = the pictures: a views list [{"image": path,
+    """THE DEFAULT START for a person's head from pictures: their body, Google's photo fit on a GNM-NATIVE
+    head (true base, GNM's eyeball / mouth, its own size; the body fitted), nothing of ours on its surface (drops
+    named), the cameras, the first look + table. refs = a views list [{"image": path,
     "yaw": deg, "lens_mm": mm}, ...] (check_references first) or a one-mesh human with fitted references; sex, age,
-    body (base.body keys; nothing reads a body from pictures), ethnicity (a GNM class or a blend {class: weight};
-    default the pooled mean), cameras, carry, replace, save, expression. start="mean": GNM's class mean for the sex
-    in place of the photo fit (also used, and said, where the fit cannot run). Details: guide(topic="block_in_start")."""
+    body (base.body keys; not read from pictures), ethnicity (a GNM class or a blend {class: weight};
+    default the pooled mean), cameras, carry, replace, save, expression. start="mean": GNM's class mean, no photo
+    fit (also where the fit can't run). Details: guide(topic="block_in_start")."""
     from . import blockin_models
     e = blockin_models.start(name, _spec_arg(refs) if isinstance(refs, str) and refs.strip().startswith("[") else refs, sex=sex,
                  age=age, body=body, ethnicity=ethnicity, cameras=cameras, replace=replace,

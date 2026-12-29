@@ -6,7 +6,7 @@ from scipy import ndimage
 from hifipushie.terrain_stack import Column, FORM, form
 
 CASES = [((0.0, 0.0), 42.0, 7.6, 3000), ((0.0, 0.0), 32.0, 6.1, 3001), ((0.0, 0.0), 25.0, 6.0, 3002),
-         ((0.0, 0.0), 12.0, 9.0, 3003)]
+         ((0.0, 0.0), 12.0, 9.0, 3003), ((0.0, 0.0), 30.0, 6.0, 4001)]  # (4001: the spire stage)
 
 
 def _grid(c, vox=0.5):

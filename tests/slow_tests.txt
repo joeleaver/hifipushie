@@ -1,7 +1,7 @@
 # The slow tier: node ids (or a file path), one per line; conftest marks them `slow`, plain pytest skips them.
 # Made by `bin/suite --full` then `bin/suite --recut`, from measured CPU seconds, never by hand to hide a fault.
 # 2026-12-28: rewritten after the prune (docs/state/test_suite.md) from CPU seconds measured per area, same 3 s cut.
-# Left fast on purpose though over the cut (25 CPU s): test_undefined_names, test_replaced_names, test_moved, test_toolsets:
+# Left fast on purpose though over the cut (25 CPU s): test_undefined_names, test_replaced_names, test_moved, test_toolsets, test_front_door:
 # they catch code broken anywhere by a move or a split, so every landing runs them.
 # Solves on workspace models (test_solvereads, test_nativedefault, the *_obs_reads tests) skip in bin/suite and are slow in the primary checkout.
 tests/test_artist.py::test_cancel_via_progress_reply_and_terrain_session
@@ -51,7 +51,6 @@ tests/test_fieldjit.py::test_facets
 tests/test_fieldjit.py::test_lava
 tests/test_fit_view.py::test_press_lifts_a_buried_piece_and_keeps_the_join
 tests/test_fit_view.py::test_recovers_a_moved_part_from_a_three_quarter_camera
-tests/test_front_door.py::test_every_example_still_compiles
 tests/test_game_ready.py::test_lod_under_garment_stays_under
 tests/test_gnm_controls.py::test_sculpt_holds_the_macros_and_moves_the_zone
 tests/test_gnm_native.py::test_default_eyeball_is_gnms_and_the_lids_lie_on_it
@@ -81,13 +80,13 @@ tests/test_onemesh.py::test_weights_by_index
 tests/test_pattern_form.py::test_lapped_fronts_end_layered
 tests/test_pattern_gate_check.py::test_tangled_cloth_fails_away_from_seams_only
 tests/test_readmix.py::test_mp_obs_reads_a_known_change_and_nothing_on_the_head_itself
+tests/test_recolour_masks.py::test_defaults_recorded
 tests/test_recolour_masks.py::test_masked_base_is_neutral_and_masks_cover_the_parts
 tests/test_refread.py::test_lid_obs_reads_a_known_lid_change
 tests/test_rig_audit.py::test_audit_catches_a_planted_fault
 tests/test_rig_audit.py::test_template_weights_on_a_makehuman_body
 tests/test_rig_twist.py::test_base_set_unchanged
 tests/test_sheet.py::test_crushed_fold_is_one_clean_solid
-tests/test_skin.py::test_description_drives_layers
 tests/test_skin_marks.py::test_freckles_no_repeat_and_sun
 tests/test_solvereads.py::test_solve_step_reports_and_carries_its_state
 tests/test_stacks.py::test_no_piece_detached

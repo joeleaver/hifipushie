@@ -6,7 +6,7 @@ most. Detailed tests come after acceptance. Stored data, file formats, refusals 
 **Gate:** `bin/suite` (fast tier), once per landing, in the background; `bin/suite --full` (all). Exit 0 = nothing new against
 tests/known_failures.txt; 1 = new failures; 2 = no verdict. Never inside resources.heavy (it refuses). Never two at once.
 
-**The prune (2026-12-28):** 3871 tests -> 2050 (fast tier 2675 -> 1939), 289 files -> 249. Every file sorted KEEP / MIXED / SMOKE / REMOVE with its
+**The prune (2026-12-28):** 3871 tests -> 2053 (fast tier 2675 -> 1943), 289 files -> 249. Every file sorted KEEP / MIXED / SMOKE / REMOVE with its
 reason and seconds: /mnt/data/hifipushie/test_prune/table.tsv (totals.txt, DEFERRED.md beside it).
 - Kept in depth: accepted heads and their attach, game export, rigs, the jacket's current route, disk and store, tool
   contracts, static guards.

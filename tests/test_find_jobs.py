@@ -63,7 +63,7 @@ JOBS = [
     ("scatter rocks and logs on the ground", {"make_clutter"}),
 ]
 
-# job -> why the word match misses it (kept true by test_known_misses_still_miss)
+# job -> why the word match misses it
 KNOWN_MISSES: dict[str, str] = {
     "which step is the garment at": "no word of the job names garment_record; the answer's first line (the workflow) "
                                     "does: \"garment_record shows every step\"",
