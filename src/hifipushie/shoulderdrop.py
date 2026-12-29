@@ -115,8 +115,9 @@ def proportion(spec: dict, shoulder_drop: float | None = None, neck_lift: float 
     arm moves whole, its shoulder ONTO the template's (a pinned shoulder 13 mm over its body, left from an earlier
     body, was a hump beside Garrett's neck); any other joint of the body by its own joint's move; what is worn (joints of
     the spec's own: a sleeve's end, a lanyard) piece by piece (`_pieces`, `_carry`): with the body's joints it hangs on,
-    else with those nearest most of it, never bent between them. Setting a value back to 0 undoes it, but for a stale
-    shoulder: that stays on its body."""
+    else with those nearest most of it, never bent between them. To undo, `revert` the model (history): setting a
+    value back to 0 brings the body back, but a stale shoulder stays on its body and a worn piece that hangs on no joint may
+    go with another joint than it came by (a hood's string: 17 mm out)."""
     import copy
 
     from . import onemesh, onemesh_head

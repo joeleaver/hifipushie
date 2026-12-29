@@ -34,8 +34,9 @@ exaggerate; legs, arms, torso, shoulders, hips, hands, feet, limbs, waist, chest
 bones turn down, 0..20, no effect where the model stores its own shoulder / elbow / wrist joints unless they are
 moved too: shoulderdrop.proportion does both), each clamped to a range tried on renders. A style is an artistic decision: shape is only part of it (shading, line and paint are not here).
 base.head.neck_lift (attach "native"): metres, 0..0.04, the shoulders and collar line that much lower under the
-head, the stature kept: a longer neck at the sides and back. The hollow of the throat in front hardly moves, nor does the attach
-report's "top of head over the pit of the throat", which is read there: judge a lift by its picture.
+head, the stature kept: a longer neck at the sides and back. The hollow of the throat in front hardly moves on a man (2 mm for a
+15 mm lift, by the attach report's "top of head over the pit of the throat"); on a woman the report's point goes 9 to 16 mm down,
+under the hollow's own corner: judge a lift by its picture.
 Returns the body measured against the references for its age and sex.
 
 ### `measure_human`
