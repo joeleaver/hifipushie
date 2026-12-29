@@ -19,10 +19,12 @@ from .skin_fill import _cot_laplacian, _sstep
 # {form: (landmarks, height, half width (both in upper-arm lengths), (elevation it starts at, elevation it is whole at, its share
 # with the arm straight up))}
 FORMS = {
-    "deltoid": ([("a", 0.06, -5), ("a", 0.24, 0), ("a", 0.42, 5)], 0.060, 0.15, (30, 85, 0.35)),
-    "deltoid_back": ([("a", 0.08, -70), ("a", 0.30, -50)], 0.050, 0.12, (30, 85, 0.6)),
-    "deltoid_front": ([("a", 0.10, 60), ("a", 0.34, 35)], 0.035, 0.10, (30, 85, 0.6)),
-    "deltoid_groove": ([("b", 0.76, 0.18), ("b", 0.86, 0.04), ("b", 0.92, -0.16)], -0.040, 0.055, (40, 90, 0.6)),
+    "deltoid": ([("a", 0.10, 0), ("a", 0.30, 0), ("a", 0.52, 0)], 0.110, 0.19, (30, 85, 0.2)),
+    "deltoid_back": ([("a", 0.14, -75), ("a", 0.42, -45)], 0.075, 0.13, (30, 85, 0.4)),
+    "deltoid_front": ([("a", 0.14, 70), ("a", 0.42, 40)], 0.055, 0.12, (30, 85, 0.5)),
+    "deltoid_groove": ([("b", 0.76, 0.16), ("b", 0.84, 0.0), ("b", 0.88, -0.18)], -0.045, 0.10, (40, 90, 0.5)),
+    "notch": ([("f", 0.76, 0.10), ("b", 0.76, 0.20)], -0.090, 0.15, (40, 85, 0.0)),
+    "triceps": ([("a", 0.35, 200), ("a", 0.70, 200)], 0.040, 0.15, (30, 85, 0.6)),
     "chest_cord": ([("f", 0.50, -0.26), ("f", 0.82, -0.18), ("a", 0.30, 110)], 0.040, 0.09, (50, 120, 1.0)),
     "chest_groove": ([("f", 0.72, 0.02), ("f", 0.90, -0.02), ("a", 0.30, 70)], -0.025, 0.055, (40, 90, 0.6)),
     "hollow": ([("a", 0.10, 170), ("a", 0.34, 160)], -0.060, 0.09, (60, 140, 1.0)),
@@ -37,7 +39,7 @@ WEBS = {
     "chest": (("f", 0.80, -0.42), ("a", 0.42, 120), 0.11, 0.02, (60, 140)),
 }
 # the trapezius: a round bar under the skin from the neck's side to the shoulder tip, the skin pushed out onto it
-TRAP = {"neck": (0.26, 0.10, 0.30), "tip": (0.92, 0.06, 0.10), "r": 0.17, "lift": 0.05, "grow": (30, 150)}
+TRAP = {"neck": (0.26, 0.10, 0.30), "tip": (0.92, 0.06, 0.10), "r": 0.17, "lift": 0.05, "grow": (80, 150)}
 
 SPREAD = 0.10   # upper-arm lengths over which the bar's push is evened out along the skin (a stroke's: a quarter of it)
 
