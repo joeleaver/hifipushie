@@ -33,7 +33,8 @@ SLOW_HEADER = """# The slow tier: node ids (or a file path), one per line; conft
 # Made by `bin/suite --full` then `bin/suite --recut`, from measured CPU seconds, never by hand to hide a fault.
 """
 FAST_BUDGET_S = 600
-WORKER_GB = 0.8
+WORKER_GB = 2.6  # (measured 2026-12-28: test processes grew to 2.0-2.7 GB; 8 of them were killed at the 12 GB cap)
+CAP_GB = {"fast": 12, "full": 20}
 RUN_LIMIT_S = {"fast": 4 * 3600, "full": 12 * 3600}  # (the whole run, past every per-test limit; only a wedged child gets here)
 
 
@@ -49,15 +50,15 @@ def read_known() -> dict:
     return out
 
 
-def workers() -> int:
-    """Test processes side by side: a quarter of the machine's threads, fewer when memory is short (one takes up to
-    about WORKER_GB); $HIFIPUSHIE_SUITE_WORKERS replaces it. Each test file stays whole in one process (module fixtures)."""
+def workers(cap_gb: float) -> int:
+    """Test processes side by side: a quarter of the machine's threads, fewer where the run's memory cap or the free
+    memory holds fewer of WORKER_GB each; $HIFIPUSHIE_SUITE_WORKERS replaces it. Each test file stays whole in one process (module fixtures)."""
     env = os.environ.get("HIFIPUSHIE_SUITE_WORKERS")
     if env:
         return max(int(env), 1)
     free = next((int(ln.split()[1]) / 1e6 for ln in Path("/proc/meminfo").read_text().splitlines()
                  if ln.startswith("MemAvailable")), 4.0)
-    return max(1, min((os.cpu_count() or 4) // 4, int(free / WORKER_GB)))
+    return max(1, min((os.cpu_count() or 4) // 4, int(min(free, cap_gb) / WORKER_GB)))
 
 
 def ancestors() -> set:
@@ -142,7 +143,7 @@ def main() -> int:
               "wait on it. Run bin/suite without heavy.")
         return 2
     cmd = ["uv", "run", "pytest", "-q", "--tb=short", "-rfEp", "--durations=25", "--durations-min=10"]
-    n = workers()
+    n = workers(CAP_GB[tier])
     if n > 1:
         cmd += ["-n", str(n), "--dist", "loadfile"]
     if tier == "full":
@@ -151,7 +152,7 @@ def main() -> int:
         cmd = [str(CAPPED)] + cmd
     scratch = Path("/mnt/data/hifipushie") if Path("/mnt/data/hifipushie").is_dir() else None
     home = disk_scratch().scratch("suite_home_", scratch, signals="raise")  # (gone with this process, however it ends)
-    env = dict(os.environ, COLUMNS="200", CAP=os.environ.get("CAP", "20G" if tier == "full" else "12G"),
+    env = dict(os.environ, COLUMNS="200", CAP=os.environ.get("CAP", f"{CAP_GB[tier]}G"),
                HIFIPUSHIE_HOME=home)
     if tier == "full":
         CPU_LOG.unlink(missing_ok=True)
