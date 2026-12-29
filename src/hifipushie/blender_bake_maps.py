@@ -280,7 +280,7 @@ def bake_maps(job):
             bn.outputs[0].default_value = 1.0 if what == "color_blink" else 0.0
         for m in {mat for ob in highs.values() for mat in ob.data.materials if mat}:
             _emit(m, "color" if what == "color_blink" else what)
-        t1, done = time.time(), 0
+        t1 = time.time()
         for ai, size in job["atlases"].items():
             out = np.zeros((size, size, 4), np.float32)
             here, n = [pt for pt in job["parts"] if str(pt["atlas"]) == ai], size * ss[ai]
@@ -311,9 +311,8 @@ def bake_maps(job):
                     if cg is not None:
                         cg.hide_render = True
                 read(ai, im, out, y0)
+                print(f"@@progress {what} atlas {ai}, strip {k + 1}/{len(strips(ai))} {time.time() - t1:.0f}s", flush=True)
             np.save(path(ai, what), out)
-            done += len(here)
-            print(f"@@progress {what} {done}/{len(job['parts'])} atlas {ai} {time.time() - t1:.0f}s", flush=True)
         times[what] = round(time.time() - t1, 1)
     times["supersample"] = sorted(set(ss.values()))
     for ai in job["atlases"]:
