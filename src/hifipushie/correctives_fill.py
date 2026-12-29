@@ -229,6 +229,8 @@ def with_forms(bones: list[dict], k: dict, V, F, J, W, T) -> np.ndarray:
     sel = np.linalg.norm(P - T, axis=1) > 1e-4
     ln, up, posed = float(np.linalg.norm(up)), up / np.linalg.norm(up), _rot(k["axis"], k["deg"]) @ dn
     P = contact(P, V, sel, at, up, dn, posed, CONTACT_SOFT)[0]
+    if k["motion"] not in hinge_forms.SHUT:  # (a KEPT key, the knee's at 90, has no fill region either)
+        return P
     return hinge_forms.shut(k, P, np.linalg.norm(V - at, axis=1) < k["fill"], at, up, posed, ln)
 
 

@@ -102,8 +102,6 @@ def shape(bones: list[dict], k: dict, V: np.ndarray, F: np.ndarray, J: np.ndarra
 def shut(k: dict, P: np.ndarray, sel: np.ndarray, pivot: np.ndarray, up: np.ndarray, down: np.ndarray, ln: float) -> np.ndarray:
     """P with the fold's skin near the plane between the two segments drawn onto it. up, down: the segments' posed unit
     directions, both running down the limb; ln: the upper one's length."""
-    if k["motion"] not in SHUT:
-        return P
     width, *span = SHUT[k["motion"]]
     bend = float(np.degrees(np.arccos(np.clip(up @ down, -1, 1))))
     n, inner = up + down, down - up
