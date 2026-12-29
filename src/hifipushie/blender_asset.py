@@ -514,12 +514,18 @@ def _reduce_parts(job, parts, source=None):
     z = np.load(job["mesh"])
     all_names = [str(n) for n in z["part_names"]]
     size = dict(zip(all_names, np.bincount(z["part"][z["faces"][:, 0]], minlength=len(all_names)).tolist()))
+    def shared_out(n):
+        load, groups = [0] * n, [dict() for _ in range(n)]
+        for pn in sorted(parts, key=lambda pn: -size.get(pn, 0)):
+            i = int(np.argmin(load))
+            groups[i][pn] = parts[pn]
+            load[i] += size.get(pn, 0)
+        return max(load), groups
     n = max(1, min(len(parts), int(job.get("workers", _mem_workers()))))
-    load, groups = [0] * n, [dict() for _ in range(n)]
-    for pn in sorted(parts, key=lambda pn: -size.get(pn, 0)):
-        i = int(np.argmin(load))
-        groups[i][pn] = parts[pn]
-        load[i] += size.get(pn, 0)
+    # no more Blenders (0.25 GB each before it holds anything) than finish as soon as all n would: beside a character's
+    # body its other parts all fit in one
+    n = next(m for m in range(1, n + 1) if shared_out(m)[0] <= shared_out(n)[0])
+    groups = shared_out(n)[1]
     out = {}
     with tempfile.TemporaryDirectory(prefix="hifipushie-reduce-") as tmp:
         procs = []

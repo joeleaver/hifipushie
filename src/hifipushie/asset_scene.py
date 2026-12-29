@@ -10,7 +10,7 @@ from . import asset
 from . import render, sdf
 
 def bake_needs_osl(job: dict, log) -> bool:
-    """(2026-10-18, Garrett's export) Compile every bake pass of the parts' scene materials first (blender_scene.bake_maps
+    """(2026-10-18, Garrett's export) Compile every bake pass of the parts' scene materials first (blender_bake_maps.bake_maps
     check_only: seconds): a material too deep for Cycles' SVM stack (it would bake BLACK; a stacked skin of 61 layers, 20
     with height) makes the bake run with OSL instead (no stack limit; CPU, slower). True when OSL is needed."""
     from . import scene
@@ -85,49 +85,52 @@ def _clearance(V: np.ndarray, n: np.ndarray, T: np.ndarray, reach: np.ndarray, c
     return res
 
 
-def scene_maps(name: str, parts: dict, sizes: dict, ctx: dict, resolution: int, log: list) -> dict:
+def scene_maps(name: str, parts: dict, sizes: dict, ctx: dict, resolution: int, log: list, tmp: Path) -> None:
     """The paint and AO maps of every atlas, baked by Cycles from the model's Blender scene (synced first) onto
-    the low poly: {atlas: {"color" (linear), "rms", "ao"}}. Each part's rays reach as far as its low poly strays
-    from the exact surface."""
-    import tempfile
+    the low poly, written to the folder `tmp`: `atlas_maps` reads one atlas's. Each part's rays reach as far as its
+    low poly strays from the exact surface."""
     from . import scene
     from . import scene_sync
     t = time.time()
     scene_sync.sync(name, resolution)
     log.append(f"scene synced in {time.time() - t:.1f}s")
-    with tempfile.TemporaryDirectory(prefix="hifipushie-maps-") as tmp:
-        jobs = []
-        for pn, p in parts.items():
-            vx = ctx["frames"][pn][1]
-            c = p["verts"][p["corner_vert"]].reshape(-1, 3, 3).astype(np.float64)  # vertices sit on the surface:
-            probe = np.concatenate([c.mean(1), (c + np.roll(c, 1, 1)).reshape(-1, 3) / 2])  # faces stray between
-            d = sdf.field_at(ctx["streams"][pn], probe, clip=False)
-            out_ = max(float(-np.min(d)), 0.0) * 1.5 + 2 * vx  # the exact surface outside the low poly
-            in_ = max(float(np.max(d)), 0.0) * 1.5 + 2 * vx  # and inside it
-            f = Path(tmp) / f"low{len(jobs)}.npz"
-            extra = {}
-            if asset.BAKE_CAGE:
-                extra["cage"] = cage_verts(p, d, vx)
-                out_ = float(np.max(np.linalg.norm(extra["cage"] - np.asarray(p["verts"], np.float64), axis=1), initial=0.0))
-            np.savez(f, verts=p["verts"], corner_vert=p["corner_vert"], uv=p["uv"], normal=p["normal"], **extra)
-            pf = next((q for q, dd in ctx["prefabs"].items() if pn in dd["parts"]), None)
-            M = ctx["prefabs"][pf]["instances"][ctx["prefabs"][pf]["bake"]].tolist() if pf else None
-            jobs.append({"key": pn, "scene_key": ctx.get("split", {}).get(pn, pn), "low": str(f), "atlas": p["atlas"],
-                         "extrusion": out_, "ray": out_ + in_, "matrix": M})
-        t = time.time()
-        bj = {"mode": "bake_maps", "blend": str(scene.blend_path(name)), "parts": jobs,
-              "atlases": {str(ai): sz for ai, sz in sizes.items()}, "out": tmp, "samples": asset.BAKE_SAMPLES,
-              "supersample": asset.BAKE_SS, "max_px": asset.BAKE_SS_PX, "detail": ctx.get("bake_detail", True),
-              "texel_m": ctx.get("texel_m", 0.0) if asset.BAKE_PREFILTER else 0.0}
-        bj["osl"] = bake_needs_osl(bj, log)
-        out = scene._blender(bj, 3 * 3600, progress=getattr(log, "note", None))
-        bt = next((line[8:] for line in out.splitlines() if line.startswith("@@times")), "")
-        log.append(f"paint and AO maps baked by Cycles from the scene in {time.time() - t:.1f}s ({bt})")
-        res = {}
-        for ai in sizes:
-            with np.load(Path(tmp) / f"atlas{ai}.npz") as z:
-                res[ai] = {k: z[k] for k in z.files}
-    return res
+    jobs = []
+    for pn, p in parts.items():
+        vx = ctx["frames"][pn][1]
+        c = p["verts"][p["corner_vert"]].reshape(-1, 3, 3).astype(np.float64)  # vertices sit on the surface:
+        probe = np.concatenate([c.mean(1), (c + np.roll(c, 1, 1)).reshape(-1, 3) / 2])  # faces stray between
+        d = sdf.field_at(ctx["streams"][pn], probe, clip=False)
+        out_ = max(float(-np.min(d)), 0.0) * 1.5 + 2 * vx  # the exact surface outside the low poly
+        in_ = max(float(np.max(d)), 0.0) * 1.5 + 2 * vx  # and inside it
+        f = tmp / f"low{len(jobs)}.npz"
+        extra = {}
+        if asset.BAKE_CAGE:
+            extra["cage"] = cage_verts(p, d, vx)
+            out_ = float(np.max(np.linalg.norm(extra["cage"] - np.asarray(p["verts"], np.float64), axis=1), initial=0.0))
+        np.savez(f, verts=p["verts"], corner_vert=p["corner_vert"], uv=p["uv"], normal=p["normal"], **extra)
+        pf = next((q for q, dd in ctx["prefabs"].items() if pn in dd["parts"]), None)
+        M = ctx["prefabs"][pf]["instances"][ctx["prefabs"][pf]["bake"]].tolist() if pf else None
+        jobs.append({"key": pn, "scene_key": ctx.get("split", {}).get(pn, pn), "low": str(f), "atlas": p["atlas"],
+                     "extrusion": out_, "ray": out_ + in_, "matrix": M})
+    t = time.time()
+    bj = {"mode": "bake_maps", "blend": str(scene.blend_path(name)), "parts": jobs,
+          "atlases": {str(ai): sz for ai, sz in sizes.items()}, "out": str(tmp), "samples": asset.BAKE_SAMPLES,
+          "supersample": asset.BAKE_SS, "max_px": asset.BAKE_SS_PX, "detail": ctx.get("bake_detail", True),
+          "texel_m": ctx.get("texel_m", 0.0) if asset.BAKE_PREFILTER else 0.0}
+    bj["osl"] = bake_needs_osl(bj, log)
+    out = scene._blender(bj, 3 * 3600, progress=getattr(log, "note", None))
+    bt = next((line[8:] for line in out.splitlines() if line.startswith("@@times")), "")
+    log.append(f"paint and AO maps baked by Cycles from the scene in {time.time() - t:.1f}s ({bt})")
+
+
+def atlas_maps(tmp: Path, ai: int) -> dict:
+    """One atlas's maps of `scene_maps`, read and taken off the disk: {"color" (linear), "rms", "ao", "height",
+    "blink" where the scene has one}, each (size, size, k) with the share baked last."""
+    out = {}
+    for f in sorted(tmp.glob(f"atlas{ai}_*.npy")):
+        out[f.stem.split("_", 1)[1]] = np.load(f)
+        f.unlink()
+    return out
 
 
 def write_fbx(glb: Path, fbx: Path) -> None:

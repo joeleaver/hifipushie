@@ -272,7 +272,7 @@ def from_surface(Vq: np.ndarray, Tq: np.ndarray, Dq: np.ndarray, V: np.ndarray, 
     _, cand = cKDTree((A + B + C) / 3).query(V, k=k)
     cand = cand.reshape(len(V), k)
     out = np.zeros((len(V), Dq.shape[1]))
-    step = max(1, 2_000_000 // k)
+    step = max(1, 250_000 // k)  # (a pair takes ~400 bytes while it is worked out: 0.1 GB at once)
     for s in range(0, len(V), step):
         c = cand[s:s + step]
         n = len(c)

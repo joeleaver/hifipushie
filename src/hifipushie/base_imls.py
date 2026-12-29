@@ -70,8 +70,18 @@ def _unit(v):
     return v / np.linalg.norm(v)
 
 
+IMLS_POINTS = 8192  # points looked at together: each takes ~200 bytes per neighbour while it is worked out, and a grid
+# chunk (131,072 points) at once took ~0.8 GB on each of the pool's 8 threads
+
+
 def _imls(X, pr, k=base.K):
     """IMLS over one surface's vertices at points X (n, 3)."""
+    if len(X) <= IMLS_POINTS:
+        return _imls_at(X, pr, k)
+    return np.concatenate([_imls_at(X[a:a + IMLS_POINTS], pr, k) for a in range(0, len(X), IMLS_POINTS)])
+
+
+def _imls_at(X, pr, k):
     d, i = pr["tree"].query(X, k=k)
     P, N, h = pr["verts"][i], pr["normals"][i], pr["h"][i]
     # the kernel widens with distance (h at least 0.7 x the nearest vertex's distance): off the surface the field

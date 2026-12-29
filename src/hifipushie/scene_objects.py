@@ -256,12 +256,11 @@ def _frame(ps: list, voxel: float, pad: float = 0.03):
     return a, voxel, np.ceil((b - a) / voxel).astype(int) + 1
 
 
-def _live_grid(name: str, key: str, fr) -> dict:
+def _live_grid(name: str, key: str) -> dict:
     parts = scene._LIVE.setdefault(name, {})
     st = parts.pop(key, None) or {"grid": sdf.PartGrid()}
     parts[key] = st  # most recently used last
-    st["cells"] = int(np.prod(np.asarray(fr[2], np.int64) + sdf.BLOCK))
-    while sum(p.get("cells", 0) for p in parts.values()) > scene.LIVE_CELLS and len(parts) > 1:
+    while sum(p["grid"].held() for p in parts.values()) > scene.LIVE_CELLS and len(parts) > 1:
         parts.pop(next(iter(parts)))
     return st
 
@@ -317,7 +316,7 @@ def objects(name: str, resolution: int = 256, log: list | None = None) -> tuple[
         if not f.exists():
             lo, v, shape = fr
             if pf is None:  # a scene part: keep its grid, so an edit re-meshes only the blocks it can reach
-                st = _live_grid(name, key, fr)
+                st = _live_grid(name, key)
                 try:
                     field, boxes = st["grid"].update(ps, fr)
                     m = store._mesh_part(ps, field, lo, v, boxes, st)

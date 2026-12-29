@@ -15,10 +15,9 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy import sparse
-from skimage import measure
 
 from .spec import Prim
-from . import moved
+from . import moved, sdf_blocks
 
 FAR = 1.0  # field value where no primitive reaches; only its sign matters there
 
@@ -37,7 +36,7 @@ def _smoothstep(s):
 
 @dataclass
 class Grid:
-    field: np.ndarray  # (nx, ny, nz)
+    field: np.ndarray  # (nx, ny, nz); mesh() and silhouettes() also take a sdf_blocks.BlockField
     origin: np.ndarray
     voxel: float
 
@@ -122,7 +121,7 @@ def evaluate(prims: list[Prim], resolution: int = 160, pad: float = 0.02, box=No
 
 
 def _evaluate_part(prims: list[Prim], lo: np.ndarray, voxel: float, shape) -> np.ndarray:
-    return PartGrid().update(prims, (lo, voxel, shape))[0]
+    return PartGrid().update(prims, (lo, voxel, shape))[0].dense()
 
 
 def fingerprint(p: Prim, cuts: bool = True) -> str:
@@ -143,11 +142,16 @@ def fingerprint(p: Prim, cuts: bool = True) -> str:
 class PartGrid:
     """One part's field on a fixed grid, kept between builds. update() re-evaluates only the blocks that the
     primitives added, removed or changed since the last call can reach (plus any extra boxes, e.g. where a
-    shell's base part changed), and returns the field and those boxes."""
+    shell's base part changed), and returns the field (a sdf_blocks.BlockField: only blocks near the surface hold
+    values; the next update changes it) and those boxes."""
 
     def __init__(self):
         self.at_key = None
         self.fps: dict[str, tuple] = {}
+
+    def held(self) -> int:
+        """Field values kept in memory."""
+        return self.field.vals.size if self.at_key else 0
 
     def update(self, prims: list[Prim], at, extra=()):
         lo, voxel, shape = at
@@ -162,7 +166,7 @@ class PartGrid:
             m = grow + (0.0 if q.op == "modify" else float(np.max(q.reach)))
             fps[fingerprint(q)] = (q.lo - m, q.hi + m)
         if at_key != self.at_key:
-            self.blocks = np.empty((*nb, B, B, B), np.float32)
+            self.field = sdf_blocks.BlockField(shape, B)
             redo = np.ones(tuple(nb), bool)
             boxes = [(lo, lo + voxel * (np.asarray(shape) - 1))]
         else:
@@ -180,8 +184,7 @@ class PartGrid:
         if redo.any():
             self._redo(prims, lo, voxel, np.argwhere(redo), half_diag)
         self.at_key, self.fps = at_key, fps
-        field = self.blocks.transpose(0, 3, 1, 4, 2, 5).reshape(nb * B)
-        return np.ascontiguousarray(field[:shape[0], :shape[1], :shape[2]]), boxes
+        return self.field, boxes
 
     def _redo(self, prims, lo, voxel, idx, half_diag):
         B = BLOCK
@@ -198,20 +201,18 @@ class PartGrid:
                 near = np.all((cpts >= p.lo - m) & (cpts <= p.hi + m), axis=1)
                 lip[near] = np.maximum(lip[near], p.lip)
         act = np.abs(centre) <= lip * 1.5 * half_diag + voxel
-        self.blocks[tuple(idx[~act].T)] = centre[~act, None, None, None]
-        a_idx, a_lo = idx[act], b_lo[act]
-        if not len(a_idx):
-            return
+        a_lo = b_lo[act]
         a_hi = a_lo + voxel * (B - 1)
         local = voxel * np.stack(np.meshgrid(*[np.arange(B)] * 3, indexing="ij"), -1)
-        vals = np.empty((len(a_idx), B, B, B), np.float32)
+        vals = np.empty((len(a_lo), B, B, B), np.float32)
 
         def work(ix):
             ps = _cull(prims, a_lo[ix].min(0), a_hi[ix].max(0), voxel + 1.5 * half_diag)
             vals[ix] = _block_values(ps, a_lo[ix], a_hi[ix], local, voxel, half_diag)
 
-        _run(work, _chunks(a_lo, 256))
-        self.blocks[tuple(a_idx.T)] = vals
+        if len(a_lo):
+            _run(work, _chunks(a_lo, 256))
+        self.field.put(idx, centre, act, vals)
 
 
 class _Undeformed:
@@ -421,18 +422,13 @@ def taubin(verts: np.ndarray, faces: np.ndarray, iterations: int = 6, lam: float
 
 
 def mesh(grid: Grid, smooth: int = 6):
-    f = grid.field
-    if not np.isfinite(f).all():  # a bug upstream; one NaN here becomes thousands of NaN vertices after Taubin
-        warnings.warn(f"{np.count_nonzero(~np.isfinite(f))} non-finite field values meshed as outside")
-        f = np.where(np.isfinite(f), f, FAR)
-    if f.min() >= 0:
+    cells, faces, low, bad = sdf_blocks.marching_cubes(grid.field, FAR)
+    if bad:  # a bug upstream; one NaN here becomes thousands of NaN vertices after Taubin
+        warnings.warn(f"{bad} non-finite field values meshed as outside")
+    if low >= 0:
         raise ValueError("field has no interior: the shape is empty")
-    # Pad with outside values so the surface is always closed.
-    f = np.pad(f, 1, constant_values=FAR)
-    verts, faces, _, _ = measure.marching_cubes(f, 0.0, spacing=(grid.voxel,) * 3,
-                                                gradient_direction="ascent")
-    verts += grid.origin - grid.voxel
-    faces = faces[:, ::-1].astype(np.int32)  # skimage winds these inward for our inside-negative field
+    verts = cells * np.r_[(grid.voxel,) * 3] + (grid.origin - grid.voxel)  # (the grid is padded by one cell)
+    faces = faces[:, ::-1]  # skimage winds these inward for our inside-negative field
     if smooth:
         verts = taubin(verts, faces, smooth)
     return verts.astype(np.float32), faces
@@ -513,14 +509,19 @@ def silhouettes(grid: Grid) -> dict:
     side:  camera at +X looking -X, image right = +Y (creature faces left)
     top:   camera at +Z looking down, image right = +X, image up = +Y
     """
-    inside = grid.field < 0
+    nx, ny, nz = grid.field.shape
+    front, side, top = np.zeros((nx, nz), bool), np.zeros((ny, nz), bool), np.zeros((nx, ny), bool)
+    for a, b in sdf_blocks.spans(grid.field.shape):
+        inside = sdf_blocks.planes(grid.field, a, b) < 0
+        front[a:b], top[a:b] = inside.any(axis=1), inside.any(axis=2)
+        side |= inside.any(axis=0)
     o, v = grid.origin, grid.voxel
-    n = np.array(inside.shape)
+    n = np.array(grid.field.shape)
     ext = lambda d: (float(o[d]), float(o[d] + v * (n[d] - 1)))  # noqa: E731
     return {
-        "front": {"mask": inside.any(axis=1).T[::-1], "u": ext(0), "v": ext(2)},
-        "side": {"mask": inside.any(axis=0).T[::-1], "u": ext(1), "v": ext(2)},
-        "top": {"mask": inside.any(axis=2).T[::-1], "u": ext(0), "v": ext(1)},
+        "front": {"mask": front.T[::-1], "u": ext(0), "v": ext(2)},
+        "side": {"mask": side.T[::-1], "u": ext(1), "v": ext(2)},
+        "top": {"mask": top.T[::-1], "u": ext(0), "v": ext(1)},
     }
 
 

@@ -2,7 +2,9 @@
 poly, the bake. Stages of the game-ready export (asset_export._export calls them in order; asset.py has the overview)."""
 from __future__ import annotations
 
+import tempfile
 import time
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -13,9 +15,9 @@ from .asset_bake import bake, face_keep_paint, inner_paint
 from .asset_glb import texel_sizes
 from .asset_hidden import hide_export_part, own_mouth_meshes, prune_hidden
 from .asset_parts import _max_triangles, _min_triangles, _weight, atlas_groups, decal_focus, focus_regions, lowpoly, part_areas, planar_uvs, texture_loads
-from .asset_quality import _designed_interior, defect_regions, mesh_quality, seam_steps
+from .asset_quality import _designed_interior, defect_regions, mesh_quality
 from .asset_raster import _png
-from .asset_scene import scene_maps
+from .asset_scene import atlas_maps, scene_maps
 from .asset_split import _pow2, density_groups, mesh_parts, split, split_big, topology_parts
 
 def _mesh(ex):
@@ -246,7 +248,14 @@ def _bake(ex):
     from . import asset_recolour
     ex.ctx["recolour"] = asset_recolour.resolve(ex.recolour_masks, ex.parts, ex.origin)
     ex.recolour = None
-    given = scene_maps(ex.name, ex.parts, ex.sizes, ex.ctx, ex.resolution, ex.log)
+    with tempfile.TemporaryDirectory(prefix="hifipushie-maps-") as tmp:
+        scene_maps(ex.name, ex.parts, ex.sizes, ex.ctx, ex.resolution, ex.log, Path(tmp))
+        _bake_atlases(ex, Path(tmp))
+
+
+def _bake_atlases(ex, tmp: Path):
+    """Every atlas baked from the scene's maps (in `tmp`) and written, one atlas in memory at a time."""
+    from . import asset_recolour
     ek_ = (ex.spec.get("base") or {}).get("eyes")
     ex.ctx["ao_off"] = [ek_] if isinstance(ek_, str) else []
     fo_ = ((ex.spec.get("hair") or {}).get("export") or {}).get("fade")
@@ -260,13 +269,13 @@ def _bake(ex):
         stem = ex.aname if len(ex.names) == 1 else f"{ex.aname}_{an}"
         if len(ex.names) > 1:
             ex.log.append(f"atlas {an}:")
-        res = bake(ex.parts, ex.sizes[ai], ex.ctx, ex.log, ai, given[ai])
+        res = bake(ex.parts, ex.sizes[ai], ex.ctx, ex.log, ai, lambda: atlas_maps(tmp, ai))
         maps = res["maps"]
         for pn, sh in res.get("lip_astray", {}).items():
             ex.report[pn]["lip_astray"] = {"share": round(sh, 4), "warn": sh > asset.LIP_ASTRAY_WARN}
         for pn, p in ex.parts.items():  # seams: does the baked colour run on across each chart border? (~1 = yes)
             if p["atlas"] == ai:
-                st = {k: seam_steps(p, maps[k]) for k in ("basecolor", "orm")}
+                st = res["seams"][pn]
                 ex.report[pn]["seams"] = st
                 if st["basecolor"]:
                     b = st["basecolor"]
@@ -278,7 +287,7 @@ def _bake(ex):
             files[key] = ex.out_dir / f"{stem}_{key}.png"
             _png(files[key], maps[key])
         files["height"] = ex.out_dir / f"{stem}_height.png"
-        _png(files["height"], maps["height"], bits=16)
+        _png(files["height"], maps["height"])
         for k_ in range(len(ex.ctx["recolour"]["groups"]) if "recolour" in res else 0):  # linear RGBA channel masks
             files[f"mask{k_}"] = ex.out_dir / f"{stem}_mask{k_}.png"
             _png(files[f"mask{k_}"], maps[f"mask{k_}"])
@@ -293,7 +302,7 @@ def _bake(ex):
                        "basecolor x lerp(1, map, 1 - eyeBlink) (eyeBlink = the ARKit morph weight; open eye = full)")
         # glTF reads specular from the alpha channel of its texture
         spec_rgba = ex.out_dir / f"{stem}_specular_gltf.png"
-        a = (np.clip(maps["specular"][..., 0], 0, 1) * 255 + 0.5).astype(np.uint8)
+        a = maps["specular"][..., 0]
         Image.fromarray(np.stack([np.full_like(a, 255)] * 3 + [a], -1), "RGBA").save(spec_rgba)
         ex.atlas_files.append((an, {"basecolor": files["basecolor"], "orm": files["orm"], "normal": files["normal"],
                                  "specular": spec_rgba}))
