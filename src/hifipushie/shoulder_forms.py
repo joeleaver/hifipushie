@@ -11,7 +11,8 @@ from __future__ import annotations
 import numpy as np
 
 from . import rig
-from .skin_fill import _cot_laplacian, _sstep
+from .form_strokes import first_skin, grow, lay, spread, to_line
+from .skin_fill import _sstep
 
 # A landmark: ("f" | "b", x, z) on the trunk's front or back: x in shoulder half widths out from the middle, z in upper-arm
 # lengths up from the shoulder joint; ("a", t, deg) on the upper arm: t along it from the shoulder joint, deg round it from
@@ -45,11 +46,6 @@ TRAP = {"neck": (0.26, 0.10, 0.30), "tip": (0.92, 0.06, 0.10), "r": 0.17, "lift"
 SPREAD = 0.10   # upper-arm lengths over which the bar's push is evened out along the skin (a stroke's: a quarter of it)
 
 
-def grow(e: float, span: tuple) -> float:
-    late = 1.0 if len(span) < 3 else 1 + (span[2] - 1) * _sstep((e - span[1]) / (170.0 - span[1]))
-    return float(_sstep((e - span[0]) / (span[1] - span[0])) * late)
-
-
 def _frame(bones: list[dict], side: str) -> dict:
     at = {b["name"]: np.asarray(b["head"], float) for b in bones}
     P = rig.PREFIX
@@ -76,45 +72,17 @@ def landmark(fr: dict, V: np.ndarray, N: np.ndarray, lm: tuple) -> int:
         c = np.array([fr["sg"] * lm[1] * fr["half"], fr["s"][1], fr["s"][2] + lm[2] * fr["len"]])
         ray = np.array([0.0, -1.0 if lm[0] == "f" else 1.0, 0.0])
         far = 1.0 * fr["len"]
-    X = V - c
-    along = X @ ray
-    off = np.linalg.norm(X - along[:, None] * ray, axis=1)
-    cost = off + np.where((along > 0) & (along < far) & (N @ ray > 0.1), 0.0, 1.0)
-    near = np.flatnonzero(cost < cost.min() + 0.004)
-    return int(near[np.argmin(along[near])])  # the first skin the ray meets
-
-
-def _to_line(P: np.ndarray, line: np.ndarray) -> tuple:
-    """(distance, nearest point) of each P on a line of points."""
-    best, at = np.full(len(P), np.inf), np.zeros_like(P)
-    for a, b in zip(line[:-1], line[1:]):
-        ab = b - a
-        q = a + np.clip((P - a) @ ab / max(ab @ ab, 1e-12), 0, 1)[:, None] * ab
-        d = np.linalg.norm(P - q, axis=1)
-        at, best = np.where((d < best)[:, None], q, at), np.minimum(d, best)
-    return best, at
-
-
-def _spread(V: np.ndarray, F: np.ndarray, X: np.ndarray, length: float) -> np.ndarray:
-    """A field on the skin smoothed over `length` (m): an even lump, whatever the mesh."""
-    from scipy import sparse
-    from scipy.sparse.linalg import splu
-    A = _cot_laplacian(V, F)
-    fa = 0.5 * np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1)
-    area = np.maximum(np.bincount(F.ravel(), np.repeat(fa / 3, 3), len(V)), 1e-12)
-    L = sparse.diags(np.asarray(A.sum(1)).ravel()) - A
-    lu = splu((sparse.diags(area) + 0.5 * length ** 2 * L).tocsc())
-    return lu.solve(area[:, None] * lu.solve(area[:, None] * X))
+    return first_skin(V, N, c, ray, far)
 
 
 def _bar(V, F, P, line, r, ln, share, up):
     """The move that brings the skin inside a round bar (radius r along `line`) out onto it, evened along the skin.
     up: how much of the push goes straight up besides out of the bar (a slot closes from below)."""
-    d, q = _to_line(P, line)
+    d, q = to_line(P, line)
     k = 0.04 * ln
     push = (k * np.logaddexp(0.0, (r - d) / k)) * (d < 2 * r) * share
     way = (P - q) / (d[:, None] + 1e-9) + [0, 0, up]
-    return _spread(V, F, push[:, None] * way / (np.linalg.norm(way, axis=1)[:, None] + 1e-6), SPREAD * ln)
+    return spread(V, F, push[:, None] * way / (np.linalg.norm(way, axis=1)[:, None] + 1e-6), SPREAD * ln)
 
 
 def shape(bones: list[dict], side: str, V: np.ndarray, F: np.ndarray, T: np.ndarray, M: np.ndarray, elev: float,
@@ -127,7 +95,7 @@ def shape(bones: list[dict], side: str, V: np.ndarray, F: np.ndarray, T: np.ndar
     own = V[:, 0] * fr["sg"] > -0.02
     for lm, (reach, smooth) in [(("a", 0.20, 180), FAIR)] + [(("a", 0.02, 0), STILL_FAIR)] * still:
         far = np.linalg.norm(V - V[landmark(fr, V, Nr, lm)], axis=1) / (reach * ln)
-        P += (1 - _sstep(far))[:, None] * grow(elev, (40, 90)) * (_spread(V, F, P, smooth * ln) - P)
+        P += (1 - _sstep(far))[:, None] * grow(elev, (40, 90)) * (spread(V, F, P, smooth * ln) - P)
     if only is None or "trap" in only:
         g = grow(elev, TRAP["grow"])
         rest = lambda c: fr["s"] * [0, 1, 1] + [fr["sg"] * c[0] * fr["half"], c[1] * ln, c[2] * ln]
@@ -146,13 +114,6 @@ def shape(bones: list[dict], side: str, V: np.ndarray, F: np.ndarray, T: np.ndar
         t = np.linspace(0, 1, 13)[:, None]
         line = (1 - t) * a + t * b + 4 * t * (1 - t) * bulge * ln * n / np.linalg.norm(n)
         P += _bar(V, F, P, line, r * ln, ln, grow(elev, span) * own, 0.0)
-    N = vertex_normals(P, F)
-    mv = np.zeros(len(P))
-    for name, (lms, h, w, span) in FORMS.items():
-        if only is not None and name not in only:
-            continue
-        idx = [landmark(fr, V, Nr, x) for x in lms]
-        dist = _to_line(P, P[idx])[0] / (w * ln)
-        face = np.clip(N @ (N[idx].mean(0) / np.linalg.norm(N[idx].mean(0))) * 2 + 0.6, 0, 1)  # not the far side
-        mv += h * ln * grow(elev, span) * np.exp(-dist ** 2) * face * own
-    return P + _spread(V, F, mv[:, None] * N, 0.25 * SPREAD * ln)
+    forms = [([landmark(fr, V, Nr, x) for x in lms], h * grow(elev, span), w)
+             for name, (lms, h, w, span) in FORMS.items() if only is None or name in only]
+    return lay(V, F, P, forms, ln, own, 0.25 * SPREAD)

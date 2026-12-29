@@ -110,7 +110,7 @@ def keys(bones: list[dict], motions: dict | None = None, girth: dict | None = No
             for d in correctives_fill.KEPT[mo] if (mo, side) in filled else degs:
                 nm = f"corr_{side}{jn}_{mo.split('_')[1]}{int(round(d))}"
                 row = {"name": nm, "joint": full, "side": side, "axis": a, "deg": float(d), "prev": prev, "frame": f,
-                       "motion": mo}
+                       "motion": mo, "person": person}
                 at = [i for i, k in enumerate(out) if k["name"] == nm]
                 if at:  # (a KEPT one, in the fill's place)
                     out[at[0]] = {**row, "prev": out[at[0]]["prev"]}
@@ -236,6 +236,7 @@ def solve(bones: list[dict], V: np.ndarray, F: np.ndarray, J: np.ndarray, W: np.
                 T, sel, held, P0, Mv = correctives_fill.raised(bones, k, Vw, Fw, Jw, Ww)
             else:
                 T, sel, held = correctives_fill.target(bones, k, Vw, Fw, P0, Mv)
+                T = correctives_fill.with_forms(bones, k, Vw, Fw, Jw, Ww, T)
             out[k["name"]] = _rest_delta(Mv, T, P0)[inv]
             mv = np.linalg.norm(T - P0, axis=1)
             how = "fill" if k.get("fill") else "kept"
@@ -317,7 +318,7 @@ def solve(bones: list[dict], V: np.ndarray, F: np.ndarray, J: np.ndarray, W: np.
                 P[cross] -= h[cross, None] * nrm
                 held |= cross
                 P = arap(Vw, Fw, P, free & ~held)
-        T = P
+        T = correctives_fill.with_forms(bones, k, Vw, Fw, Jw, Ww, P) if k.get("person") else P
         out[k["name"]] = _rest_delta(Mv, T, P0)[inv]
         mv = np.linalg.norm(T - P0, axis=1)
         log.append(f"corrective {k['name']}: {int(free.sum())} vertices solved, {int(held.sum())} laid on the "

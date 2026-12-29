@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import rig, rig_bend, rig_twist, shoulder_forms
+from . import hinge_forms, rig, rig_bend, rig_twist, shoulder_forms
 from .skin_fill import _rot, fill
 
 # {motion: (joint, axis, sign, key angles, the region's radius x the length of FILL_SEGMENT's bone, the turns' smoothing
@@ -25,7 +25,7 @@ FILL = {
     "Hand_flex": ("Hand", "palm", 1.0, (60.0,), 0.40, 0.45),
     "Hand_extend": ("Hand", "palm", -1.0, (60.0,), 0.40, 0.45),
     "UpLeg_flex": ("UpLeg", (1.0, 0.0, 0.0), -1.0, (90.0,), 0.55, 0.45),
-    "Leg_flex": ("Leg", "hinge", 1.0, (90.0, 130.0), 0.40, 0.08),
+    "Leg_flex": ("Leg", "hinge", 1.0, (55.0, 90.0, 130.0), 0.40, 0.08),  # (55: a half bend lent the shape pressed flat at 90 had a shelf behind it)
     "ForeArm_flex": ("ForeArm", "hinge", 1.0, (60.0, 100.0, 135.0), 0.45, 0.20),
 }
 # {motion: angles} at which correctives.MOTIONS' own key takes the fill's place (where the rig has its bend helper): the filled knee lost 12 blind
@@ -235,6 +235,19 @@ def target(bones, k, V, F, P0, Mv):
     return T, sel, held
 
 
+def with_forms(bones: list[dict], k: dict, V, F, J, W, T) -> np.ndarray:
+    """A hinge's target with its forms (hinge_forms.py) on it, what they swell pressed flat in the fold again."""
+    from .correctives import CONTACT_SOFT, _child_dir
+    P = hinge_forms.shape(bones, k, V, F, J, W, T)
+    if P is T or k["motion"].startswith("Hand"):
+        return P
+    i = [b["name"] for b in bones].index(k["joint"])
+    at = np.asarray(bones[i]["head"], float)
+    up, dn = at - np.asarray(bones[bones[i]["parent"]]["head"], float), _child_dir(bones, i)
+    sel = np.linalg.norm(P - T, axis=1) > 1e-4
+    return contact(P, V, sel, at, up / np.linalg.norm(up), dn, _rot(k["axis"], k["deg"]) @ dn, CONTACT_SOFT)[0]
+
+
 def moves(bones: list[dict], V: np.ndarray, F: np.ndarray, J: np.ndarray, W: np.ndarray, ks: list[dict]) -> dict:
     """{"at": the welded skin at rest, name: its posed-frame move} of every key, for correctives.solve's skin."""
     from .correctives import _skin_mats, _weld, solve
@@ -254,6 +267,7 @@ def moves(bones: list[dict], V: np.ndarray, F: np.ndarray, J: np.ndarray, W: np.
                 T, _, _, P0, _ = raised(bones, k, Vw, Fw, np.asarray(J)[first], np.asarray(W, float)[first])
             else:
                 T = target(bones, k, Vw, Fw, P0, Mv)[0]
+                T = with_forms(bones, k, Vw, Fw, np.asarray(J)[first], np.asarray(W, float)[first], T)
             out[k["name"]] = T - P0
     return out
 
