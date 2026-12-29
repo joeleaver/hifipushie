@@ -1,6 +1,7 @@
 """The forms a bent knee, elbow and wrist show, laid on the skin of their correctives as shoulder_forms.py does a raised arm's:
 strokes between landmarks of the limb AT REST. A knee is a flat kneecap between two corners with a dip above it, the
-calf and the thigh swell where they press together. References: scans of people (docs/notes/codified.md)."""
+calf and the thigh swell where they press together; an elbow is a bony point, the forearm bulges just past
+the crook and the biceps draws up into a belly. References: scans of people (docs/notes/codified.md)."""
 from __future__ import annotations
 
 import numpy as np
@@ -24,10 +25,21 @@ FORMS = {
         "hams": ([("u", 0.10, 180), ("u", 0.32, 180)], 0.150, 0.15, (60, 130)),
         "calf": ([("l", 0.10, 180), ("l", 0.30, 180)], 0.140, 0.14, (60, 130)),
     },
+    "ForeArm_flex": {
+        "point": ([("l", 0.0, 0), ("l", 0.03, 0)], 0.080, 0.055, (5, 70)),
+        "above_point": ([("u", 0.14, -15), ("u", 0.14, 15)], -0.018, 0.07, (5, 70)),
+        "beside_out": ([("u", 0.02, 50), ("l", 0.05, 45)], -0.008, 0.05, (5, 70)),
+        "beside_in": ([("u", 0.02, -50), ("l", 0.05, -45)], -0.008, 0.05, (5, 70)),
+        "forearm_out": ([("l", 0.18, 150), ("l", 0.38, 130)], 0.060, 0.13, (5, 70)),
+        "forearm_in": ([("l", 0.20, -130), ("l", 0.38, -130)], 0.036, 0.12, (5, 70)),
+        "biceps": ([("u", 0.34, 180), ("u", 0.55, 180)], 0.085, 0.14, (5, 70)),
+        "triceps": ([("u", 0.40, 0), ("u", 0.60, 0)], 0.020, 0.14, (5, 70)),
+    },
 }
 # {motion: [(landmark, reach, length smoothed over)]}: where the fold behind the joint runs out at the limb's sides its skin
 # puckers; it is smoothed there first (both in upper lengths).
-FAIR = {"Leg_flex": [(("u", 0.0, 115), 0.17, 0.06), (("u", 0.0, -115), 0.17, 0.06)]}
+FAIR = {"Leg_flex": [(("u", 0.0, 115), 0.17, 0.06), (("u", 0.0, -115), 0.17, 0.06)],
+        "ForeArm_flex": [(("u", 0.0, 115), 0.17, 0.06), (("u", 0.0, -115), 0.17, 0.06), (("u", 0.0, 180), 0.20, 0.07)]}
 LOWER = {"Leg": ("UpLeg", "Foot"), "ForeArm": ("Arm", "Hand"), "Hand": ("ForeArm", "HandMiddle1")}
 EVEN = 0.025  # the length a stroke is evened over
 REACH = 0.9   # and how far from the joint one may touch (upper lengths)
