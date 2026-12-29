@@ -51,7 +51,7 @@ def _selftest_budget_check():
 
 def export_gb(spec: dict, name: str | None = None) -> float:
     """The memory an export declares to resources.heavy: the measured estimate for export_asset, and for a human
-    character (a spec with base, skin or hair) at least resources.EXPORT_HUMAN_GB (24 GB: v7e was OOM-killed at less)."""
+    character (a spec with base, skin or hair) at least resources.EXPORT_HUMAN_GB (what its bake peaks at, worked out there)."""
     from . import resources
     from . import resources_queue
     gb = resources_queue.estimate("export_asset", name)

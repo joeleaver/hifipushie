@@ -10,7 +10,7 @@
 | 6 half-sided hair | asset_glb.write_glb raises on a single-sided card material whose extras say no back faces | test_single_sided_cards_without_back_faces_are_refused |
 | 7 proxy pose == batch pose | scratch only (/mnt/data/hifipushie/assembly/r48 test_proxy_batch.py); no repo proxy tool | SKIPPED |
 | 8 reviews | reviewgate.refuse_inputs (caption band, sheet size, numbers / claims) -> bin/review(-ab) exit 5; exit 4 kept; reviewgate.majors raises ReviewNotRun | test_review_*; spikes/hair_garrett/count_review.py skips + exit 4 on a review that didn't run |
-| 9 heavy memory | resources.heavy raises without gb= or kind=; asset_budget.export_gb >= EXPORT_HUMAN_GB 24 for base/skin/hair specs | test_undeclared_heavy_job_is_refused, test_human_export_declares_24_gb |
+| 9 heavy memory | resources.heavy raises without gb= or kind=; asset_budget.export_gb >= EXPORT_HUMAN_GB (8; 24 until 2026-12-29) for base/skin/hair specs | test_undeclared_heavy_job_is_refused, test_human_export_declares_24_gb |
 | 10 git safety | bin/hooks/guard.py via bin/install-hooks (INSTALLED in the shared hooks dir) | test_git_guard_*, test_no_private_prefix_in_tracked_files |
 | 11 doc sizes | CLAUDE.md < 8 KB, docs/state/*.md <= 60 lines | test_claude_md_under_8_kb, test_state_pages_at_most_60_lines |
 | 12 validated measures | validated.known_answer + GATE_MEASURES (hair_checks x4, asset_budget.hair_budget, budget_check) | test_gate_measures_are_validated |

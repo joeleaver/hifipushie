@@ -222,7 +222,7 @@ Audit: docs/notes/mcp_audit.md. Tests: tests/test_mcp_rules.py.
 | E5 | Engine-agnostic: GLB re-imported into Blender EEVEE like a game; no Godot | gates.md "Engine"; memory engine-agnostic-eevee (supersedes godot-without-focus) | DOC |
 | E6 | Budget for a mainstream GPU, not the laptop iGPU | budgets.json (role defaults / ranges); memory target-mainstream-gpu | DOC |
 | E7 | RC changes only by blind A/B against the approved stage reference | docs/state/tess_export.md, garrett_export.md | DOC |
-| E8 | Exports declare 24 GB to resources.heavy (OOM sharing the slice) | docs/state/garrett_export.md | ENFORCED: asset.export_gb >= resources.EXPORT_HUMAN_GB (24) for base / skin / hair specs (tests/test_codified.py::test_human_export_declares_24_gb) |
+| E8 | Exports declare 24 GB to resources.heavy (OOM sharing the slice) | docs/state/garrett_export.md | ENFORCED: asset.export_gb >= resources.EXPORT_HUMAN_GB (8 since 2026-12-29, was 24) for base / skin / hair specs (tests/test_codified.py::test_human_export_declares_24_gb) |
 | E9 | trimesh GLB texcoords are already v-up: never `1 - uv` | docs/state/tess_export.md GOTCHA; asset.rasterize docstring (row 0 = top) | DOC. CHECK-PLANNED: a helper uv_to_pixel in asset with a test on a known GLB; probes must use it |
 | E10 | Proxies render the batch's exact pose (fastproxy smile was a different pose) | game_ready.md r47 "WHY THE PROXY LIED" | DOC. CHECK-PLANNED: proxy and batch read pose weights from one shots file and print its hash; mismatch refuses |
 | E11 | Rig: Mixamo-compatible, modelling bones never exported as rig bones | rig.humanoid; memory rig-standards; guide_rigging.md | DOC |

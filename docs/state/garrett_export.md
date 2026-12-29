@@ -39,7 +39,7 @@ Fixed: forehead shine (v7f), fly (clean at all LODs), clothing under budget, gar
 - Age texture beyond the approved head (wrinkles w1) = Joe / coordinator's call; v7f carries w1 as an experiment.
 - Colour comparisons under asset.GAME_LIGHT (PBR Neutral), stage refs s12/stage_pbr/{gp_h6c, gp_h6c_a6}; never AgX renders.
 - RC changes only by blind A/B (bin/review-ab after 13:00 MT, else a fresh blind subagent), reference = approved stage.
-- Exports declare 24 GB to resources.heavy (hv.py 24, CAP 28G): v7e was OOM-killed sharing the slice with Tess's export.
+- Exports declare resources.EXPORT_HUMAN_GB to resources.heavy (8 since 2026-12-29, was 24: performance.md "Memory of an export").
 
 ## Dead ends (don't retry)
 - Tuning the export for the "plastic" look: the cause was missing micro detail (now baked).
