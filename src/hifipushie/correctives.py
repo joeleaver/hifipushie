@@ -28,6 +28,7 @@ import numpy as np
 
 from . import rig as rigmod
 from . import correctives_fill, rig_bend, rig_twist
+from .skin_fill import _cot_laplacian, _rot
 
 PREFIX = rigmod.PREFIX
 # motion: (joint, axis for the LEFT side or "hinge" (the rest bend's own axis, flexing), sign, key angles in degrees
@@ -136,25 +137,6 @@ def weights_at(k: dict, all_keys: list[dict], deg: float) -> dict:
             w = max(0.0, (hi - deg) / (hi - x["deg"]))
         out[x["name"]] = w
     return out
-
-
-def _cot_laplacian(V, F):
-    from scipy import sparse
-    n = len(V)
-    I, J, Wv = [], [], []
-    for a, b, c in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
-        ea = V[F[:, b]] - V[F[:, a]]
-        eb = V[F[:, c]] - V[F[:, a]]
-        cr = np.linalg.norm(np.cross(ea, eb), axis=1)
-        cot = (ea * eb).sum(1) / np.maximum(cr, 1e-12)
-        cot = np.clip(cot, 0.0, 5.0)  # clamped: obtuse slivers make negative weights and an unstable solve
-        I += [F[:, b], F[:, c]]
-        J += [F[:, c], F[:, b]]
-        Wv += [0.5 * cot, 0.5 * cot]
-    I, J, Wv = np.concatenate(I), np.concatenate(J), np.concatenate(Wv) + 1e-8
-    Wm = sparse.coo_matrix((Wv, (I, J)), shape=(n, n)).tocsr()
-    Wm.sum_duplicates()
-    return Wm
 
 
 def arap(V: np.ndarray, F: np.ndarray, P0: np.ndarray, free: np.ndarray, iters: int = ITERS) -> np.ndarray:
@@ -427,13 +409,6 @@ def _umbrella(P, F, free, iters, lam=0.5):
     for _ in range(int(iters)):
         P[free] += lam * ((A @ P)[free] - P[free])
     return P
-
-
-def _rot(ax, deg):
-    ax = np.asarray(ax, float) / np.linalg.norm(ax)
-    t = np.radians(deg)
-    K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
-    return np.eye(3) + np.sin(t) * K + (1 - np.cos(t)) * K @ K
 
 
 def _child_dir(bones, i):

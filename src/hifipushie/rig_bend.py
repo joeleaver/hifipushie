@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import rig
+from .skin_fill import _sstep
 
 def bend_on(spec: dict) -> list[str]:
     """spec["rig"]["bend"]: false (none), true / left out (all: elbow, knee, shoulder, hip), or a list of joints."""
@@ -37,11 +38,6 @@ def _add_bend(bones: list[dict], joints: list[str]) -> list[dict]:
 def bend_table(bones: list[dict]) -> list[dict]:
     return [{"bone": b["name"], "parent": b["bend"]["of"], "driver": b["bend"]["driver"], "share": b["bend"]["share"]}
             for b in bones if b.get("bend")]
-
-
-def _sstep(x):
-    x = np.clip(x, 0.0, 1.0)
-    return x * x * (3 - 2 * x)
 
 
 def arc_frames(rb: list[dict], girth: dict | None = None) -> list[dict]:

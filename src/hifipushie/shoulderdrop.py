@@ -2,7 +2,7 @@
 
 MakeHuman's rest shoulders are high and level: the collar bones rise outward. A drop turns each collar bone down about its
 inner end (the breastbone stays) and takes the arm along unturned, so the arms keep their angle and only stand lower and
-a little further in; the skin between is rebuilt from its own rest edges (correctives_fill.fill). It runs on the finished
+a little further in; the skin between is rebuilt from its own rest edges (skin_fill.fill). It runs on the finished
 template, after the head is seated: the head's own vertices are not touched
 (the bridge under its seam gives up to 8 mm), nor is anything of a model without the key.
 Set it with `lower`, which also moves arm joints the spec pins."""
@@ -28,8 +28,8 @@ def _under(parents: dict, root: str) -> set:
 def drop(P: np.ndarray, faces: list, J: dict, bones: dict, weights: tuple, fixed: np.ndarray, deg: float) -> tuple:
     """(P, J, bones) with both collar bones turned `deg` down. weights: (bone names, (n, k) indices, (n, k) weights) over
     MakeHuman's bones; fixed: (n,) vertices that stay where they are (the head's)."""
-    from . import correctives_fill, makehuman
-    from .correctives import _rot
+    from . import makehuman
+    from .skin_fill import _rot, fill
     P = np.asarray(P, float)
     names, wi, w = weights
     parents = {n: b.get("parent") for n, b in makehuman.skeleton()["bones"].items()}
@@ -55,7 +55,7 @@ def drop(P: np.ndarray, faces: list, J: dict, bones: dict, weights: tuple, fixed
     dist[fixed] = np.inf
     F = np.array([t for q in faces for t in ([q[0], q[1], q[2]], *([[q[0], q[2], q[3]]] if len(q) == 4 else []))], int)
     P0 = np.einsum("nij,nj->ni", M, np.c_[P, np.ones(len(P))])
-    return correctives_fill.fill(P, F, P0, M[:, :, :3], dist, reach, SPREAD)[0], J, bones
+    return fill(P, F, P0, M[:, :, :3], dist, reach, SPREAD)[0], J, bones
 
 
 def lower(spec: dict, deg: float) -> dict:

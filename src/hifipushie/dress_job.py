@@ -52,8 +52,8 @@ FIT_CODE = (
     "cloth.py", "cloth_detail.py", "cloth_job.py", "cloth_layers.py", "cloth_made.py", "cloth_reference.py", "cloth_release.py", "cloth_workflow.py",
     "garment_pull.py", "folds.py", "bending.py", "closures.py", "drape.py", "hanger.py", "structure_outline.py", "rig_template.py",
     # the body's surface (its own versions, base.VERSION and onemesh.VERSION, aren't BUILD_VERSION)
-    "base*.py", "onemesh*.py", "makehuman.py", "headfit.py", "anthro.py", "gnmloops.py", "humanstyle.py", "retopo.py",
-    "retopo_patches.py", "retopo_warp.py", "human_mesh.npz", "head_axes.npz", "head_fields.npz", "makehuman_lm68.json",
+    "base*.py", "onemesh*.py", "makehuman.py", "headfit.py", "anthro.py", "gnmloops.py", "humanstyle.py", "shoulderdrop.py",
+    "skin_fill.py", "retopo.py", "retopo_patches.py", "retopo_warp.py", "human_mesh.npz", "head_axes.npz", "head_fields.npz", "makehuman_lm68.json",
     "growth.json", "templates/*.npz", "templates/*.json")
 BUILD_CODE = ("settle_*.py", "dress_job.py", "dress_check.py", "dress_settle.py", "dress_facts.py", "pattern_gate*.py",
               "cloth_zozo.py")

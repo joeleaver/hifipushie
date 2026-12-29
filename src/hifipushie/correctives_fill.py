@@ -15,6 +15,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import rig, rig_bend, rig_twist
+from .skin_fill import _rot, fill
 
 # {motion: (joint, axis, sign, key angles, the region's radius x the length of FILL_SEGMENT's bone, the turns' smoothing
 # length x that radius)}. "palm": the axis across the hand (index -> little finger knuckle); "hinge": the rest bend's
@@ -41,9 +42,6 @@ CORNER_TURN = 0.4   # and turns within this x the radius
 CAP = {"Leg": 0.75}  # a deep-bent knee turns twice, half each time, this x the radius above and below the joint: the
 #                      kneecap's flat face lies between (one turn made a point of it on every build); an elbow is a point
 MIDLINE = 0.04  # m each side of the body's middle over which a left and a right move share the skin
-HOLD = 40.0     # the hold at the region's rim, in units of 1 / radius^2 of vertex area
-OPEN = 0.35     # inside this x the radius nothing holds the skin
-HOLD_MIN = 1e-4  # but this share of HOLD: a scrap of skin with no way to the rim must still stand somewhere
 
 
 def is_person(spec: dict) -> bool:
@@ -52,62 +50,12 @@ def is_person(spec: dict) -> bool:
     return ((spec.get("base") or {}).get("body") or {}).get("source") in ("makehuman", "human")
 
 
-def _polar(M):
-    U, _, Vt = np.linalg.svd(M)
-    d = np.sign(np.linalg.det(U @ Vt))
-    U = U.copy()
-    U[:, :, 2] *= d[:, None]
-    return U @ Vt
-
-
-def fill(V: np.ndarray, F: np.ndarray, P0: np.ndarray, M: np.ndarray, dist: np.ndarray, radius: float,
-         spread: float, stretch: np.ndarray | None = None, along: np.ndarray | None = None,
-         ) -> tuple[np.ndarray, np.ndarray]:
-    """(target, region mask). V, F the welded rest skin; P0 its LBS pose; M (n, 3, 3) its blended skinning turns;
-    dist (n,) each vertex's distance from the joint (rest); radius: the region ends there;
-    stretch: (n,) how much longer than at rest each vertex's skin should be `along` a rest direction (`corner`)."""
-    from scipy import sparse
-    from scipy.sparse.linalg import splu
-
-    from .correctives import _cot_laplacian
-    sel = dist < radius
-    used = np.zeros(len(V), bool)
-    used[np.asarray(F).ravel()] = True
-    sel &= used
-    P = P0.copy()
-    if sel.sum() < 4:
-        return P, sel
-    A = _cot_laplacian(V, F)
-    L = (sparse.diags(np.asarray(A.sum(1)).ravel()) - A).tocsr()
-    fa = 0.5 * np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1)
-    area = np.bincount(np.asarray(F).ravel(), np.repeat(fa / 3, 3), len(V))
-    fi, co = np.flatnonzero(sel), np.flatnonzero(~sel)
-    Lff, Lfc = L[fi][:, fi], L[fi][:, co]
-    R0 = _polar(M)
-    sp = spread * radius
-    lu = splu((sparse.diags(area[fi]) + sp * sp * Lff).tocsc())
-    B = R0.reshape(-1, 9)
-    R = R0.copy()
-    R[fi] = _polar(lu.solve(area[fi, None] * B[fi] - sp * sp * (Lfc @ B[co])).reshape(-1, 3, 3))
-    c = A.tocoo()
-    E = V[c.row] - V[c.col]
-    if stretch is not None:
-        E = E + (0.5 * (stretch[c.row] + stretch[c.col]) * (E @ along))[:, None] * along
-    b = np.zeros((len(V), 3))
-    np.add.at(b, c.row, 0.5 * c.data[:, None] * np.einsum("nij,nj->ni", R[c.row] + R[c.col], E))
-    hold = HOLD / radius ** 2 * area * (HOLD_MIN + rig_bend._sstep((dist / radius - OPEN) / (1 - OPEN)) ** 2)
-    lu = splu((Lff + sparse.diags(hold[fi])).tocsc())
-    P[fi] = lu.solve(b[fi] - Lfc @ P0[co] + hold[fi, None] * P0[fi])
-    return P, sel
-
-
 def corner(V: np.ndarray, M: np.ndarray, pivot: np.ndarray, up: np.ndarray, down: np.ndarray, axis: np.ndarray,
            deg: float, radius: float, cap: float = 0.0) -> tuple:
     """(turns, stretch, along) for `fill`: the skin over a bent knee or elbow, pulled long over the bone's end. up, down:
     unit directions of the parent's and the joint's segment at rest. A tube of radius r bent by t needs
     r (2 tan(t/2) - t) more skin outside for a full corner: CORNER x that is asked for at the outermost line, none at the
     limb's sides, and the turns M there go from the parent's to the joint's within CORNER_TURN x r (cap: CAP)."""
-    from .correctives import _rot
     if np.linalg.norm(up + down) < 1e-6:  # a limb folded back on itself at rest has no outside
         return M, None, None
     u = (up + down) / np.linalg.norm(up + down)
@@ -196,7 +144,7 @@ def fill_keys(bones: list[dict]) -> list[dict]:
 
 def target(bones, k, V, F, P0, Mv):
     """(target, region mask, laid-on-the-contact-plane mask) of a FILL key on the welded skin."""
-    from .correctives import CONTACT_SOFT, _child_dir, _rot
+    from .correctives import CONTACT_SOFT, _child_dir
     i = [b["name"] for b in bones].index(k["joint"])
     piv = np.asarray(bones[i]["head"], float)
     turns, dist, stretch, along = Mv[:, :3, :3], np.linalg.norm(V - piv, axis=1), None, None
