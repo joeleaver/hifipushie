@@ -27,12 +27,18 @@ def _peaks() -> dict:
         return {}
 
 
+def _peaks_key(kind: str) -> str:
+    """The record a kind's peaks are kept under: its own per version of the code that made them (resources.PEAKS_SINCE)."""
+    since = resources.PEAKS_SINCE.get(kind)
+    return f"{kind}@{since}" if since else kind
+
+
 def estimate(kind: str, model: str | None = None) -> float:
     """Declared peak for a job of this kind (and model): the kind's default, raised to the largest peak measured on
-    recent runs of this model (else of this kind). Measurements only RAISE the estimate: a pooled job sized from its
+    recent runs of this model (else of this kind) with today's code (`_peaks_key`). Measurements only RAISE the estimate: a pooled job sized from its
     grant would otherwise measure less each run and shrink its own estimate run after run."""
     base = resources.KIND_GB.get(kind, resources.KIND_GB["heavy"])
-    rec = _peaks().get(kind) or {}
+    rec = _peaks().get(_peaks_key(kind)) or {}
     seen = rec.get(model or "") or rec.get("_all") or []
     return round(max([base] + [float(x) for x in seen[-8:]]), 1)
 
@@ -48,7 +54,7 @@ def _record_peak(kind: str, model: str | None, gb: float):
                 d = json.loads(fh.read() or "{}")
             except ValueError:
                 d = {}
-            rec = d.setdefault(kind, {})
+            rec = d.setdefault(_peaks_key(kind), {})
             for key in {"_all", model or "_all"}:
                 rec[key] = (rec.get(key, []) + [round(gb, 2)])[-8:]
             fh.seek(0), fh.truncate(), fh.write(json.dumps(d, indent=1)), fh.flush()

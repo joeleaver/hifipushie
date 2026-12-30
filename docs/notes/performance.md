@@ -38,3 +38,7 @@ Peak = the parent + its child Blenders at one moment. Garrett's body (hero, 2K, 
   within 4 either way), no more at the strips' edges than elsewhere.
 - `asset_bake.bake` turns each map into its PNG's integers as soon as it is finished (100 MB per 2K vector map in
   float64) and frees what only one step needs.
+- Clothes: `near.ball_lists` / `ball_pairs` hold at most `near.HELD` neighbour hits, whatever the largest triangle (a sweater's
+  edges against a coat all at once: 1.3 million pairs, ~0.45 GB). `cloth_maps` and `cloth_weave` draw a garment's maps 128
+  rows at a time, the fabric's surface first and alone (2K: ~0.9 GB before, ~0.3 now, by arithmetic).
+- `asset_scene.scene_maps` drops the scene parts' live grids and meshes (`scene._LIVE`) before Blender bakes.

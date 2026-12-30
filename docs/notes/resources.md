@@ -12,7 +12,7 @@ Moved out of CLAUDE.md on 2026-10-09 so agents don't load every thread's history
   Admission by memory (2026-10-07, "slot" agent; the one slot cost hours of hand coordination between sessions, a
   waiting export said "running", the lock wasn't FIFO, and a cancelled export_terrain held it for an hour):
   `resources.heavy(name, log, gb=, kind=, gpu=, model=)` declares a peak (GB; else `estimate(kind, model)` = the
-  `KIND_GB` default, RAISED by peaks measured on earlier runs in ~/.cache/hifipushie/heavy_peaks.json, never lowered:
+  `KIND_GB` default, RAISED by peaks measured on earlier runs in ~/.cache/hifipushie/heavy_peaks.json (only those of today's code: `resources.PEAKS_SINCE`), never lowered:
   a pool sized from its grant would measure less each run and shrink itself). Admitted when the running jobs'
   declared peaks + its own fit the budget ($HIFIPUSHIE_HEAVY_GB, default RAM - max(8, RAM/3): 40 GB on this 60 GB
   laptop) and, if others run, what's really free (MemAvailable - reserve - what running jobs declared but don't use

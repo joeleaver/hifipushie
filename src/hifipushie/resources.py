@@ -138,6 +138,10 @@ EXPORT_HUMAN_GB = 6.0  # a human character's export (asset_budget.export_gb). Me
 # scene made from nothing, 2026-12-29; 9.4 and 7.2 before): Cycles baking a strip of 2048^2 points x ~215 bytes = 0.9 GB +
 # Blender with the scene and its ray tree + the waiting parent. The rest is room for hair, clothes and bigger scenes.
 # (24 until then: docs/notes/performance.md "Memory of an export" says what went.)
+# Which code a kind's measured peaks belong to: set it to the day a kind comes to use clearly less memory, and the peaks the
+# older code left behind stop raising its estimate (a 9.4 GB export did, after the export had come down to 4.8). A kind
+# not listed counts every peak on record.
+PEAKS_SINCE = {"export_asset": "2026-12-29"}
 SMALL = 0.25        # share of the budget under which a job may pass a waiting job that doesn't fit
 PASS_LIMIT = 3      # how many times a waiting job may be passed by small jobs
 LEGACY_GB = 12.0    # what a job on the old code (holding heavy0.lock exclusively) is counted as
