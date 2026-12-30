@@ -139,7 +139,7 @@ def cull_exposed_keep(p: dict, covers: list[dict], name: str, cover_names: list[
 
 def cull_tris(p: dict, keep: np.ndarray) -> dict:
     """p without the triangles `keep` is False for (per-corner arrays cut; vertices, weights, shapes kept), its shell
-    layout (outer, inner twins) recounted."""
+    layout (outer, inner twins) recounted, its split into several meshes (write_glb's triangle masks) cut the same."""
     cm = np.repeat(keep, 3)
     q = dict(p)
     for k_ in ("corner_vert", "uv", "normal", "tangent", "sign"):
@@ -148,6 +148,8 @@ def cull_tris(p: dict, keep: np.ndarray) -> dict:
     if p.get("shell"):
         n = int(p["shell"]["outer"])
         q["shell"] = dict(p["shell"], outer=int(keep[:n].sum()))
+    if p.get("meshes"):
+        q["meshes"] = {mn: np.asarray(tm, bool)[keep] for mn, tm in p["meshes"].items()}
     return q
 
 
