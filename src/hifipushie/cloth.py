@@ -38,7 +38,7 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial import ConvexHull, Delaunay, cKDTree
 
-from . import pattern, tailor
+from . import moved, pattern, tailor
 from .near import ball_pairs
 
 DESIGNS = Path(__file__).with_name("cloth_designs.json")
@@ -10393,346 +10393,6 @@ def hem_topstitch(g: dict) -> float:
     return float(det.get("topstitch", 0.006))
 
 
-def fine_folds(res: dict, g: dict, uv: np.ndarray, side: float, texture: int | None = None):
-    """The fine folds authored from the drape (cloth_detail.wrinkle_height: where the sim's cloth is left compressed,
-    real cloth has folds finer than the mesh), as a height map on the atlas for detail_maps(extra=...). On for method
-    "settle", or detail {"folds": true}; detail "fold_gain" scales their depth, "fold_opts" overrides the fabric's
-    fold sizes. None when off."""
-    o = dict(DETAIL, **(expanded(g).get("detail") or {}))
-    want = o["folds"] if o["folds"] is not None else method_of(expanded(g)) == "settle"
-    if not want:
-        return None
-    from . import cloth_detail
-    T = int(texture or o["texture"])
-    Vd = res["V_drape"] if res.get("V_drape") is not None else res["V_sim"]
-    fabn = res["fabric"].get("name", "shirting")
-    if res.get("fold_dabs") is None:
-        res["fold_dabs"], res["fold_info"] = cloth_detail.fold_dabs(
-            res["mesh"], Vd, fabn, interfacing(res["pieces"], res["mesh"]), float(o["fold_gain"]), opts=o["fold_opts"])
-    # (the big folds are in the geometry when the build put them there: the map takes the fine ones only)
-    H, info = cloth_detail.wrinkle_height(res["mesh"], Vd, uv, side, T, fabn, opts=o["fold_opts"], dabs=res["fold_dabs"],
-                                          big=False if res.get("folds_in_geometry") else None)
-    res["fine_folds"] = dict(res.get("fold_info") or {}, **info)
-    return H
-
-
-def _closure_bands(M: dict, uv: np.ndarray, side: float, T: int, px, inside: np.ndarray):
-    """The closures' bands and buttonholes on the atlas: (bands [(zone (T, T) bool: the band's texels, distance (m)
-    from the closure edge, band width, finish, topstitch)], an empty band mask, holes [(x, y) px, axis (pattern),
-    length (m), vertex])."""
-    from PIL import Image, ImageDraw
-    from scipy import ndimage
-    from . import closures as closuremod
-    mpt = side / T
-    bands, holes = [], []
-    for c in M.get("closures") or []:
-        exy = c.get("edge_xy") or {}
-        fin = c.get("finish") or {"over": "box", "under": "french"}
-        ts = float(c.get("topstitch", 0.003))
-        for sd in ("over", "under"):
-            if sd == "under" and c["under"] == c["over"]:
-                continue
-            band = c.get("band")
-            w = band.get(sd) if isinstance(band, dict) else band
-            if not w or exy.get(sd) is None or c[sd] not in M["names"]:
-                continue
-            k_ = M["names"].index(c[sd])
-            ring = np.where((M["piece"] == k_) & M["border"])[0]
-            vs_ = np.where(M["piece"] == k_)[0]
-            if len(ring) < 3 or not len(vs_):
-                continue
-            off_ = uv[vs_[0]] * side - M["uv"][vs_[0]]  # the piece's place in the atlas (one scale, no turn)
-            Q = (np.asarray(exy[sd], float) + off_) / side
-            pm = Image.new("L", (T, T), 0)
-            ImageDraw.Draw(pm).polygon([px(uv[i]) for i in ring], fill=255)
-            pm = np.asarray(pm) > 0
-            em = Image.new("L", (T, T), 0)
-            ImageDraw.Draw(em).line([px(q) for q in Q], fill=255, width=1)
-            ys, xs = np.where(pm)
-            if not len(ys):
-                continue
-            pad = int(float(w) / mpt) + 8
-            sub = (slice(max(ys.min() - pad, 0), min(ys.max() + pad + 1, T)), slice(max(xs.min() - pad, 0), min(xs.max() + pad + 1, T)))
-            db = np.full((T, T), 1.0, np.float32)
-            db[sub] = ndimage.distance_transform_edt(np.asarray(em)[sub] == 0) * mpt
-            zone = pm & inside & (db <= float(w) + 0.004)
-            bands.append((zone, db, float(w), fin.get(sd, "plain"), ts))
-        if c.get("kind") == "buttons":
-            for va, vb in c.get("v") or []:
-                hx, hy = px(uv[va])
-                holes.append((hx, hy, closuremod.hole_axis(c, M, va, vb), float(c.get("size", 0.011)) + 0.003, int(va)))
-    return bands, np.zeros((T, T), bool), holes
-
-
-def detail_maps(M: dict, uv: np.ndarray, side: float, g: dict, texture: int | None = None, extra=None) -> dict:
-    """The sewing details a garment artist sculpts or stamps after the sim, drawn from the pattern itself into maps on
-    the flat-pattern atlas: a groove along every sewn edge with the seam allowance's ridge beside it, a dashed
-    topstitch line `topstitch` in from every edge (seams and hems), a turned-up hem `hem` deep along free edges (the
-    doubled cloth a little proud), and buttons (raised discs with four holes) on marks named button*, buttonholes as
-    stitched slots. Returns {"height" (m, float), "normal" (uint8 RGB, tangent space +Y up the image), "cavity"
-    (0..1, darkening in grooves), "thread" (0..1 where stitches show), "texels_per_m"}."""
-    from PIL import Image, ImageDraw
-    from scipy import ndimage
-    o = dict(DETAIL, **(expanded(g).get("detail") or {}))
-    T = int(texture or o["texture"])
-    mpt = side / T  # metres per texel
-    px = lambda q: (q[0] * T, (1 - q[1]) * T)
-    sewn = np.zeros(len(M["uv"]), bool)
-    if len(M["sew"]):
-        sewn[M["sew"].ravel()] = True
-    # per sewn vertex its seam and side (0: the seam's first piece, 1: its second, the side a seam pressed to one side
-    # lies toward), and each seam's finish (seam_kinds: garment_kb.json seam_finishes)
-    sw_ = np.asarray(M["sew"]).reshape(-1, 2)
-    vseam = np.full(len(M["uv"]), -1)
-    vside = np.zeros(len(M["uv"]), int)
-    if len(sw_):
-        ss_ = np.asarray(M["sew_seam"])
-        vseam[sw_[:, 0]], vside[sw_[:, 0]] = ss_, 0
-        vseam[sw_[:, 1]], vside[sw_[:, 1]] = ss_, 1
-    kinds = seam_kinds(M, g) if len(sw_) else {}
-    fin_all = seam_finishes()
-    codes = [None, None]  # L code -> (finish numbers, side); 0 none, 1 free edge
-    inside = Image.new("L", (T, T), 0)
-    di = ImageDraw.Draw(inside)
-    L = np.zeros((T, T), np.int32)  # 1 free edge, 2+ a seam edge (codes: its finish and side)
-    code_of = {}
-    A = np.zeros((T, T), np.float32)  # arc length along the piece's outline (m): stitches are dashes along it
-    for k in range(len(M["names"])):
-        ring = np.where((M["piece"] == k) & M["border"])[0]
-        if len(ring) < 3:
-            continue
-        di.polygon([px(uv[i]) for i in ring], fill=255)
-        arc = 0.0
-        for a, b in zip(ring, np.roll(ring, -1)):
-            if sewn[a] and sewn[b]:
-                si_ = int(vseam[a] if vseam[a] >= 0 else vseam[b])
-                ck = (kinds.get(si_, "pressed_open"), int(vside[a]))
-                if ck not in code_of:
-                    code_of[ck] = len(codes)
-                    codes.append((fin_all[ck[0]], ck[1]))
-                kind = code_of[ck]
-            else:
-                kind = 1
-            pa, pb = np.array(px(uv[a])), np.array(px(uv[b]))
-            n = int(np.ceil(np.linalg.norm(pb - pa) * 2)) + 1
-            f = np.linspace(0, 1, n)
-            q = pa[None] + f[:, None] * (pb - pa)[None]
-            xi = np.clip(np.round(q[:, 0]).astype(int), 0, T - 1)
-            yi = np.clip(np.round(q[:, 1]).astype(int), 0, T - 1)
-            L[yi, xi] = kind
-            seg = float(np.linalg.norm(uv[b] - uv[a])) * side
-            A[yi, xi] = arc + f * seg
-            arc += seg
-    inside = np.asarray(inside) > 0
-    dist, (iy, ix) = ndimage.distance_transform_edt(L == 0, return_indices=True)
-    d = dist * mpt  # metres to the nearest edge
-    kind = L[iy, ix]
-    H = np.zeros((T, T), np.float32)
-    free = kind == 1
-    # dashes along the outline (topstitching): each stitch a small dent
-    per = o["stitch"] + o["stitch_gap"]
-    s_ = A[iy, ix] % per  # along the outline at the nearest edge point
-    dash = np.clip((o["stitch"] - np.abs(2 * s_ - o["stitch"])) / (1.5 * mpt + 1e-9), 0, 1).astype(np.float32)
-    row = lambda at: np.exp(-((d - at) / max(0.0004, 1.2 * mpt)) ** 2)
-    thread = np.zeros((T, T), np.float32)
-    # a sewn edge, by its finish (garment_kb.json seam_finishes): a fine groove where the two pieces meet, the
-    # allowances under the cloth a faint broad rise (both sides when pressed open, the toward side when pressed to one
-    # side), its rows of topstitching. A groove narrower than a texel can't be drawn: it is held to 0.8 texel (the
-    # normal map would alias it into dashes). detail seam / seam_width / allowance set override every finish.
-    sline = np.zeros((T, T), np.float32)  # darkening of the seams' pressed line (finish "line" / detail seam_line)
-    for c in range(2, len(codes)):
-        m = kind == c
-        if not m.any():
-            continue
-        fin, sd = codes[c]
-        gr = o["seam"] if o["seam"] is not None else fin["groove"]
-        gw = max(o["seam_width"] if o["seam_width"] is not None else fin["groove_width"], 0.8 * mpt)
-        al = o["allowance"] if o["allowance"] is not None else fin["allowance"]
-        mine = fin["sides"] == "both" or sd == 1
-        H -= np.where(m, gr * np.exp(-(d / gw) ** 2), 0)
-        ln_ = o["seam_line"] if o.get("seam_line") is not None else fin.get("line", 0.0)
-        if ln_:  # (dress-garrett aa) the pressed seam's fine line: shading, not a trench (cavity only, no height)
-            lw_ = max(fin.get("line_width", 0.0008), 0.8 * mpt)
-            sline = np.maximum(sline, np.where(m, ln_ * np.exp(-(d / lw_) ** 2), 0))
-        if mine and al:
-            aw = max(fin["allowance_width"], 1.5 * mpt)
-            H += np.where(m, al * np.exp(-((d - fin["allowance_at"]) / aw) ** 2), 0)
-        if mine:
-            for r_ in fin["rows"]:
-                t_ = np.where(m, row(r_) * dash, 0).astype(np.float32)
-                thread = np.maximum(thread, t_)
-                H -= o["stitch_depth"] * t_
-    # closures' bands (closures.py), each as its `finish` makes it, from the closure's edge (its piece's pattern
-    # polyline carried into the atlas): what lies in a band is drawn by the band, not as a turned hem
-    bands, bandzone, holes_done = _closure_bands(M, uv, side, T, px, inside)
-    for z_, _db, _w, _f, _ts in bands:
-        bandzone |= z_
-    free = free & ~bandzone
-    # a free edge: a turned hem, the doubled cloth proud up to `hem` in, its fold rounded at the edge
-    if o["hem"]:
-        hem = np.clip((o["hem"] - d) / (0.15 * o["hem"]), 0, 1) * np.clip(d / 0.0015, 0, 1)
-        H += np.where(free, o["hem_height"] * hem, 0)
-    # topstitching on free edges (hems, a collar's or a cuff's edge): a dashed line `topstitch` in (a blind-stitched
-    # hem, a tailored jacket's or trousers', shows none: the kind's hem default says 0)
-    ts = o["topstitch"] if o["topstitch"] is not None else hem_topstitch(g)
-    if ts:
-        t_ = np.where(free, row(ts) * dash, 0).astype(np.float32)
-        thread = np.maximum(thread, t_)
-        H -= o["stitch_depth"] * t_
-    # the bands: a box placket stands its three layers proud (rounded at its folded outer edge, a crisp fold at the
-    # inner edge where the tuck turns under, a faint shadow just past it) with a row of topstitching `topstitch` in
-    # from each edge; a French front only rounds its folded edge (the facing is inside: no rows); a faced edge has one
-    # row. (Real heights: shirting ~0.3 mm a layer; a sub-millimetre step reads only as the normal map's crisp line.)
-    sstep = lambda x: (lambda t: t * t * (3 - 2 * t))(np.clip(x, 0, 1))
-    rowb = lambda db, at: np.exp(-((db - at) / max(0.0004, 1.2 * mpt)) ** 2)
-    shadow = np.ones((T, T), np.float32)  # darkening the relief alone can't give (stitch dimples, a slit, the tuck)
-    s_b = A[iy, ix] % 0.0025  # band topstitching: a shirt's fine stitch (~10 per inch: 2 mm stitches, 0.5 mm apart)
-    dash_b = np.clip((0.002 - np.abs(2 * s_b - 0.002)) / (1.5 * mpt + 1e-9), 0, 1).astype(np.float32)
-    for z_, db, w, fin, ts in bands:
-        if fin == "plain":
-            continue
-        rise = sstep(db / 0.0012)
-        if fin == "box":
-            h_ = 0.0006 * rise * (1 - sstep((db - w) / 0.0008 + 0.5))
-            h_ -= 0.00025 * np.exp(-((db - w - 0.0007) / 0.0006) ** 2)  # the tuck's shadow past the inner fold
-            rows_ = [ts, w - ts]
-        elif fin == "french":
-            h_ = 0.0004 * rise * (1 - sstep((db - w) / 0.004 + 0.5))
-            rows_ = []
-        else:  # facing
-            h_ = 0.0004 * rise * (1 - sstep((db - w) / 0.004 + 0.5))
-            rows_ = [ts]
-        H += np.where(z_, h_, 0).astype(H.dtype)
-        if fin == "box":  # the tuck under the inner fold throws a thin shadow on the front beside it
-            # (wide enough to survive the mip levels at outfit distance: the concept reads the band by its two edges)
-            shadow *= np.where(z_, 1 - 0.22 * np.exp(-((db - w - 0.0008) / 0.0011) ** 2), 1).astype(np.float32)
-            shadow *= np.where(z_, 1 - 0.1 * np.exp(-((db - 0.0006) / 0.0008) ** 2), 1).astype(np.float32)  # the folded edge's shoulder
-        for r_ in [r_ for r_ in rows_ if r_ > 0]:  # (topstitch 0: none, a tailored jacket's front)
-            t_ = np.where(z_, rowb(db, r_) * dash_b, 0).astype(np.float32)
-            thread = np.maximum(thread, t_)
-            H -= o["stitch_depth"] * t_
-            # the row pulls the layers together: a fine shadowed line either side of the stitches
-            shadow *= np.where(z_, 1 - 0.12 * np.exp(-((db - r_) / max(0.0008, 2 * mpt)) ** 2), 1).astype(np.float32)
-    # buttonholes, from the closures: a slit cut through, satin-stitched both sides (a bead ~1 mm wide) with a bar tack
-    # at each end, `size` + 3 mm long, along the hole's axis (closures.hole_axis: down a placket, along a cuff)
-    for hx_, hy_, ax_, ln_, _v in holes_done:
-        ux, uy = ax_[0], -ax_[1]  # (image rows run down)
-        half = 0.5 * ln_ / mpt
-        bead = 0.0013 / mpt
-        r0 = int(half + bead + 4)
-        sub = (slice(max(int(hy_) - r0, 0), min(int(hy_) + r0 + 1, T)), slice(max(int(hx_) - r0, 0), min(int(hx_) + r0 + 1, T)))
-        yy, xx = np.mgrid[sub]
-        s_ = ((xx - hx_) * ux + (yy - hy_) * uy) * mpt  # along (m)
-        t_ = np.abs(-(xx - hx_) * uy + (yy - hy_) * ux) * mpt  # across
-        a_ = np.abs(s_)
-        e_ = 0.5 * mpt
-        outline = np.clip((0.5 * ln_ - a_) / e_ + 0.5, 0, 1) * np.clip((0.0013 - t_) / e_ + 0.5, 0, 1)
-        slit = np.clip((0.5 * ln_ - 0.0012 - a_) / e_ + 0.5, 0, 1) * np.clip((max(0.00025, 0.4 * mpt) - t_) / e_ + 0.5, 0, 1)
-        thr = np.clip(outline - slit, 0, 1).astype(np.float32)
-        # the beads rounded (dense satin stitches stand ~0.4 mm), the slit a dark cut between them
-        bead_h = np.clip(1 - ((t_ - 0.0007) / 0.0007) ** 2, 0, 1) * np.clip((0.5 * ln_ - a_) / 0.0006, 0, 1)
-        H[sub] += (0.0004 * np.maximum(bead_h, 0.5 * thr) * (1 - slit) - 0.0012 * slit).astype(H.dtype)
-        thread[sub] = np.maximum(thread[sub], 0.6 * thr)
-        shadow[sub] *= (1 - 0.12 * thr) * (1 - 0.5 * slit)
-    # stitch lines drawn on a piece (its pattern lines named *_stitch: a fly's J, a pocket's outline): dashes along them
-    for key_, Ls in (M.get("stitch_lines") or {}).items():
-        k_ = M["names"].index(key_.split(":", 1)[0]) if key_.split(":", 1)[0] in M["names"] else None
-        vs_ = np.where(M["piece"] == k_)[0] if k_ is not None else []
-        if not len(vs_):
-            continue
-        off_ = uv[vs_[0]] * side - M["uv"][vs_[0]]  # the piece's place in the atlas (one scale, no turn)
-        Q = (np.asarray(Ls, float) + off_) / side
-        seg_ = np.linalg.norm(np.diff(Q * side, axis=0), axis=1)
-        cum_ = np.r_[0, np.cumsum(seg_)]
-        per = o["stitch"] + o["stitch_gap"]
-        im_ = Image.new("L", (T, T), 0)
-        dr_ = ImageDraw.Draw(im_)
-        for s0 in np.arange(0, cum_[-1], per):
-            pa, pb = (np.array([np.interp(s_, cum_, Q[:, 0]), np.interp(s_, cum_, Q[:, 1])]) for s_ in (s0, min(s0 + o["stitch"], cum_[-1])))
-            dr_.line([px(pa), px(pb)], fill=255, width=max(1, int(round(0.0009 / mpt))))
-        st_ = np.asarray(im_, np.float32) / 255.0
-        thread = np.maximum(thread, st_)
-        H -= o["stitch_depth"] * st_
-    # pressed creases (press folds standing OUT past 180 deg, a trouser's crease): the pressed edge itself, a sharp
-    # ridge `crease_width` either side of the fold's row, as high as its angle asks (a mesh at 1-2 cm turns a crease
-    # over a triangle's width: a soft rounded ridge, not the knife edge an iron leaves)
-    cw_ = float((g.get("detail") or {}).get("crease_width", 0.0025))
-    for fd in M.get("folds") or []:
-        if fd.get("kind") != "press" or float(fd.get("angle", 180)) <= 182 or not fd.get("rows"):
-            continue
-        row_ = np.asarray(fd["rows"][0], np.int64)
-        if len(row_) < 2:
-            continue
-        im_ = Image.new("L", (T, T), 0)
-        ImageDraw.Draw(im_).line([px(uv[v]) for v in row_], fill=255, width=1)
-        from scipy.ndimage import distance_transform_edt as _edt
-        dc_ = _edt(np.asarray(im_) == 0) * mpt
-        amp_ = 0.0006 * min(1.0, (float(fd["angle"]) - 180.0) / 25.0) * min(1.0, 0.5 + float(fd.get("strength", 0.6)))
-        H += (amp_ * np.clip(1.0 - dc_ / cw_, 0.0, 1.0) ** 2).astype(H.dtype)
-    # buttons and buttonholes on the pieces' marks
-    btn = np.zeros((T, T), np.float32)
-    # (a closure's HOLE marks are not buttons, whatever they are called: a jacket's fronts both carry "button<n>",
-    # and the over front got a button drawn on its own buttonhole)
-    hole_marks = {f"{c_['over']}:{a_}" for c_ in (M.get("closures") or []) if c_.get("under") != c_.get("over")
-                  for a_, _b in (c_.get("pairs") or [])}
-    from . import closures as closuremod_
-    covered_ = closuremod_.covered_buttons(M)  # (under a closed lap: the 3D button sits on the hole over them)
-    if o["buttons"]:
-        for nm, v in M["marks"].items():
-            mk = nm.split(":", 1)[1]
-            cx, cy = px(uv[v])
-            if mk.startswith("button") and not mk.startswith("buttonhole") and nm not in hole_marks and v not in covered_:
-                r = 0.0055 / mpt
-                yy, xx = np.ogrid[:T, :T]
-                x0, x1, y0, y1 = int(cx - r - 2), int(cx + r + 3), int(cy - r - 2), int(cy + r + 3)
-                sub = (slice(max(y0, 0), min(y1, T)), slice(max(x0, 0), min(x1, T)))
-                rr = np.hypot(xx[:, sub[1]] - cx, yy[sub[0], :] - cy) / r
-                # a flat sew-through button: a low rim round a dished middle (a dome read as a rivet)
-                bump = (0.0014 + 0.0004 * np.exp(-((rr - 0.85) / 0.08) ** 2)) * np.clip((1 - rr) / 0.06, 0, 1)
-                for hx, hy in ((-0.28, -0.28), (0.28, -0.28), (-0.28, 0.28), (0.28, 0.28)):
-                    hr = np.hypot(xx[:, sub[1]] - (cx + hx * r), yy[sub[0], :] - (cy + hy * r)) / (0.13 * r)
-                    bump -= 0.0012 * np.clip(1 - hr ** 2, 0, 1)
-                H[sub] = np.maximum(H[sub], bump)
-                btn[sub] = np.maximum(btn[sub], (rr < 1).astype(np.float32))
-            elif mk.startswith("buttonhole") and v not in {h_[4] for h_ in holes_done}:
-                w, hh = 0.0075 / mpt, 0.0012 / mpt  # a slot along the placket (pattern y)
-                yy, xx = np.ogrid[:T, :T]
-                sub = (slice(max(int(cy - w - 3), 0), min(int(cy + w + 3), T)),
-                       slice(max(int(cx - 3 * hh - 3), 0), min(int(cx + 3 * hh + 3), T)))
-                ex = np.abs(xx[:, sub[1]] - cx)
-                ey = np.abs(yy[sub[0], :] - cy)
-                rim = (ey < w) & (ex < 2.5 * hh)
-                slot = (ey < w * 0.9) & (ex < 0.6 * hh)
-                H[sub] += np.where(rim, 0.0004, 0) - np.where(slot, 0.0012, 0)
-                thread[sub] = np.maximum(thread[sub], np.where(rim & ~slot, 1.0, 0))
-    knit_v = None
-    if o.get("surface") == "knit":  # the fabric's own surface: knitted stitches (dress-tess: "a smooth sweatshirt")
-        Hk, knit_v = knit_surface(M, uv, side, T, mpt, o)
-        H += Hk
-    Hw = None
-    if o.get("surface") in WEAVES:  # a woven fabric's own surface: weave + the crush of a worn, washed cloth
-        Hw = woven_surface(M, uv, side, T, mpt, o)
-        H += Hw
-    if extra is not None:  # authored fine folds (fine_folds), under the sewing details
-        H += np.asarray(extra, np.float32)
-    H *= inside
-    thread *= inside
-    # normal from the height's slope (tangent space: +x along the image's u, +y up the image)
-    gy, gx = np.gradient(H.astype(np.float64), mpt)
-    n = np.dstack([-gx, gy, np.ones_like(gx)])  # image rows run down: up the image is -row
-    n /= np.linalg.norm(n, axis=2, keepdims=True)
-    N = ((n * 0.5 + 0.5) * 255).round().astype(np.uint8)
-    Hc = H - (np.asarray(extra, np.float32) * inside if extra is not None else 0)  # (folds don't darken like grooves)
-    if Hw is not None:  # (nor does the cloth's crush)
-        Hc = Hc - Hw * inside
-    cav = (np.clip(1 + Hc / 0.004, 0.7, 1.0) * np.where(inside, shadow, 1) * (1 - sline * inside)).astype(np.float32)
-    if knit_v is not None:  # (yarn: the troughs between stitches darker, the fibre's fuzz a fine mottle)
-        cav = (cav * np.where(inside, knit_v, 1.0)).astype(np.float32)
-    btn *= inside
-    return {"height": H, "normal": N, "cavity": cav, "thread": thread.astype(np.float32), "button": btn, "inside": inside,
-            "texels_per_m": T / side}
-
-
 WEAVES = ("twill", "plain")
 WOVEN = {"pitch": 0.0008, "angle": 63.0, "weave_depth": 0.00004, "crush": 0.0003, "crush_size": [0.02, 0.05],
          "crush_stretch": 3.0, "crush_sharp": 2.5, "crush_dir": 90.0, "crush_spread": 35.0,
@@ -10754,53 +10414,6 @@ WOVEN = {"pitch": 0.0008, "angle": 63.0, "weave_depth": 0.00004, "crush": 0.0003
 #   crumple took 0.8 mm (detail "woven": {"crush": 0.0008}). The map path itself is faithful (EEVEE flat patch = numpy).
 
 
-def woven_surface(M: dict, uv: np.ndarray, side: float, T: int, mpt: float, o: dict) -> np.ndarray:
-    """Height (m) of a woven cloth's surface on the flat-pattern atlas: twill ribs where resolvable + the crush."""
-    wp = dict(WOVEN, **(o.get("woven") or {}))
-    yy, xx = np.mgrid[0:T, 0:T].astype(np.float64)
-    X, Y = xx * mpt, (T - yy) * mpt  # metres in the atlas (pattern x = weft, y = warp: islands keep the grain)
-    H = np.zeros((T, T), np.float64)
-    if o.get("surface") == "twill":
-        p = float(wp["pitch"])
-        fade = float(np.clip((p / mpt - 2.0) / 2.0, 0.0, 1.0))
-        if fade > 0:
-            a = np.radians(float(wp["angle"]))
-            ph = (X * np.sin(a) - Y * np.cos(a)) / p  # across the ribs
-            H += fade * float(wp["weave_depth"]) * (np.abs(((ph % 1.0) - 0.5)) * 4 - 1)
-    if float(wp["crush"]) > 0:
-        rng = np.random.default_rng(int(wp["seed"]))
-        f, c = (float(v) for v in wp["crush_size"])
-        st = max(float(wp["crush_stretch"]), 1.0)
-        # orientation field: the creases lie along `crush_dir` (deg from the weft; 90 = down the warp, as cloth hangs)
-        # +- `crush_spread` (deg, the field's std), varying over ~`crush_patch` m
-        th = ndimage_gaussian(rng.standard_normal((T, T)), float(wp["crush_patch"]) / mpt)
-        th = np.radians(float(wp["crush_dir"])) + np.radians(float(wp["crush_spread"])) * th / max(float(th.std()), 1e-9)
-        Hc = np.zeros((T, T))
-        for lam, wgt in ((f, 0.45), (c, 1.0)):
-            out = np.zeros((T, T))
-            # anisotropic: noise filtered in the frequency domain (periodic: no edges) along 4 axes, each weighted by
-            # how near the local direction is (cos^8, normalised: 8 axes, no visible steps)
-            ky = np.fft.fftfreq(T)[:, None] * 2 * np.pi
-            kx = np.fft.fftfreq(T)[None, :] * 2 * np.pi
-            sig_l, sig_w = st * lam / (2 * np.pi) / mpt, lam / (2 * np.pi) / mpt
-            wsum = np.zeros((T, T))
-            for k in range(8):
-                ak = np.pi * k / 8
-                ku, kv = kx * np.cos(ak) + ky * np.sin(ak), -kx * np.sin(ak) + ky * np.cos(ak)
-                filt = np.exp(-0.5 * ((ku * sig_l) ** 2 + (kv * sig_w) ** 2))
-                r = np.fft.ifft2(np.fft.fft2(rng.standard_normal((T, T))) * filt).real
-                r /= max(float(r.std()), 1e-12)
-                ridge = 1.0 - np.minimum(np.abs(r), 2.5) / 2.5  # crests where the noise crosses 0
-                ridge = ridge ** float(wp["crush_sharp"])
-                wk = np.cos(th - ak) ** 8
-                out += wk * (ridge - ridge.mean())
-                wsum += wk
-            out /= wsum
-            Hc += wgt * out / max(float(out.std()), 1e-12)
-        H += float(wp["crush"]) * Hc / max(float(Hc.std()), 1e-12) / 2.0
-    return H.astype(np.float32)
-
-
 KNIT = {"wale": 0.0055, "course": 0.0045, "depth": 0.0009, "rib": ["neckband", "cuff", "hem_band"], "rib_knit": 1,
         "rib_purl": 1, "rib_depth": 0.0014, "rib_shade": 0.08, "rib_stitch": 0.25, "fuzz": 0.05, "trough": 0.12, "jitter": 0.10}
 # (dress-tess review: k2p2 bands shaded 30% read as "printed stripes"; a 4.5 mm even grid read as "mesh / waffle":
@@ -10810,111 +10423,6 @@ KNIT = {"wale": 0.0055, "course": 0.0045, "depth": 0.0009, "rib": ["neckband", "
 # `wale` apart, `course` tall) on the body pieces, k`rib_knit` p`rib_purl` rib on the band roles; wales run along the
 # pattern's y (the grain: down a body piece, along a sleeve, ACROSS a band). Tess's mustard sweater: ~5.5 stitches /
 # inch, medium gauge.
-
-
-def knit_surface(M: dict, uv: np.ndarray, side: float, T: int, mpt: float, o: dict) -> tuple:
-    """(height m, shade 0..1) of knitted stitches on the flat-pattern atlas, per piece by its name / role."""
-    from PIL import Image, ImageDraw
-    kp = dict(KNIT, **(o.get("knit") or {}))
-    ids = Image.new("I", (T, T), 0)
-    dr = ImageDraw.Draw(ids)
-    for k in range(len(M["names"])):
-        ring = np.where((M["piece"] == k) & M["border"])[0]
-        if len(ring) >= 3:
-            dr.polygon([(uv[i][0] * T, (1 - uv[i][1]) * T) for i in ring], fill=k + 1)
-    ids = np.asarray(ids)
-    yy, xx = np.mgrid[0:T, 0:T].astype(np.float64)
-    X, Y = xx * mpt, (T - yy) * mpt  # metres in the atlas (pattern x, y: islands keep the grain straight)
-    w, c = float(kp["wale"]), float(kp["course"])
-    rng0 = np.random.default_rng(11)
-    jit = ndimage_gaussian(rng0.standard_normal((T, T)), max(1.0, 0.6 * w / mpt))
-    jit *= float(kp["jitter"]) / max(float(np.abs(jit).std()) * 2.5, 1e-9)  # (yarn: stitches a little uneven)
-    fu = ((X / w + jit) % 1.0) - 0.5  # across a column: -0.5 .. 0.5
-    v = ((Y / c + 0.7 * jit) % 1.0)  # up a stitch
-    # a stitch: two legs leaning in to a V (each leg a bump centred off the column's middle by a share that narrows
-    # up the stitch), the legs' tops tucked under the next course
-    leg = 0.26 - 0.12 * v
-    bump = np.exp(-((np.abs(fu) - leg) / 0.14) ** 2) * (0.55 + 0.45 * np.sin(np.pi * v))
-    st = bump - 0.35  # (0 mean-ish: grooves between the columns and the courses)
-    Hs = float(kp["depth"]) * st
-    shade = 1.0 - float(kp["trough"]) * np.clip(-st / 0.35, 0, 1)
-    rib_roles = set(kp["rib"])
-    rib_k = [k for k, nm in enumerate(M["names"]) if re.sub(r"\.(L|R)$", "", nm) in rib_roles]
-    if rib_k:
-        m = np.isin(ids, [k + 1 for k in rib_k])
-        per = (int(kp["rib_knit"]) + int(kp["rib_purl"])) * w
-        Xr = X.copy()
-        for k in rib_k:  # a band cut as an annular sector (generate top_ratio): its ribs run radially, not along x
-            nm_ = M["names"][k]
-            q = [(M.get("points") or {}).get(f"{nm_}:{p_}") for p_ in ("sw", "s", "se")]
-            if any(v_ is None for v_ in q):
-                continue
-            A, Bq, Cq = (np.asarray(M["uv"][v_], float) for v_ in q)
-            d_ = 2 * ((A[0] - Cq[0]) * (Bq[1] - Cq[1]) - (Bq[0] - Cq[0]) * (A[1] - Cq[1]))
-            if abs(d_) < 1e-9 or np.linalg.norm(A - Cq) < 1e-6:
-                continue  # straight: x is already along the band
-            a2, b2, c2 = A @ A, Bq @ Bq, Cq @ Cq
-            ctr = np.array([(a2 * (Bq[1] - Cq[1]) + b2 * (Cq[1] - A[1]) + c2 * (A[1] - Bq[1])) / d_,
-                            (a2 * (Cq[0] - Bq[0]) + b2 * (A[0] - Cq[0]) + c2 * (Bq[0] - A[0])) / d_])
-            R_ = float(np.linalg.norm(Bq - ctr))
-            if R_ > 5.0:
-                continue
-            sel_ = M["piece"] == k  # the piece's atlas offset (atlas_uv only translates pieces)
-            off = (np.asarray(uv[sel_], float) * side).mean(0) - np.asarray(M["uv"][sel_], float).mean(0)
-            c_at = ctr + off
-            m_k = ids == k + 1
-            ang_ = np.arctan2(X[m_k] - c_at[0], -(Y[m_k] - c_at[1]) * np.sign(ctr[1] - Bq[1] or 1.0))
-            Xr[m_k] = ang_ * R_ + 10.0  # arc length along the sewn edge
-        ph = (Xr % per) / per  # knit columns raised, purl columns sunk
-        kn = float(kp["rib_knit"]) / (int(kp["rib_knit"]) + int(kp["rib_purl"]))
-        rib = 0.5 + 0.5 * np.tanh((kn / 2 - np.abs(ph - kn / 2)) / 0.06)
-        Hr = float(kp["rib_depth"]) * (rib - 0.5) + float(kp["rib_stitch"]) * Hs * rib
-        Hs = np.where(m, Hr, Hs)
-        shade = np.where(m, 1.0 - float(kp["rib_shade"]) * (1 - rib), shade)
-    rng = np.random.default_rng(7)
-    fz = ndimage_gaussian(rng.standard_normal((T, T)), 1.2)
-    fz /= max(float(np.abs(fz).max()), 1e-9)
-    shade = shade * (1.0 + float(kp["fuzz"]) * fz)
-    return (Hs * (ids > 0)).astype(np.float32), np.clip(shade, 0.5, 1.15).astype(np.float32)
-
-
-def ndimage_gaussian(a, s):
-    from scipy import ndimage
-    return ndimage.gaussian_filter(a, s)
-
-
-def write_maps(path_stem: Path, M: dict, uv: np.ndarray, side: float, g: dict, texture: int | None = None,
-               extra=None) -> dict:
-    """The garment's base colour (its colour, grooves darker, stitches in thread colour), normal and height PNGs
-    from detail_maps. Returns {channel: path}."""
-    from PIL import Image
-    dm = detail_maps(M, uv, side, g, texture, extra)
-    rgb = np.array([int(g.get("color", "#8fb3d9").lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)], float)
-    thread = np.array([int(((g.get("detail") or {}).get("thread") or g.get("color", "#8fb3d9")).lstrip("#")[i:i + 2], 16)
-                       for i in (0, 2, 4)], float)
-    if not (g.get("detail") or {}).get("thread"):
-        thread = np.clip(rgb * 1.18 + 12, 0, 255)  # a shade lighter than the cloth (matched thread catches light)
-    C = rgb[None, None] * dm["cavity"][..., None]
-    t = dm["thread"][..., None] * 0.8
-    C = C * (1 - t) + thread[None, None] * t
-    button = np.array([int(button_color(g, next((c for c in M.get("closures") or [] if c.get("kind") == "buttons"), None)).lstrip("#")[i:i + 2], 16)
-                       for i in (0, 2, 4)], float)
-    b = dm["button"][..., None]
-    C = C * (1 - b) + button[None, None] * dm["cavity"][..., None] * b
-    out = {}
-    out["basecolor"] = Path(f"{path_stem}_basecolor.png")
-    Image.fromarray(np.clip(C, 0, 255).astype(np.uint8)).save(out["basecolor"])
-    out["shade"] = Path(f"{path_stem}_shade.png")  # the detail's shading alone (the scene multiplies the colour by it)
-    sh = dm["cavity"] * (1 - dm["thread"] * 0.8) + dm["thread"] * 0.8
-    sh = sh * (1 - dm["button"]) + dm["button"] * dm["cavity"]
-    Image.fromarray((np.clip(sh, 0, 1) * 255).astype(np.uint8)).save(out["shade"])
-    out["normal"] = Path(f"{path_stem}_normal.png")
-    Image.fromarray(dm["normal"]).save(out["normal"])
-    out["height"] = Path(f"{path_stem}_height.png")
-    hn = np.clip(0.5 + dm["height"] / 0.004, 0, 1)
-    Image.fromarray((hn * 65535).astype(np.uint16)).save(out["height"])
-    out["texels_per_m"] = dm["texels_per_m"]
-    return out
 
 
 # ---------------------------------------------------------------- the model: scene, sync, pull, export
@@ -11252,7 +10760,7 @@ def _garments(name: str, spec: dict, log=print, simulate: bool = False) -> list:
 def scene_job(name: str, spec: dict, log: list | None = None) -> list:
     """What blender_cloth.show needs per garment: its settled mesh + pattern uv (+ detail maps) in files beside the
     model. Only garments already simulated (dress) go in: a sync never starts a sim."""
-    from . import store
+    from . import cloth_maps, store
     say = (log.append if isinstance(log, list) else print)
     entries = []
     for gname, g, res in garments(name, spec, say):
@@ -11268,8 +10776,8 @@ def scene_job(name: str, spec: dict, log: list | None = None) -> list:
              "roughness": float(g.get("roughness", 0.85)), **({"sheen": float(g["sheen"])} if g.get("sheen") is not None else {}),
              **({"stripe": dict(g["stripe"])} if isinstance(g.get("stripe"), dict) else {})}  # (C100: a woven stripe)
         if g.get("detail", {}) is not False:
-            maps = write_maps(store._dir(name) / f"cloth_{gname}", res["mesh"], uv, side, g,
-                              extra=fine_folds(res, g, uv, side))
+            maps = cloth_maps.write_maps(store._dir(name) / f"cloth_{gname}", res["mesh"], uv, side, g,
+                              extra=cloth_maps.fine_folds(res, g, uv, side))
             e["maps"] = {k: str(v) for k, v in maps.items() if k != "texels_per_m"}
         if res.get("buttons") is not None:  # the closures' buttons: their own small object beside the garment
             bp_ = store._dir(name) / f"cloth_{gname}_buttons.npz"
@@ -11359,9 +10867,9 @@ def export_part(name: str, spec: dict, out_dir, texture: int = 1024, log=print) 
     """The garments as export parts (as asset_parts.lowpoly makes them: verts, corner_vert, uv, normal, tangent, sign) and
     their maps. Two-sided: the outer face and an inner one a cloth's thickness in (a coat open at the front shows
     its inside). The uv is the flat pattern (`atlas_uv`); the maps carry the sewing detail drawn from the pattern
-    (`detail_maps`: seam grooves, topstitching, hems, buttons) in the base colour and the normal map."""
+    (`cloth_maps.detail_maps`: seam grooves, topstitching, hems, buttons) in the base colour and the normal map."""
     from PIL import Image
-    from . import hair_export
+    from . import cloth_maps, hair_export
     from . import closures as closuremod
     out_dir = Path(out_dir)
     parts = []
@@ -11478,9 +10986,9 @@ def export_part(name: str, spec: dict, out_dir, texture: int = 1024, log=print) 
         # the inner)
         files = {"orm": out_dir / f"cloth_{gname}_orm.png", "specular": out_dir / f"cloth_{gname}_specular_gltf.png"}
         if g.get("detail", {}) is not False:
-            maps = write_maps(out_dir / f"cloth_{gname}", M, uv, side, dict(g, detail=dict(g.get("detail") or {},
+            maps = cloth_maps.write_maps(out_dir / f"cloth_{gname}", M, uv, side, dict(g, detail=dict(g.get("detail") or {},
                                                                                         texture=texture)), texture,
-                              extra=fine_folds(res, g, uv, side, texture))
+                              extra=cloth_maps.fine_folds(res, g, uv, side, texture))
             files["basecolor"], files["normal"] = maps["basecolor"], maps["normal"]
         else:
             rgb = tuple(int(g.get("color", "#8fb3d9").lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
@@ -11584,7 +11092,8 @@ def look(name: str, which: list | None = None, views=("front", "side", "back", "
             objs.append({"name": f"made_{gn}_{nm_}", "V": V_, "F": F_, "color": o["color"], "roughness": o["roughness"]})
         if textured and g.get("detail", {}) is not False:
             uv, side = atlas_uv(res["mesh"])
-            maps = write_maps(tmp / f"look_{gn}", res["mesh"], uv, side, g, extra=fine_folds(res, g, uv, side))
+            from . import cloth_maps
+            maps = cloth_maps.write_maps(tmp / f"look_{gn}", res["mesh"], uv, side, g, extra=cloth_maps.fine_folds(res, g, uv, side))
             o.update(uv_corner=uv[Fc.ravel()], maps={k: str(v) for k, v in maps.items() if k != "texels_per_m"})
         objs.append(o)
         if res.get("buttons"):
@@ -11863,3 +11372,8 @@ def _render_job(objects: list, prefix: str, views=("front", "side", "back"), res
     if r.returncode != 0:
         raise RuntimeError(f"cloth render failed:\n{(r.stdout + r.stderr)[-2000:]}")
     return [f"{prefix}_{v if isinstance(v, str) else v['name']}.png" for v in views]
+
+
+# The modules this one was split into. Its constants stay HERE (C422): tests/test_constants_address.py.
+MODULES = ("cloth_maps", "cloth_weave")
+__getattr__ = moved.refuse(__name__, MODULES)  # a name that moved says where it is now (C427)

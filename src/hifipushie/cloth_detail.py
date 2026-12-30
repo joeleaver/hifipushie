@@ -9,7 +9,7 @@ are: a fold of wavelength L that takes up a compression c has amplitude ~ (L / p
 
 `compression(M, V)` reads it per vertex; `wrinkle_height` lays folds from it into a height map on the flat-pattern
 atlas (anisotropic Gabor-like dabs: a few ridges across, long along the fold, wavelengths spread over the fabric's
-range, sharp creases), which `cloth.detail_maps(extra=...)` adds to the sewing details before the normal map is
+range, sharp creases), which `cloth_maps.detail_maps(extra=...)` adds to the sewing details before the normal map is
 taken. Nothing here is specific to a garment: the folds come from the drape.
 """
 from __future__ import annotations
@@ -192,7 +192,7 @@ def displace(M: dict, V: np.ndarray, D: dict, fabric: str = "shirting", opts: di
 def wrinkle_height(M: dict, V: np.ndarray, uv: np.ndarray, side: float, T: int, fabric: str = "shirting",
                    stiff: np.ndarray | None = None, gain: float = 1.0, seed: int = 7, opts: dict | None = None,
                    dabs: dict | None = None, big: bool | None = None, out_sign: float = 1.0) -> tuple:
-    """A height map (T, T; m; image rows run down, as cloth.detail_maps) of the folds the drape V implies (fold_dabs,
+    """A height map (T, T; m; image rows run down, as cloth_maps.detail_maps) of the folds the drape V implies (fold_dabs,
     or the `dabs` given), on the atlas `uv` (0..1; `side` m across). big False: the fine folds only (the big ones are
     in the geometry: displace). Interfaced cloth (stiff 0..1) takes none. Returns (height, info)."""
     from PIL import Image, ImageDraw
