@@ -251,6 +251,7 @@ def _bake(ex):
     with tempfile.TemporaryDirectory(prefix="hifipushie-maps-") as tmp:
         scene_maps(ex.name, ex.parts, ex.sizes, ex.ctx, ex.resolution, ex.log, Path(tmp))
         _bake_atlases(ex, Path(tmp))
+    ex.ctx = {"prefabs": ex.ctx["prefabs"]}  # (all that the stages after the bake read; the fade map and the split go)
 
 
 def _bake_atlases(ex, tmp: Path):

@@ -7,6 +7,7 @@ import numpy as np
 
 from . import asset
 from . import sdf, surface
+from .near import ball_lists
 
 def under_cloth_keep(p: dict, cloth: list[dict]) -> np.ndarray:
     """Per triangle of an export part (the skin): False where all three corners are covered by a garment (one of
@@ -30,25 +31,23 @@ def under_cloth_keep(p: dict, cloth: list[dict]) -> np.ndarray:
     tree = cKDTree(cen)
     used = np.unique(cv)
     covered = np.zeros(len(V), bool)
-    for s in range(0, len(used), 20000):
-        ids = used[s:s + 20000]
-        for i, nb in zip(ids, tree.query_ball_point(V[ids], asset.UNDER_CLOTH_REACH + rad)):
-            if not nb:
-                continue
-            nb = np.asarray(nb)
-            d = N[i]  # Moller-Trumbore: the ray from the vertex along its normal against the nearby cloth triangles
-            pv = np.cross(d, E2[nb])
-            det = (E1[nb] * pv).sum(1)
-            ok = np.abs(det) > 1e-12
-            inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
-            tv = V[i] - A[nb]
-            u = (tv * pv).sum(1) * inv
-            qv = np.cross(tv, E1[nb])
-            v = (qv @ d) * inv
-            t = (E2[nb] * qv).sum(1) * inv
-            eps = 1e-4  # (a ray through a shared edge or vertex hits)
-            hit = ok & (u >= -eps) & (v >= -eps) & (u + v <= 1 + eps) & (t > -0.002) & (t < asset.UNDER_CLOTH_REACH)
-            covered[i] = bool(hit.any())
+    for j, nb in ball_lists(tree, V[used], asset.UNDER_CLOTH_REACH + rad):
+        if not nb:
+            continue
+        i, nb = used[j], np.asarray(nb)
+        d = N[i]  # Moller-Trumbore: the ray from the vertex along its normal against the nearby cloth triangles
+        pv = np.cross(d, E2[nb])
+        det = (E1[nb] * pv).sum(1)
+        ok = np.abs(det) > 1e-12
+        inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+        tv = V[i] - A[nb]
+        u = (tv * pv).sum(1) * inv
+        qv = np.cross(tv, E1[nb])
+        v = (qv @ d) * inv
+        t = (E2[nb] * qv).sum(1) * inv
+        eps = 1e-4  # (a ray through a shared edge or vertex hits)
+        hit = ok & (u >= -eps) & (v >= -eps) & (u + v <= 1 + eps) & (t > -0.002) & (t < asset.UNDER_CLOTH_REACH)
+        covered[i] = bool(hit.any())
     open_ = used[~covered[used]]
     if len(open_):
         near = cKDTree(V[open_]).query(V[used], distance_upper_bound=asset.UNDER_CLOTH_RIM)[0] < asset.UNDER_CLOTH_RIM

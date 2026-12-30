@@ -94,6 +94,8 @@ def scene_maps(name: str, parts: dict, sizes: dict, ctx: dict, resolution: int, 
     t = time.time()
     scene_sync.sync(name, resolution)
     log.append(f"scene synced in {time.time() - t:.1f}s")
+    scene._LIVE.pop(name, None)  # (the scene parts' grids and meshes, kept for the next edit: not through a bake and the
+    # rest of an export. They are on disk in scene_cache; an edit after this meshes its part whole once, the same mesh)
     jobs = []
     for pn, p in parts.items():
         vx = ctx["frames"][pn][1]
