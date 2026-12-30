@@ -1,56 +1,46 @@
-# STATE: Tess export (assembly agent) -- rewritten 2026-10-19 after r72
+# STATE: Tess export -- rewritten 2026-12-29: Tess on her new head
 
 ## Current best
-- 2026-12-28: Joe approved a NEW head, `tfge_4` (Google photo-fit start; replaces tp_k19). Body, skin, hair, coat and the exports below
-  still carry the old one, so an export's head gate refuses until they are moved to it (skin and hair re-seat, each with its own look).
-- RC = **rc2n**: /mnt/data/hifipushie/assembly/exp/rc2n_tess/rc2_tess.glb + _LOD1/2/3.glb, report rc2_tess.json.
-  Model workspace/rc2_tess: base.head_approved "head/tess" (approved head tp_k19, gate checked at export), skin
-  tp_k19_s28 (= skin's tp_k19_a0), frozen s18 garments (coat / sweater / jeans, FROZEN_KEYS + color/detail/roughness/sheen,
-  no "over": the pickles' own chain is used), hair th_W18 groom tier hero + HP_FS_SET hair_clumps.FILL=1.0, r49 smile env.
-- Export options: {"role": "hero", "lods": true, "cull_under_cloth": true, "cull_poses": "assembly/r56/poses/*.npz"}.
-- Env (r62/chain_n.sh): HP_SMILE_FIT=fx/smile_w4_shape.npy HP_JAW_FIT=fx/jaw_w1_shape.npy HP_SMILE_FIT_EYE_GAIN=1.0
-  HP_FS_SET="SMILE_FIT_SOFT=0;hair_clumps.FILL=1.0" HP_JAW_FIT_GAIN=1.045 HP_JAW_ROLL_TUCK=0 HP_SMILE_FIT_FOLD=0.6
-  HP_JAW_TUCK_FADE=3 HP_SMILE_LOWLID_GAIN=1.6; HP_SHAPE_SCULPT unset.
-- Triangles LOD0 90,659/103,000, LOD1 44,809/51,500, LOD2 24,854/25,750, LOD3 10,855/12,360: all under.
-- rc2t (exp/rc2t_tess) carries the coat-speck fix + 1 mm face refine but lost the blind A/B 1-3 (lips hard decal, brows
-  smudged). rc2p = stack-correct (a6 skin) but lost 1-3. Next build = rc2u, only when skin's CURRENT BEST changes
-  (skin best is NOW tp_k19_a16 (r24 A/B 2-1 over a6): rc2u is due; see docs/state/skin.md).
+- **tn1**: /mnt/data/hifipushie/tess_new_head/exp/tn1/tn_tess.glb + _LOD1/2/3.glb, report tn_tess.json. NOT approved by Joe.
+- Model workspace/tn_tess v6: head `tfge_4` (approved), body `dt_tess`, hair `th_W18` groom re-seated via hc_s2 at 1.24x,
+  skin `tp_k19_a16` (not approved), frozen s18 coat / sweater / jeans. BUILD_VERSION 38.
+- Options: role hero, lods, rig, face_shapes, cull_under_cloth; hair_clumps.FILL = 1.0 set in the script. No gate refused,
+  nothing left out. 722 s, stored peak 4.83 GB.
+- Triangles: LOD0 86,255 of 103,000 (card faces once; 106,947 with back faces), LOD1 49,712, LOD2 23,899, LOD3 9,699.
+- rc2n (old head) is no longer on disk; its renders are: /mnt/data/hifipushie/judge/runs/rc2n_88b51928/renders.
 
-## Open faults (by game visibility)
-1. 1 m: face reads hooded / dark lid band, heavy straight brows, fuller mauve lips vs the approved head: SKIN stack, not export.
-2. 1 m: dark blotch on her left ala (nostril). r72: bake == scene colour per texel (p50 0.0014): NOT an export bug; it is the
-   skin's own colour + tiling detail speckle aliased at ~0.3 mm texels. Owner skin: tone, and A/B BAKE_SS 4 / pre-blurred
-   skin_*_16 detail on a head-only rawbake (assembly/r71/rawbake2.py) before any export. Skin r24 replies: not the maps
-   (stack even, blemishes ruled out) = the NOSE FORM (no crisp alar groove): head stage; asks for an a16 bake probe L vs R.
-3. 1 m: lower-lip gloss reads wet plastic under the game rig (needs a lip roughness floor ~0.38).
-4. 1 m: eye whites grey in game renders = game shading + skin's sclera tint, not the bake.
-5. 3 m: crown silhouette ragged, pale card tips at the front (hair cards thread).
-6. 3 m: tiny LOD2 orange specks at the right armpit; LOD2/3 lower-pocket folds; LOD3 jeans fly stitching, faceted buttons.
-Closed: coat upper-back speck (rc2t, rays 74 -> 1).
+## What the pictures show (r/joe_1..4*.png, singles in r/f1)
+Good: reads as the approved head; skin, lips, nose, ears clean; smile natural without the lost fit files; no pinholes seen at
+the teeth; no strip lines in the garment maps (rows at 128 checked by number and by eye).
 
-## Decisions in force
-- Ships only APPROVED pieces (workspace/approved.json); the export gate demands approved_head's skin.stack in the model.
-- RC changes only by a blind A/B (bin/review-ab, else a fresh blind subagent), look-first, reference beside every result.
-- Sheets for Joe: reference first, approved head beside the build (gr_r63_tess_joe.png layout).
-- Every heavy job via resources.heavy + bin/capped (renders: gpulock). Never push; stage by path.
+Faults, worst first:
+1. Arms straight up: the coat's sides stretch into flat wings at both armpits, holes in its back. Rest pose is fine. The
+   garment export thread names the armpit as its next item (docs/state/garment_export.md). Not seen whether rc2n did this.
+2. Skin through the sweater, her left chest: ~6 cm2, skin 2-6 mm in front of the knit (scripts/hole.py). Not in rc2n's
+   pictures. Not known: the carry onto this body (up to 17 mm) or the sweater's decimation to 2,042 triangles.
+3. Hair cards: chunky, a lifted ragged clump on the crown, wide parting, the cap's scribbles at both ears. rc2n had the same
+   kind, less lift. The approved groom itself (r/sheet2_hair.png) is far better: the loss is in groom -> cards. This export
+   passed FILL only, as rc2n did; tess_hair.md's better r47b settings were not used (check they still exist).
+4. Coat collar crumpled and torn at the edge, lapel notch ragged: the same in rc2n.
+5. Teeth lumpy close up (44 + 31 folded edges); irises greener here than in the skin view; small specks at a pocket.
+Older, still open: nape bump (hidden by hair and collar here; also on the approved head), faint temple warmth, pale jaw
+corner, no freckles, parting ~12% wider, colour step at the body's chart borders (1.58, not visible in these views).
+Not checked: LOD1-3 by eye; seated and clip poses (assembly/r56/poses is gone, so culled faces may show in some); other
+expressions; a blind review.
 
-## Dead ends (don't retry)
-- Inner-paint overlay as the nostril cause (r70): a uv mis-read. GOTCHA: trimesh GLB texcoords are already v-up; never `1 - uv`.
-- Bake ray length / cage stray / a duplicate high poly / another uv map as the nostril cause (r71-r72): all ruled out.
-- Cage capped at 0.45 x clearance (r64): kept in code, didn't fix the nostril.
-- "Inner paint never through w_ dilation" guard: a no-op (put_given refills anyway).
-- HP_SHAPE_SCULPT sculpt npzs (r48/r49): off.
-- a6 brow strands in the export (rc2p): read drawn-on / hard-edged; lost the A/B.
+## Fixed on the way
+- `asset_hidden.cull_tris` cuts the head / body split too (LOD1 failed to write). `base_gnm_parts.sd_gnm_piece` gum fix;
+  mesh cache keys carry BUILD_VERSION. Garrett's jaw (gp_h6c, a copy) looked at from both sides with the gum fix: clean.
+- Open, minor: `skin_read_frames.py:33`, `skin_marks_map.py:28` caches lack BUILD_VERSION; `scene_sync.look` shows old
+  meshes until a sync.
 
-## Commands (scratch /mnt/data/hifipushie/assembly, `. env.sh` first)
-- Export: `bash chain_exp.sh "rc2_tess:<out>:{json opts}"` (template: r62/chain_n.sh, env above).
-- Triangles: `python3 r55/tris.py <glb> <LOD1> <LOD2> <LOD3>`.
-- Game check: `bash ge.sh <glb> <json> <outdir> <shots.json> [gdproj/xbot.glb]` (shots: r60/shots_crown, r54/shots_pl,
-  r56/shots_zoom, r51/shots_lod0..3, r50/shots_rc).
-- Face vs approved: `python3 r62/ah/glbshots.py <glb> <out> <tag>`. Sheet: `python3 r59/sheet.py <gen> <png> "<title>"`.
-- Bake dump: HP_BAKE_DUMP=<dir> on export -> inner_<atlas>.npz. Head-only raw bake: r71/rawbake2.py.
-- Blind A/B: /mnt/data/hifipushie/bin/review-ab (tiles as r61/tiles.py).
-- RC gap list: /mnt/data/hifipushie/assembly/RC_tess.md (update per round).
+## Commands (`. /mnt/data/hifipushie/tess_new_head/scripts/env.sh; cd $WT` first)
+- Export: `CAP=12G python3 $TN/scripts/guard.py 8 3600 $TN/r/export.log /mnt/data/hifipushie/bin/capped $PY $TN/scripts/export.py`
+- Pictures: the same with `CAP=8G`, `6 900 $TN/r/pics.log` and `$PY $TN/scripts/pics.py <glb> <out> [names]`; sheets: joe.py.
+- HP_LOD_DUMP=<file> on an export keeps the LOD inputs.
 
 ## History (grep only)
-docs/notes/game_ready.md "## r62" (rc2n made), "## r63" (eyes = skin), "## r68".."## r72" (nostril trace); RC_tess.md.
+docs/notes/game_ready.md "## r62" (rc2n made) to "## r72"; this page before 2026-12-29 in git (rc2n's settings, dead ends).
+
+NEXT: Joe's yes or no on the face. Then the hair cards (3) on workspace/tn_hair alone, judged beside sheet2_hair; the sweater
+(2) and the armpit (1) belong to the clothing thread. Re-export once those are in.
