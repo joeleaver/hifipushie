@@ -21,3 +21,20 @@ Moved verbatim from CLAUDE.md on 2026-10-19 (CLAUDE.md slimmed to <8 KB).
   the real model; its Jacobian recomputes a column only at points a changed primitive can reach.
 - Renders go to one persistent headless Blender (`render._Blender`, `blender_render.py --serve`); the stroke
   overlay's visibility is a z-buffer splatted from the built mesh's vertices.
+
+## Memory of an export (2026-12-29)
+Peak = the parent + its child Blenders at one moment. Garrett's body (hero, 2K, LODs): 4.8 GB,
+9.4 and 7.2 before. What keeps it low; keep these when changing things:
+- A part's field is a `sdf_blocks.BlockField`: one float per block, values only for blocks near the surface (~5% of a
+  body's). Marching cubes takes it a slab at a time (`SLAB_CELLS`) and returns what the whole array would, bit for bit.
+- A primitive that looks up k neighbours per point slices its points (`base_imls.IMLS_POINTS`): a grid chunk is 131,072
+  points on each of 8 threads, x 32 neighbours x ~200 bytes = 0.8 GB a thread. Slicing gives the same values, and was
+  7 x faster on Garrett's body.
+- Cycles takes ~215 bytes per point of the image it bakes, whatever the settings: 3.6 GB for a 2K atlas at 2 x 2 points.
+  `blender_bake_maps` bakes at most `STRIP_POINTS` (2048^2, 0.9 GB) at once, a bigger atlas in strips one after another, and
+  holds only the scene objects it bakes; `asset_scene.atlas_maps` reads one atlas's maps back at a time. Cycles seeds its
+  jitter by a point's place in the image, so strips draw other noise than a whole image (Joe's choice): the same texels are
+  covered, and the values differ less than between two seeds of a whole bake (troll, worst texel 14 / 255 against 27; 99.9%
+  within 4 either way), no more at the strips' edges than elsewhere.
+- `asset_bake.bake` turns each map into its PNG's integers as soon as it is finished (100 MB per 2K vector map in
+  float64) and frees what only one step needs.

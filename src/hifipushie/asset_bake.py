@@ -9,8 +9,10 @@ import numpy as np
 
 from . import asset
 from .asset_budget import margin_px
+from .asset_quality import seam_steps
 from .asset_raster import (
-    _across_seams, _corners, _dilate, _fill_missed_3d, _project, _srgb, _unit, rasterize, uv_islands,
+    _across_seams, _corners, _fill, _fill_missed_3d, _levels, _nearest, _project, _srgb, _unit, rasterize,
+    uv_islands,
 )
 
 def inner_paint(parts: dict, topo: dict, head: dict, log: list) -> None:
@@ -94,10 +96,14 @@ def lip_front_share(P: np.ndarray, bad: np.ndarray, lipw: np.ndarray) -> tuple[f
     return float(bad[lips].mean()), int(lips.sum())
 
 
-def bake(parts: dict, size: int, ctx: dict, log: list, atlas: int | None, given: dict) -> dict:
-    """Every map of one atlas (None: all parts) as float arrays (size, size, k), plus the height range. Each
-    texel is projected onto its export part's own field (normal, height); given: the maps Cycles baked from the
-    scene (`scene_maps`: color linear, rms, ao, height; rows top first) for paint, AO and painted relief."""
+def bake(parts: dict, size: int, ctx: dict, log: list, atlas: int | None, given) -> dict:
+    """Every map of one atlas (None: all parts) as its PNG's integers (size, size, k), plus the height range and each
+    part's seam steps. Each
+    texel is projected onto its export part's own field (normal, height); given(): the maps Cycles baked from
+    the scene (`atlas_maps`: color linear, rms, ao, height; rows top first) for paint, AO and painted relief.
+
+    Memory: a 2K atlas has ~2.2 million texels, 52 MB per vector in float64, and a map of it 100 MB: every map is
+    turned into its PNG's integers as soon as it is finished, and what only one step needs goes with that step."""
     t0 = time.time()
     names = list(parts)
     # the islands' own texels plus a ring past their edges (half the gap between islands): extrapolated, so
@@ -167,6 +173,7 @@ def bake(parts: dict, size: int, ctx: dict, log: list, atlas: int | None, given:
                           if share > asset.LIP_ASTRAY_WARN else ""))
     log.append(f"projected onto the exact surface in {time.time() - t1:.1f}s")
     # texels whose ray found no scene mesh (alpha 0) take their nearest baked neighbour
+    given = given()  # (read only now: the projection above needs none of it)
     share = given["color"][..., 3].astype(np.float64)  # (supersampled: the share of the texel's points baked)
     baked = share > 0
     miss = ~baked[ys, xs] & drawn
@@ -177,9 +184,11 @@ def bake(parts: dict, size: int, ctx: dict, log: list, atlas: int | None, given:
             m = (miss & inside)[(part == pi) & drawn]
             if m.size and m.mean() > 0.005:
                 log.append(f"    {pn}: {m.mean():.1%} of its texels missed inside their triangle")
-        given = {k: _dilate(v, baked) for k, v in given.items()}
+        near = _nearest(baked)
+        for v in given.values():
+            _fill(v, near)
         if asset.MISS_FILL_3D:
-            given = _fill_missed_3d(given, baked, miss & inside, ys, xs, P, part, log)
+            _fill_missed_3d(given, baked, miss & inside, ys, xs, P, part, log)
         if os.environ.get("HP_BAKE_DUMP"):  # (debug, r66: where the missed texels are, to mark them on a crop)
             np.savez(Path(os.environ["HP_BAKE_DUMP"]) / f"miss_{atlas}.npz", P=P[miss], inside=inside[miss],
                      part=part[miss], names=np.array(names), ys=ys[miss], xs=xs[miss], size=size)
@@ -188,14 +197,14 @@ def bake(parts: dict, size: int, ctx: dict, log: list, atlas: int | None, given:
     area = np.linalg.norm(np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), axis=1).sum() / 2
     texel = np.sqrt(area / max(int(drawn.sum()), 1))
     fill = share[ys, xs] < 0.999  # past the islands' edges, edge texels part-baked or missed
-    given, baked, n_across = _across_seams(parts, given, baked, share, ys, xs, tri, P, fill, tpart, texel)
+    baked, n_across = _across_seams(parts, given, baked, share, ys, xs, tri, P, fill, tpart, texel)
     if fill.any():
         log.append(f"  {n_across / fill.sum():.0%} of the texels past the islands' edges (or missed at them) filled "
                    f"across their seam; the rest (open edges) from the nearest texel")
     if "height" in given:
         # painted height baked by Cycles (0.5 + h x 25); its slope across the texture tilts the normal: u runs
         # along the tangent, v (up the texture, rows down) along the bitangent, a texel is `texel` metres
-        hi = (given["height"][..., 0].astype(np.float64) - 0.5) / 25.0
+        hi = (given.pop("height")[..., 0].astype(np.float64) - 0.5) / 25.0
         if np.abs(hi[ys, xs]).max() > 1e-6:
             hp = np.pad(hi, 1, mode="edge")
             du = (hp[1:-1, 2:] - hp[1:-1, :-2]) / (2 * texel)
@@ -221,20 +230,28 @@ def bake(parts: dict, size: int, ctx: dict, log: list, atlas: int | None, given:
     filled = np.zeros((size, size), bool)
     filled[ys, xs] = True
     hr = float(max(np.abs(height).max(), 1e-4))
-    maps = {}
+    del B, G
+    maps, near = {}, _nearest(filled)
 
-    def put(name, vals, fill):
-        img = np.full((size, size, vals.shape[1]), fill, np.float64)
+    def put(name, vals, bits=8):
+        img = np.full((size, size, vals.shape[1]), 0.5)
         img[ys, xs] = vals
-        maps[name] = _dilate(img, filled)
+        maps[name] = _levels(_fill(img, near), bits)
+    put("normal", tn * 0.5 + 0.5)
+    put("height", (height / hr * 0.5 + 0.5)[:, None], bits=16)
+    del T, tn, height
     # Cycles' channels keep their own texels past the islands' edges too (the bake's margin, filled across each
     # seam from the adjacent faces): only what lies beyond them is filled from the nearest texel
     own = baked.copy()
     own[ys[drawn], xs[drawn]] = True
+    near = _nearest(own)
+    seams = {pn: {} for pn, p in parts.items() if atlas is None or p.get("atlas", 0) == atlas}
 
-    def put_given(name, img):
-        maps[name] = _dilate(img.astype(np.float64), own)
+    def step(name, img):  # does the map run on across each chart border? (measured before it is rounded)
+        for pn in seams:
+            seams[pn][name] = seam_steps(parts[pn], img)
     lin = given["color"][..., :3].astype(np.float64)
+    rough = given["rms"][..., :1].astype(np.float64)
     if any("inner_paint" in p for p in parts.values()):  # (inner_paint: the lips' rolls, hidden in the scene)
         from . import skin_features as sfe
         for pn_, p_ in parts.items():
@@ -242,7 +259,7 @@ def bake(parts: dict, size: int, ctx: dict, log: list, atlas: int | None, given:
         ip_ = interp("inner_paint")
         w_ = np.zeros(lin.shape[:2] + (2,))
         w_[ys, xs] = np.clip(ip_[:, :2], 0, 1)
-        w_ = _dilate(w_, own)
+        w_ = _fill(w_, near)
         d_ = w_[..., 1:2]
         w_ = w_[..., 0]
         inner_c = (1 - d_) * np.asarray(sfe.INNER_LIP_COLOR, float) + d_ * np.asarray(sfe.MOUTH_DEEP_COLOR, float)
@@ -255,21 +272,19 @@ def bake(parts: dict, size: int, ctx: dict, log: list, atlas: int | None, given:
                      **{f"uv_{pn_}": p_["uv"] for pn_, p_ in parts.items()},
                      **{f"cv_{pn_}": p_["corner_vert"] for pn_, p_ in parts.items()},
                      **{f"v_{pn_}": p_["verts"] for pn_, p_ in parts.items()})
-        rms = given["rms"].astype(np.float64).copy()
-        rms[..., 0] = rms[..., 0] * (1 - w_) + asset.INNER_PAINT_ROUGHNESS * w_
-        given = {**given, "rms": rms}
+        rough[..., 0] = rough[..., 0] * (1 - w_) + asset.INNER_PAINT_ROUGHNESS * w_
+        del ip_, w_, d_, inner_c
+    del given["color"]
     lf = ctx.get("lip_floor")  # (r66) the lower lip never glossier than LIP_FLOOR_ROUGHNESS (skin's lower-lip zone)
     if lf is not None and lf[1] in names and asset.LIP_FLOOR_ROUGHNESS > 0:
         sel = np.flatnonzero(part == names.index(lf[1]))
         mk = lip_floor_mask(lf[0], P[sel], Nl[sel]) if len(sel) else np.zeros(0)
         if (mk > 0).any():
-            rms = given["rms"].astype(np.float64).copy()
-            r_ = rms[ys[sel], xs[sel], 0]
-            rms[ys[sel], xs[sel], 0] = r_ + mk * np.maximum(asset.LIP_FLOOR_ROUGHNESS - r_, 0)
-            given = {**given, "rms": rms}
+            r_ = rough[ys[sel], xs[sel], 0]
+            rough[ys[sel], xs[sel], 0] = r_ + mk * np.maximum(asset.LIP_FLOOR_ROUGHNESS - r_, 0)
             on = mk > 0.5
             log.append(f"lip floor: {int(on.sum())} lower-lip texels, roughness mean {r_[on].mean():.3f} -> "
-                       f"{rms[ys[sel][on], xs[sel][on], 0].mean():.3f} (floor {asset.LIP_FLOOR_ROUGHNESS})" if on.any() else
+                       f"{rough[ys[sel][on], xs[sel][on], 0].mean():.3f} (floor {asset.LIP_FLOOR_ROUGHNESS})" if on.any() else
                        "lip floor: no texel over half in the lower-lip zone")
     sf = ctx.get("skin_fade")  # (sh8) the short hair's edge fade (hair_fade) baked into the head's base colour: any
     # engine shows it with no extra maps or formula (the look lays the same map on in blender_cards.skin_fade)
@@ -277,7 +292,6 @@ def bake(parts: dict, size: int, ctx: dict, log: list, atlas: int | None, given:
         from . import hair_fade
         sel = np.flatnonzero(part == names.index(sf["part"]))
         if len(sel):
-            lin = lin.copy()
             new_, a_ = hair_fade.bake_into(lin[ys[sel], xs[sel]], X[sel], sf["map"])
             lin[ys[sel], xs[sel]] = new_
             log.append(f"hair fade: baked into {sf['part']}'s base colour: {int((a_ > 0.05).sum())} texels "
@@ -287,30 +301,38 @@ def bake(parts: dict, size: int, ctx: dict, log: list, atlas: int | None, given:
     if rc is not None and rc["atlas"] == atlas:
         from . import asset_recolour
         # (filled out first: the masks reach past the islands, so the neutral base must too)
-        lin, masks_, channels = asset_recolour.apply(_dilate(lin, own), rc, names, ys, xs, part, drawn, baked, filled, log)
-        for k_, m_ in enumerate(masks_):
-            maps[f"mask{k_}"] = m_
-    if channels is None:
-        put_given("basecolor", _srgb(lin))
-    else:  # (already filled past the islands, then neutral by the masks' own labels: a second fill would undo it there)
-        maps["basecolor"] = _srgb(lin)
-    put_given("roughness", given["rms"][..., :1])
-    put_given("metallic", given["rms"][..., 1:2])
-    put_given("specular", given["rms"][..., 2:3])
+        lin, masks_, channels = asset_recolour.apply(_fill(lin, near), rc, names, ys, xs, part, drawn, baked, filled, log)
+        for k_ in range(len(masks_)):
+            maps[f"mask{k_}"] = _levels(masks_.pop(0))
+    del P, Nl, X
+    for a in range(0, size, 256):
+        lin[a:a + 256] = _srgb(lin[a:a + 256])
+    if channels is None:  # (else already filled past the islands, then neutral by the masks' own labels: a second
+        _fill(lin, near)  # fill would undo it there)
+    step("basecolor", lin)
+    maps["basecolor"] = _levels(lin)
+    del lin
+    rms = given.pop("rms")
+    metal = _fill(rms[..., 1:2].copy(), near)
+    maps["metallic"] = _levels(metal)
+    maps["specular"] = _levels(_fill(rms[..., 2:3].copy(), near))
+    del rms
+    _fill(rough, near)
+    maps["roughness"] = _levels(rough)
     ao_ = given["ao"][..., :1].astype(np.float64)
     off_ = [names.index(pn_) for pn_ in (ctx.get("ao_off") or ()) if pn_ in names]
     if off_ and asset.EYES_AO_OFF:  # (the eyeball: its baked AO is the lids' shadow in the rest pose, wrong once a lid moves)
         m_ = np.isin(tpart[tri], off_)  # (tpart is per triangle)
-        ao_ = ao_.copy()
         ao_[ys[m_], xs[m_]] = 1.0
         log.append(f"ao: {', '.join(names[i] for i in off_)} left unoccluded ({int(m_.sum())} texels): the lids move")
-    put_given("ao", ao_)
+    _fill(ao_, near)
+    maps["ao"] = _levels(ao_)
+    step("orm", np.concatenate([ao_, rough, metal], -1))
+    del ao_, rough, metal
     if "blink" in given:   # (skin) the crease line and the lid's occlusion as their own multiplier map, out of basecolor
         # (sRGB-encoded like basecolor: the notes declare it sRGB, as engines sample colour maps. Written as the raw
         # linear ratio it was decoded to ~ratio^2.2: the lids' crease and occlusion twice as dark and orange, expr_r15)
-        put_given("blink", _srgb(given["blink"][..., :3]))
-    put("normal", tn * 0.5 + 0.5, 0.5)
-    put("height", (height / hr * 0.5 + 0.5)[:, None], 0.5)
+        maps["blink"] = _levels(_fill(_srgb(given.pop("blink")[..., :3]), near))
     maps["orm"] = np.concatenate([maps["ao"], maps["roughness"], maps["metallic"]], -1)
-    return {"maps": maps, "height_range": hr, "coverage": float(drawn.sum()) / size ** 2, "lip_astray": lip_astray,
+    return {"maps": maps, "seams": seams, "height_range": hr, "coverage": float(drawn.sum()) / size ** 2, "lip_astray": lip_astray,
             **({"recolour": channels} if channels is not None else {})}

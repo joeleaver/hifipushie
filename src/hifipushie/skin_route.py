@@ -1,7 +1,7 @@
 """The skin route as tools carry it (readiness audit 2026-11-01): a blind agent gets one path and its gate from the
 replies alone. What a reply must say that a guide can't enforce lives here: the read's route (photographs -> the atlas
 and its layer stack, paintings by flag), a stale atlas, the keys that do nothing under a stack (r5-r8 lost rounds to
-them), fold relief and the approved head before the 24 GB export finds them, the "next:" line of every skin tool.
+them), fold relief and the approved head before the long export finds them, the "next:" line of every skin tool.
 
 The route: approved head -> forms into the head -> skin(tone, age) -> skin_from_reference -> brow_read(match=True) ->
 hand finish with skin -> look_skin(beside=<region>) -> review_view, one region per call."""
@@ -168,7 +168,7 @@ def stack_edit(spec: dict, arg) -> tuple[dict, str]:
 
 def form_lines(spec: dict) -> str:
     """Fold relief in mm against what skin may carry, and the head against the approval record: the two export gates,
-    said here (they used to fire only in the export, after a 24 GB job)."""
+    said here (they used to fire only in the export, after the whole job)."""
     from . import asset
     from . import asset_gates
     out = ""

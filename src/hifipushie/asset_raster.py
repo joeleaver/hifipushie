@@ -129,19 +129,32 @@ def _corners(parts: dict, key: str) -> np.ndarray:
     return np.concatenate(out).astype(np.float64)
 
 
-def _dilate(img: np.ndarray, filled: np.ndarray) -> np.ndarray:
-    """Fill empty texels from the nearest filled one, so filtering and mips don't pull in background at seams."""
+def _nearest(filled: np.ndarray):
+    """For every empty texel its nearest filled one: (empty, source) as flat texel indices, for `_fill`."""
     from scipy import ndimage
-    _, (iy, ix) = ndimage.distance_transform_edt(~filled, return_indices=True)
-    return img[iy, ix]
+    empty = np.flatnonzero(~filled)
+    iy, ix = ndimage.distance_transform_edt(~filled, return_distances=False, return_indices=True)
+    return empty, iy.ravel()[empty].astype(np.int64) * filled.shape[1] + ix.ravel()[empty]
 
 
-def _fill_missed_3d(given: dict, baked: np.ndarray, miss: np.ndarray, ys, xs, P, part, log: list) -> dict:
-    """bake(): each missed texel (rows of ys/xs/P/part, mask `miss`) from its MISS_FILL_3D nearest baked texels of the
+def _fill(img: np.ndarray, near) -> np.ndarray:
+    """Fill img's empty texels from their nearest filled ones (`_nearest`), in place."""
+    flat = img.reshape(-1, img.shape[-1])  # (a view: the maps are whole arrays)
+    flat[near[0]] = flat[near[1]]
+    return img
+
+
+def _dilate(img: np.ndarray, filled: np.ndarray) -> np.ndarray:
+    """img with its empty texels filled from the nearest filled one, so filtering and mips don't pull in background
+    at seams."""
+    return _fill(img.copy(), _nearest(filled))
+
+
+def _fill_missed_3d(given: dict, baked: np.ndarray, miss: np.ndarray, ys, xs, P, part, log: list) -> None:
+    """bake(), in place: each missed texel (rows of ys/xs/P/part, mask `miss`) from its MISS_FILL_3D nearest baked texels of the
     same part by surface position, inverse-distance weighted."""
     from scipy.spatial import cKDTree
     ok = baked[ys, xs]
-    out = {k: v.copy() for k, v in given.items()}
     n = 0
     for pi in np.unique(part[miss]):
         src = np.flatnonzero(ok & (part == pi))
@@ -152,13 +165,12 @@ def _fill_missed_3d(given: dict, baked: np.ndarray, miss: np.ndarray, ys, xs, P,
         w = 1.0 / np.maximum(d, 1e-5) ** 2
         w /= w.sum(1, keepdims=True)
         sy, sx = ys[src][j], xs[src][j]
-        for k, v in given.items():
-            out[k][ys[dst], xs[dst]] = np.einsum("nk,nkc->nc", w, v[sy, sx].astype(np.float64)).astype(v.dtype)
+        for v in given.values():
+            v[ys[dst], xs[dst]] = np.einsum("nk,nkc->nc", w, v[sy, sx].astype(np.float64)).astype(v.dtype)
         n += len(dst)
     if n:
         log.append(f"    {n} texels missed inside their triangle: filled from their {asset.MISS_FILL_3D} nearest baked texels on "
                    f"the surface")
-    return out
 
 
 def _unit(v):
@@ -166,15 +178,15 @@ def _unit(v):
 
 
 def _across_seams(parts, given, baked, share, ys, xs, tri, P, fill, tpart, texel):
-    """The texels past each island's edge (rasterize's ring: their point P is their triangle's plane carried on
+    """In place: the texels past each island's edge (rasterize's ring: their point P is their triangle's plane carried on
     past the edge) take what the chart across the seam baked at that surface point: the low-poly triangle of the
     same part, on another island, that P lies on (within half a texel), its uv, Cycles' maps sampled there
     bilinearly. Then bilinear filtering at a chart's edge reads the surface beyond it, as the chart across reads
-    it. Returns (given, baked, texels filled)."""
+    it. Returns (baked, texels filled)."""
     from .decalmap import _closest_bary
     r = np.flatnonzero(fill)
     if not len(r):
-        return given, baked, 0
+        return baked, 0
     C, UV = _corners(parts, "pos"), _corners(parts, "uv")
     isl = uv_islands(parts)
     # global vertex ids per triangle, and each vertex's triangles (padded): the faces across an edge are found by
@@ -194,32 +206,37 @@ def _across_seams(parts, given, baked, share, ys, xs, tri, P, fill, tpart, texel
     vf = np.full((base, cap), -1, np.int64)
     keep = rank < cap
     vf[vs[keep], rank[keep]] = fs[keep]
-    A = tri[r]
-    # the edge of its own triangle the texel lies past (its most negative barycentric), and the faces round that
-    # edge's two vertices: the triangle across the seam and its neighbours
-    e0, e1 = C[A, 1] - C[A, 0], C[A, 2] - C[A, 0]
-    nrm = np.cross(e0, e1)
-    q = P[r] - C[A, 0]
-    n2 = np.maximum((nrm * nrm).sum(1), 1e-30)
-    w1 = (np.cross(q, e1) * nrm).sum(1) / n2
-    w2 = (np.cross(e0, q) * nrm).sum(1) / n2
-    k_out = np.argmin(np.stack([1 - w1 - w2, w1, w2], 1), 1)
-    va = tv[A, (k_out + 1) % 3]
-    vb = tv[A, (k_out + 2) % 3]
-    cand = np.concatenate([vf[va], vf[vb]], 1)
-    best, bt, bw = np.full(len(r), np.inf), np.full(len(r), -1), np.zeros((len(r), 3))
-    own_isl, own_part = isl[A], tpart[A]
-    for j in range(cand.shape[1]):
-        t = cand[:, j]
-        okj = t >= 0
-        t = np.where(okj, t, 0)
-        w = _closest_bary(P[r], C[t, 0], C[t, 1], C[t, 2])
-        d = np.linalg.norm(np.einsum("nk,nkc->nc", w, C[t]) - P[r], axis=1)
-        better = okj & (isl[t] != own_isl) & (tpart[t] == own_part) & (d < best)
-        best[better], bt[better], bw[better] = d[better], t[better], w[better]
+    def opposite(r):
+        """For texels r: how far their point is from the nearest triangle across, which, and where on it."""
+        A, Pr = tri[r], P[r]
+        # the edge of its own triangle the texel lies past (its most negative barycentric), and the faces round that
+        # edge's two vertices: the triangle across the seam and its neighbours
+        e0, e1 = C[A, 1] - C[A, 0], C[A, 2] - C[A, 0]
+        nrm = np.cross(e0, e1)
+        q = Pr - C[A, 0]
+        n2 = np.maximum((nrm * nrm).sum(1), 1e-30)
+        w1 = (np.cross(q, e1) * nrm).sum(1) / n2
+        w2 = (np.cross(e0, q) * nrm).sum(1) / n2
+        k_out = np.argmin(np.stack([1 - w1 - w2, w1, w2], 1), 1)
+        va = tv[A, (k_out + 1) % 3]
+        vb = tv[A, (k_out + 2) % 3]
+        cand = np.concatenate([vf[va], vf[vb]], 1)
+        best, bt, bw = np.full(len(r), np.inf), np.full(len(r), -1), np.zeros((len(r), 3))
+        own_isl, own_part = isl[A], tpart[A]
+        for j in range(cand.shape[1]):
+            t = cand[:, j]
+            okj = t >= 0
+            t = np.where(okj, t, 0)
+            w = _closest_bary(Pr, C[t, 0], C[t, 1], C[t, 2])
+            d = np.linalg.norm(np.einsum("nk,nkc->nc", w, C[t]) - Pr, axis=1)
+            better = okj & (isl[t] != own_isl) & (tpart[t] == own_part) & (d < best)
+            best[better], bt[better], bw[better] = d[better], t[better], w[better]
+        return best, bt, bw
+    got = [opposite(r[a:a + 200_000]) for a in range(0, len(r), 200_000)]
+    best, bt, bw = (np.concatenate(g) for g in zip(*got))
     ok = (bt >= 0) & (best < texel)
     if not ok.any():
-        return given, baked, 0
+        return baked, 0
     uv = np.einsum("nk,nkc->nc", bw[ok], UV[bt[ok]])
     yy, xx = ys[r[ok]], xs[r[ok]]
     a = share[yy, xx][:, None]  # an edge texel part-baked keeps its own points' share: the rest from across
@@ -227,26 +244,28 @@ def _across_seams(parts, given, baked, share, ys, xs, tri, P, fill, tpart, texel
     done = baked.copy()
     done[yy, xx] = True
     # (one pass: a second, reading the chart across with its edge texels already filled, measured worse: 1.08 -> 1.14)
-    _, (iy, ix) = ndimage.distance_transform_edt(~baked, return_indices=True)
-    out = {}
-    for name, img in given.items():
-        v = _bilinear(img[iy, ix], uv)  # (past its own edge, the chart across reads its nearest texel)
-        o = img.copy()
-        o[yy, xx] = a * img[yy, xx] + (1 - a) * v
-        o[yy, xx, -1] = 1.0  # baked now
-        out[name] = o
-    return out, done, int(ok.sum())
+    near = ndimage.distance_transform_edt(~baked, return_distances=False, return_indices=True)
+    for img in given.values():
+        v = _bilinear(img, uv, near)  # (past its own edge, the chart across reads its nearest texel)
+        img[yy, xx] = a * img[yy, xx] + (1 - a) * v
+        img[yy, xx, -1] = 1.0  # baked now
+    return done, int(ok.sum())
 
 
-def _bilinear(img: np.ndarray, uv: np.ndarray) -> np.ndarray:
-    """img (rows top first) at uvs as an engine samples it (bilinear, texel centres at (i + .5) / size, clamped)."""
+def _bilinear(img: np.ndarray, uv: np.ndarray, near=None) -> np.ndarray:
+    """img (rows top first) at uvs as an engine samples it (bilinear, texel centres at (i + .5) / size, clamped).
+    near: (rows, columns) of the texel each texel stands in for (read there instead)."""
     S = img.shape[0]
     x, y = uv[:, 0] * S - 0.5, (1 - uv[:, 1]) * S - 0.5
     x0, y0 = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
     fx, fy = (x - x0)[:, None], (y - y0)[:, None]
     c = lambda a: np.clip(a, 0, S - 1)  # noqa: E731
-    return (img[c(y0), c(x0)] * (1 - fx) * (1 - fy) + img[c(y0), c(x0 + 1)] * fx * (1 - fy)
-            + img[c(y0 + 1), c(x0)] * (1 - fx) * fy + img[c(y0 + 1), c(x0 + 1)] * fx * fy)
+
+    def at(y, x):
+        y, x = c(y), c(x)
+        return img[y, x] if near is None else img[near[0][y, x], near[1][y, x]]
+    return (at(y0, x0) * (1 - fx) * (1 - fy) + at(y0, x0 + 1) * fx * (1 - fy)
+            + at(y0 + 1, x0) * (1 - fx) * fy + at(y0 + 1, x0 + 1) * fx * fy)
 
 
 def _srgb(lin: np.ndarray) -> np.ndarray:
@@ -254,10 +273,16 @@ def _srgb(lin: np.ndarray) -> np.ndarray:
     return np.where(lin <= 0.0031308, 12.92 * lin, 1.055 * np.clip(lin, 0, None) ** (1 / 2.4) - 0.055)
 
 
-def _png(path: Path, img: np.ndarray, srgb_input: bool = True, bits: int = 8):
-    a = np.clip(img, 0, 1)
-    if bits == 16:
-        Image.fromarray((a[..., 0] * 65535 + 0.5).astype(np.uint16)).save(path)
-        return
-    a = (a * 255 + 0.5).astype(np.uint8)
-    Image.fromarray(a[..., 0] if a.shape[-1] == 1 else a).save(path)
+def _levels(img: np.ndarray, bits: int = 8) -> np.ndarray:
+    """A [0, 1] map as the integers its PNG holds, worked out a strip at a time (the whole-image float64 steps took
+    several times the map)."""
+    top, kind = (65535, np.uint16) if bits == 16 else (255, np.uint8)
+    out = np.empty(img.shape, kind)
+    for a in range(0, len(img), 256):
+        out[a:a + 256] = (np.clip(img[a:a + 256].astype(np.float64), 0, 1) * top + 0.5).astype(kind)
+    return out
+
+
+def _png(path: Path, img: np.ndarray):
+    """A map as `_levels` gives it, written (one channel as grey)."""
+    Image.fromarray(img[..., 0] if img.shape[-1] == 1 else img).save(path)

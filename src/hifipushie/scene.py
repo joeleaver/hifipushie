@@ -79,7 +79,8 @@ def _blender_live(job: dict) -> str:
     from disk, and a sync saves the session to scene.blend so headless renders see it)."""
     code = ("import sys, importlib, json\n"
             f"sys.path.insert(0, {str(SCRIPT.parent)!r})\n"
-            "import blender_hair, blender_scene as B\n"
+            "import blender_bake_maps, blender_hair, blender_scene as B\n"
+            "importlib.reload(blender_bake_maps)\n"
             "importlib.reload(blender_hair)\n"  # (reloading B alone kept a stale blender_hair in a long session)
             "importlib.reload(B)\n"
             f"B.MODES[{job['mode']!r}](json.loads({json.dumps({**job, 'live': True})!r}))\n"
@@ -157,9 +158,9 @@ FACE_GAP_MAX_MM = 0.2  # median kept-face -> scene-mesh distance above this: the
 
 # Per model, per scene part: its block grid and projected mesh from the last sync (like store._LIVE), so an edit
 # to a big part (a window cut into the logs) re-meshes only the blocks the change can reach. Grids of fine-voxel
-# parts are big: a model keeps at most LIVE_CELLS of them (the most recently used), the rest mesh cold.
+# parts are big: a model keeps at most LIVE_CELLS field values (the most recently used parts), the rest mesh cold.
 _LIVE: dict[str, dict] = {}
-LIVE_CELLS = 750_000_000  # ~3 GB of float32 per model
+LIVE_CELLS = 250_000_000  # 1 GB of float32 per model; only blocks near a surface count (a body at 1.3 mm: 21 million)
 
 KEEP_SYNCS = 3  # the scene cache keeps what the last few syncs used (a quick undo stays cheap) and no more
 
