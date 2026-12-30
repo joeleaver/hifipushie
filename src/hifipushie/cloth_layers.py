@@ -24,6 +24,8 @@ from __future__ import annotations
 import numpy as np
 from scipy.spatial import cKDTree
 
+from .near import ball_pairs
+
 TARGETS = {"collar_show_mm": (10.0, 20.0), "cuff_show_mm": (10.0, 15.0), "lapel_gap_mm": (0.0, 6.0),
            "collar_hug_mm": (0.0, 6.0), "crossings": (0, 0)}
 
@@ -43,13 +45,9 @@ def between_crossings(VA: np.ndarray, FA: np.ndarray, VB: np.ndarray, FB: np.nda
         rad = np.max(np.linalg.norm(V2[F2] - cen[:, None], axis=2), axis=1)
         mid = 0.5 * (V1[E[:, 0]] + V1[E[:, 1]])
         half = 0.5 * np.linalg.norm(V1[E[:, 0]] - V1[E[:, 1]], axis=1)
-        cand = cKDTree(cen).query_ball_point(mid, r=half + float(np.percentile(rad, 99)), return_sorted=False)
-        ei = np.repeat(np.arange(len(E)), [len(c) for c in cand])
-        ti = np.fromiter((t for c in cand for t in c), dtype=np.int64, count=len(ei))
-        if not len(ei):
-            continue
-        T = F2[ti]
-        n += int(_seg_tri(V1[E[ei, 0]], V1[E[ei, 1]], V2[T[:, 0]], V2[T[:, 1]], V2[T[:, 2]]).sum())
+        for ei, ti in ball_pairs(cKDTree(cen), mid, half + float(np.percentile(rad, 99))):
+            T = F2[ti]
+            n += int(_seg_tri(V1[E[ei, 0]], V1[E[ei, 1]], V2[T[:, 0]], V2[T[:, 1]], V2[T[:, 2]]).sum())
     return n
 
 
@@ -102,10 +100,10 @@ def occluded(P: np.ndarray, Vo: np.ndarray, Fo: np.ndarray, dirs: np.ndarray, px
     return out
 
 
-def _zbuffer(Z: np.ndarray, T: np.ndarray, Dz: np.ndarray, facing: np.ndarray, chunk: int = 2_000_000) -> None:
+def _zbuffer(Z: np.ndarray, T: np.ndarray, Dz: np.ndarray, facing: np.ndarray, chunk: int = 200_000) -> None:
     """Rasterise triangles T [nf, 3, 2] (pixel coords) with depths Dz [nf, 3] into Z (min depth), in place: every pixel
     centre of a face's inclusive bounding box with barycentrics >= -0.02 (vectorised; the per-face loop it replaced
-    took ~1 min a view on a jacket + body)."""
+    took ~1 min a view on a jacket + body). `chunk` pixels at a time: some 25 arrays of that length are alive together."""
     f_all = np.where(facing)[0]
     if not len(f_all):
         return
@@ -117,10 +115,10 @@ def _zbuffer(Z: np.ndarray, T: np.ndarray, Dz: np.ndarray, facing: np.ndarray, c
     cnt = nx * ny
     W, H = Z.shape
     Zf = Z.reshape(-1)
+    cs = np.cumsum(cnt)
     start = 0
     while start < len(f_all):
-        cs = np.cumsum(cnt[start:])
-        stop = start + max(1, int(np.searchsorted(cs, chunk, side="right")))
+        stop = max(start + 1, int(np.searchsorted(cs, (cs[start - 1] if start else 0) + chunk, side="right")))
         sl = slice(start, stop)
         c = cnt[sl]
         fi = np.repeat(np.arange(stop - start), c)
@@ -398,14 +396,10 @@ def _crossing_under(Vu: np.ndarray, Fu: np.ndarray, Vo: np.ndarray, Fo: np.ndarr
     if not len(Fo) or not len(Fu):
         return out
     E = np.unique(np.sort(np.r_[Fu[:, [0, 1]], Fu[:, [1, 2]], Fu[:, [2, 0]]], 1), axis=0)
-    cand = cKDTree(Vo[Fo].mean(1)).query_ball_point(0.5 * (Vu[E[:, 0]] + Vu[E[:, 1]]), r=r, return_sorted=False)
-    ei = np.repeat(np.arange(len(E)), [len(c) for c in cand])
-    if not len(ei):
-        return out
-    ti = np.fromiter((t for c in cand for t in c), dtype=np.int64, count=len(ei))
-    T = Fo[ti]
-    h = _seg_tri(Vu[E[ei, 0]], Vu[E[ei, 1]], Vo[T[:, 0]], Vo[T[:, 1]], Vo[T[:, 2]])
-    out[np.unique(E[ei[h]])] = True
+    for ei, ti in ball_pairs(cKDTree(Vo[Fo].mean(1)), 0.5 * (Vu[E[:, 0]] + Vu[E[:, 1]]), r):
+        T = Fo[ti]
+        h = _seg_tri(Vu[E[ei, 0]], Vu[E[ei, 1]], Vo[T[:, 0]], Vo[T[:, 1]], Vo[T[:, 2]])
+        out[np.unique(E[ei[h]])] = True
     return out
 
 

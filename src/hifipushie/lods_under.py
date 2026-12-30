@@ -9,6 +9,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from . import lods
+from .near import ball_lists
 
 def _vertex_out(p: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """A part's vertices that carry its outward direction, that direction, and the follower pairs. A two-sided garment
@@ -105,7 +106,7 @@ def cover_depth(P: np.ndarray, N: np.ndarray, covers: list[dict], reach: float =
     cen = T.mean(1)
     rad = float(np.linalg.norm(T - cen[:, None], axis=2).max())
     tree = cKDTree(cen)
-    for a, nb in enumerate(tree.query_ball_point(P, reach + rad)):
+    for a, nb in ball_lists(tree, P, reach + rad):
         if not nb:
             continue
         nb = np.asarray(nb)

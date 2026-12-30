@@ -39,6 +39,7 @@ import numpy as np
 from scipy.spatial import ConvexHull, Delaunay, cKDTree
 
 from . import pattern, tailor
+from .near import ball_pairs
 
 DESIGNS = Path(__file__).with_name("cloth_designs.json")
 SCRIPT = Path(__file__).with_name("blender_cloth.py")
@@ -5692,17 +5693,13 @@ def _layer_crossing_verts(X: np.ndarray, F: np.ndarray, U: np.ndarray, FU: np.nd
         rad = np.max(np.linalg.norm(V2[F2] - cen[:, None], axis=2), axis=1)
         mid = 0.5 * (V1[E[:, 0]] + V1[E[:, 1]])
         half = 0.5 * np.linalg.norm(V1[E[:, 0]] - V1[E[:, 1]], axis=1)
-        cand = cKDTree(cen).query_ball_point(mid, r=half + float(np.percentile(rad, 99)), return_sorted=False)
-        ei = np.repeat(np.arange(len(E)), [len(c) for c in cand])
-        ti = np.fromiter((t for c in cand for t in c), dtype=np.int64, count=len(ei))
-        if not len(ei):
-            continue
-        T = F2[ti]
-        hit = _seg_tri(V1[E[ei, 0]], V1[E[ei, 1]], V2[T[:, 0]], V2[T[:, 1]], V2[T[:, 2]])
-        if mine == "edge":
-            out[E[ei[hit]].ravel()] = True
-        else:
-            out[T[hit].ravel()] = True
+        for ei, ti in ball_pairs(cKDTree(cen), mid, half + float(np.percentile(rad, 99))):
+            T = F2[ti]
+            hit = _seg_tri(V1[E[ei, 0]], V1[E[ei, 1]], V2[T[:, 0]], V2[T[:, 1]], V2[T[:, 2]])
+            if mine == "edge":
+                out[E[ei[hit]].ravel()] = True
+            else:
+                out[T[hit].ravel()] = True
     return out
 
 
